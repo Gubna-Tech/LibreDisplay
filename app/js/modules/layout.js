@@ -133,7 +133,6 @@ function applyBuiltInPartFlowOffsets(source=cfg){const tree=source?.layoutPartSt
 let builtInPartFlowOffsetRaf=0;
 function activeBuiltInPartFlowSource(){return layoutEditorActive?{layoutPartStyle:layoutPartStyleDraft}:cfg;}
 function scheduleBuiltInPartFlowOffsets(){if(builtInPartFlowOffsetRaf)return;builtInPartFlowOffsetRaf=requestAnimationFrame(()=>{builtInPartFlowOffsetRaf=0;applyBuiltInPartFlowOffsets(activeBuiltInPartFlowSource());});}
-
 const LAYOUT_INSPECTOR_POS_KEY='libredisplay-layout-inspector-pos-v1';
 const REMOTE_LAYOUT_INSPECTOR_POS_KEY='libredisplay-remote-layout-inspector-pos-v1';
 function layoutInspectorPositionKey(){return remoteLayoutProxyActive?REMOTE_LAYOUT_INSPECTOR_POS_KEY:LAYOUT_INSPECTOR_POS_KEY;}
@@ -169,7 +168,6 @@ function restoreLayoutHistorySnapshot(snap){if(!snap)return;layoutEditorDraft=JS
 function undoLayoutEditor(){if(!layoutEditorActive||!layoutUndoStack.length)return;layoutRedoStack.push(layoutHistorySnapshot());restoreLayoutHistorySnapshot(layoutUndoStack.pop());}
 function redoLayoutEditor(){if(!layoutEditorActive||!layoutRedoStack.length)return;layoutUndoStack.push(layoutHistorySnapshot());restoreLayoutHistorySnapshot(layoutRedoStack.pop());}
 function clamp01(v){return Math.max(0,Math.min(1,Number(v)||0));}
-
 function readLayoutViewport(){
   if(LAYOUT_PREVIEW_MODE){
     const params=LibreDisplayRuntime.getModule('bootstrap')?.PAGE_PARAMS;
@@ -251,7 +249,6 @@ function applyCustomLayout(source=cfg){
   bindBuiltInLayoutAutoFitObserver();scheduleBuiltInLayoutAutoFit();
 }
 function applyBuiltInElementStyles(source=cfg){const styles=source?.layoutElementStyle&&typeof source.layoutElementStyle==='object'?source.layoutElementStyle:{};for(const [key,def] of Object.entries(LAYOUT_BLOCK_DEFS)){const el=document.querySelector(def.selector);if(!el)continue;const st=styles[key]||{};applyElementInspectorStyle(el,st);el.style.opacity=String(Math.min(1,Math.max(.2,(Number(st.opacity)||100)/100)));if(st.fitContent===false&&Number.isFinite(Number(st.frozenFit))){const fit=Math.min(1,Math.max(.15,Number(st.frozenFit)));el.style.setProperty(`--ld-layout-fit-${key}`,fit.toFixed(4));}}}
-
 let builtInLayoutAutoFitRaf=0;
 let builtInLayoutAutoFitDeferredTimer=0;
 let builtInLayoutAutoFitIdleHandle=0;
@@ -400,7 +397,6 @@ function bindBuiltInLayoutAutoFitObserver(){
   if(!builtInLayoutAutoFitObserver){builtInLayoutAutoFitObserver=new MutationObserver(records=>{const keys=new Set();for(const record of records){const key=builtInLayoutAutoFitKeyForNode(record.target);if(!key)continue;const el=record.target instanceof Element?record.target:record.target?.parentElement;if(key==='clock'&&el?.closest('#clock-sec'))continue;if(key==='clock'&&!layoutEditorActive&&el?.closest('.clock-time')){builtInLayoutAutoFitStats.skippedClockText++;continue;}keys.add(key);}if(keys.size){scheduleBuiltInPartFlowOffsets();scheduleBuiltInLayoutAutoFitDeferred([...keys],layoutEditorActive?96:(performanceApi.frontendCapabilities().pi4Class?700:220));}});for(const el of targets)builtInLayoutAutoFitObserver.observe(el,{subtree:true,childList:true,characterData:true});}
   if(!builtInLayoutAutoFitResizeObserver&&typeof ResizeObserver==='function'){builtInLayoutAutoFitResizeObserver=new ResizeObserver(entries=>{const keys=new Set();for(const entry of entries){const key=builtInLayoutAutoFitKeyForNode(entry.target);if(!key)continue;const box=entry.contentRect||entry.target.getBoundingClientRect(),sig=`${Math.round((box.width||0)*2)/2}x${Math.round((box.height||0)*2)/2}`,prior=builtInLayoutObservedBoxes.get(key);if(prior===sig){builtInLayoutAutoFitStats.resizeSkips++;continue;}builtInLayoutObservedBoxes.set(key,sig);keys.add(key);}if(keys.size){scheduleBuiltInPartFlowOffsets();scheduleBuiltInLayoutAutoFitDeferred([...keys],layoutEditorActive?120:(performanceApi.frontendCapabilities().pi4Class?900:360));}});for(const el of targets)builtInLayoutAutoFitResizeObserver.observe(el);}
 }
-
 function updateLayoutModeStatus(source=cfg){
   const el=document.getElementById('layout-mode-status');if(!el)return;
   const custom=source?.layoutMode==='custom'&&source.layoutBlocks&&Object.keys(source.layoutBlocks).length;
@@ -579,8 +575,6 @@ function resetSelectedStyleScope(){if(!layoutEditorActive||!layoutSelectedKey)re
 function layoutPartSelectionKeys(){const valid=new Set(selectedPartDefs().map(x=>x.key)),keys=layoutSelectedPartKeys.filter(key=>valid.has(key));if(layoutSelectedPart!=='whole'&&valid.has(layoutSelectedPart)&&!keys.includes(layoutSelectedPart))keys.push(layoutSelectedPart);return keys;}
 function selectLayoutPart(part,multi=false,preserveGroup=false){const valid=new Set(['whole',...selectedPartDefs().map(x=>x.key)]),next=valid.has(part)?part:'whole';if(next==='whole'){layoutSelectedPart='whole';layoutSelectedPartKeys=[];}else if(multi){const selected=layoutPartSelectionKeys();if(selected.includes(next)){layoutSelectedPartKeys=selected.filter(key=>key!==next);layoutSelectedPart=layoutSelectedPartKeys.at(-1)||'whole';}else{layoutSelectedPartKeys=[...selected,next];layoutSelectedPart=next;}}else if(preserveGroup&&layoutPartSelectionKeys().includes(next)){layoutSelectedPart=next;}else{layoutSelectedPart=next;layoutSelectedPartKeys=[next];}layoutScaleEditActive=false;layoutStyleEditField='';layoutPartFineEditField='';updateLayoutSelectedInfo();renderCurrentWeatherPartBoxes();renderBuiltInPartBoxes();try{LibreDisplayRuntime.getModule('layout')?.renderIntegrationInternalPartBoxes?.();}catch{}}
 function refreshLayoutPartPicker(){const picker=document.getElementById('layout-part-picker');if(!picker)return;const defs=selectedPartDefs(),valid=new Set(['whole',...defs.map(x=>x.key)]);if(!valid.has(layoutSelectedPart)){layoutSelectedPart='whole';layoutSelectedPartKeys=[];}else layoutSelectedPartKeys=layoutSelectedPartKeys.filter(key=>valid.has(key)&&key!=='whole');picker.innerHTML='<option value="whole">Whole element</option>'+defs.map(x=>`<option value="${escHtml(x.key)}">${escHtml(x.label)}</option>`).join('');picker.value=layoutSelectedPart;}
-
-
 let builtInPartPointerState=null;
 function builtInPartDef(blockKey,partKey){return (LAYOUT_PART_DEFS[blockKey]||[]).find(x=>x.key===partKey)||null;}
 function builtInPartRoot(blockKey){const sel=BUILTIN_LAYOUT_ROOT_SELECTORS[blockKey];return sel?document.querySelector(sel):null;}
@@ -634,9 +628,7 @@ function beginCurrentWeatherPartPointer(e){if(!layoutEditorActive||layoutSelecte
 function activateCurrentWeatherPartPointer(st){if(st.active)return true;pushLayoutHistory();if(st.intent==='scale'){const style=layoutElementStyleDraft.current||{};if(style.fitContent!==false){const fitEl=builtInLayoutAutoFitElement('current'),prop='--ld-layout-fit-current',fit=Math.min(1,Math.max(.15,parseFloat(fitEl?.style?.getPropertyValue(prop)||getComputedStyle(fitEl||document.documentElement).getPropertyValue(prop)||'1')||1));layoutElementStyleDraft.current={...style,fitContent:false,frozenFit:fit};if(fitEl)fitEl.style.setProperty(prop,fit.toFixed(4));}}else if(currentWeatherLayoutDraft==='free'){for(const key of st.groupKeys||[st.key]){const row={...(currentWeatherPartLayoutDraft[key]||CURRENT_WEATHER_PART_FALLBACKS[key])},targetEl=currentWeatherPartElement(key),footprint=builtInPartFootprintRect('current',key,targetEl);if(!footprint)continue;if(!(Number(row.h)>0))row.h=Math.max(2,footprint.height/st.mainHeight*100);st.starts[key]=row;}if(!st.starts[st.key])return false;}else{const prepared=[];for(const key of st.groupKeys||[st.key]){const target=currentWeatherPartElement(key);if(!target)continue;let row=normalizePartStyleValue(layoutPartStyleDraft?.current?.[key]||{}),captured=row.mode==='free'?null:captureBuiltInPartGeometry('current',key,target);if(row.mode!=='free'&&!captured)continue;prepared.push({key,row:captured||row,captured});}if(!prepared.some(x=>x.key===st.key))return false;const conversions=prepared.filter(x=>x.captured);if(conversions.length){const fitEl=builtInLayoutAutoFitElement('current'),prop='--ld-layout-fit-current',currentFit=Math.min(1,Math.max(.15,parseFloat(fitEl?.style?.getPropertyValue(prop)||'1')||1));for(const item of conversions)item.row=writeBuiltInPartStyle('current',item.key,item.captured);layoutElementStyleDraft.current={...(layoutElementStyleDraft.current||{}),fitContent:false,frozenFit:currentFit};if(fitEl)fitEl.style.setProperty(prop,currentFit.toFixed(4));applyLayoutInspectorPreview();}for(const item of prepared)st.starts[item.key]={...item.row};}st.active=true;return true;}
 function moveCurrentWeatherPartPointer(e){const st=currentWeatherPartPointerState;if(!st||e.pointerId!==st.pointerId)return false;let moveX=e.clientX-st.startX,moveY=e.clientY-st.startY;if(!st.active&&Math.hypot(moveX,moveY)<LAYOUT_PART_DRAG_THRESHOLD_PX){e.preventDefault();return true;}if(!activateCurrentWeatherPartPointer(st)){currentWeatherPartPointerState=null;return true;}let guides=[];if(st.intent==='scale'){const nx=moveX/st.startWidthPx,ny=moveY/st.startHeightPx,delta=Math.abs(nx)>=Math.abs(ny)?nx:ny;writeBuiltInPartStyle('current',st.key,{scale:Math.min(300,Math.max(25,st.startScale*(1+delta)))});applyLayoutInspectorPreview();}else{const dx=moveX/st.mainWidth*100,dy=moveY/st.mainHeight*100;for(const key of st.groupKeys||[st.key]){const start=st.starts[key];if(!start)continue;const row={...start,x:Math.max(-100,Math.min(200,start.x+dx)),y:Math.max(-100,Math.min(200,start.y+dy))};if(currentWeatherLayoutDraft==='free')currentWeatherPartLayoutDraft[key]=row;else writeBuiltInPartStyle('current',key,{x:row.x,y:row.y});}applyLayoutInspectorPreview();if(!e.altKey){const targetEl=currentWeatherPartElement(st.key),live=builtInPartFootprintRect('current',st.key,targetEl)||targetEl?.getBoundingClientRect?.(),main=document.querySelector('.wx-main')?.getBoundingClientRect?.();if(live&&main?.width>1&&main?.height>1){const magnetic=magneticSnapForScreenRect(live,builtInPartAlignmentRects('current',st.key,targetEl,live)),mx=magnetic.dx/main.width*100,my=magnetic.dy/main.height*100;if(magnetic.dx||magnetic.dy){for(const key of st.groupKeys||[st.key]){if(currentWeatherLayoutDraft==='free'){const current={...(currentWeatherPartLayoutDraft[key]||st.starts[key])};current.x=Math.max(-100,Math.min(200,current.x+mx));current.y=Math.max(-100,Math.min(200,current.y+my));currentWeatherPartLayoutDraft[key]=current;}else{const current=normalizePartStyleValue(layoutPartStyleDraft?.current?.[key]||{});writeBuiltInPartStyle('current',key,{x:Math.max(-100,Math.min(200,current.x+mx)),y:Math.max(-100,Math.min(200,current.y+my))});}}applyLayoutInspectorPreview();}guides=magnetic.guides;}}}renderCurrentWeatherPartBoxes();renderLayoutSmartGuides(guides);updateLayoutSelectedInfo();e.preventDefault();return true;}
 function endCurrentWeatherPartPointer(e){const st=currentWeatherPartPointerState;if(!st||e&&e.pointerId!==st.pointerId)return false;currentWeatherPartPointerState=null;clearLayoutSmartGuides();renderCurrentWeatherPartBoxes();return true;}
-
 function placeSelectedBuiltInPart(anchor){if(!layoutEditorActive||layoutSelectedPart==='whole'||customKeyId(layoutSelectedKey))return;const def=builtInPartDef(layoutSelectedKey,layoutSelectedPart);if(!def||def.movable===false)return;pushLayoutHistory();const parts=String(anchor||'middle-center').split('-'),v=parts[0],h=parts[1]||'center';if(layoutSelectedKey==='current'&&currentWeatherLayoutDraft==='free'){const measured=captureCurrentWeatherPartLayout()[layoutSelectedPart]||CURRENT_WEATHER_PART_FALLBACKS[layoutSelectedPart],row={...measured,...(currentWeatherPartLayoutDraft?.[layoutSelectedPart]||{})},x=h==='left'?0:h==='right'?100-row.w:(100-row.w)/2,y=v==='top'?0:v==='bottom'?100-row.h:(100-row.h)/2;currentWeatherPartLayoutDraft[layoutSelectedPart]={...row,x:Math.max(-100,Math.min(200,x)),y:Math.max(-100,Math.min(200,y))};}else{const target=layoutSelectedKey==='current'?currentWeatherPartElement(layoutSelectedPart):builtInPartTargets(layoutSelectedKey,layoutSelectedPart)[0],row=ensureBuiltInPartFreeLayout(layoutSelectedKey,layoutSelectedPart,target)||selectedPartStyle(),x=h==='left'?0:h==='right'?100-row.w:(100-row.w)/2,y=v==='top'?0:v==='bottom'?100-row.h:(100-row.h)/2;writeBuiltInPartStyle(layoutSelectedKey,layoutSelectedPart,{x:Math.max(-100,Math.min(200,x)),y:Math.max(-100,Math.min(200,y))});}applyLayoutInspectorPreview();renderCurrentWeatherPartBoxes();renderBuiltInPartBoxes();updateLayoutSelectedInfo();}
-
 function placeSelectedLayoutBlock(anchor){
   const r=layoutEditorRectForKey(layoutSelectedKey),def=layoutEditorDefForKey(layoutSelectedKey);if(!layoutEditorActive||!r||!def||def.locked)return;
   pushLayoutHistory();const vp=layoutViewportSize(),px=pxRectFromNormalized(r),pad=Math.max(8,Number(document.getElementById('layout-toolbar-grid')?.value)||20);let left=px.left,top=px.top;
@@ -645,7 +637,6 @@ function placeSelectedLayoutBlock(anchor){
   left=Math.max(0,Math.min(vp.width-px.width,left));top=Math.max(0,Math.min(vp.height-px.height,top));
   setLayoutEditorRectForKey(layoutSelectedKey,normalizedRectFromPx({left,top,width:px.width,height:px.height}));renderLayoutEditorBoxes();selectLayoutBlock(layoutSelectedKey);
 }
-
 function alignSelectedLayoutBlockAxis(action){
   const r=layoutEditorRectForKey(layoutSelectedKey),def=layoutEditorDefForKey(layoutSelectedKey);if(!layoutEditorActive||!layoutSelectedKey||!r||!def||def.locked)return;
   pushLayoutHistory();const vp=layoutViewportSize(),px=pxRectFromNormalized(r);let left=px.left,top=px.top;
@@ -657,7 +648,6 @@ function alignSelectedLayoutBlockAxis(action){
   left=Math.max(0,Math.min(vp.width-px.width,left));top=Math.max(0,Math.min(vp.height-px.height,top));
   setLayoutEditorRectForKey(layoutSelectedKey,normalizedRectFromPx({left,top,width:px.width,height:px.height}));renderLayoutEditorBoxes();selectLayoutBlock(layoutSelectedKey);
 }
-
 function selectLayoutBlock(key,preservePart=false,multi=false){
   if(key&&!layoutSelectionKeyIsValid(key))return;
   const next=key||'',previous=layoutSelectedKey;
@@ -781,8 +771,6 @@ async function saveLayoutEditor(){
     if(saveButton){saveButton.disabled=false;saveButton.textContent='Save & Lock';}
   }
 }
-
-
 // Preserve the compatibility bridge for legacy bare-identifier callers.
 LibreDisplayRuntime.exposeModule("layout", {customLayoutPartDefs,normalizePartStyleValue,normalizePartStyleMap,normalizeBuiltInPartStyleTree,partStyleHasOverride,partStyleExtras,customPartFontSize,buildCustomLayoutPartCss,applyBuiltInPartFlowOffsets,scheduleBuiltInPartFlowOffsets,withNeutralizedBuiltInPartScale,layoutInspectorPositionKey,layoutInspectorClamp,setLayoutInspectorPosition,restoreLayoutInspectorPosition,resetLayoutInspectorPosition,keepLayoutInspectorOnScreen,toggleLayoutInspectorCollapse,initLayoutInspectorDrag,layoutHistorySnapshot,updateLayoutHistoryButtons,pushLayoutHistory,restoreLayoutHistorySnapshot,undoLayoutEditor,redoLayoutEditor,clamp01,readLayoutViewport,layoutViewportSize,refreshLayoutSessionViewport,normalizedRectFromPx,pxRectFromNormalized,validLayoutRect,validStoredLayoutRect,cloneLayoutRect,sanitizeLayoutRect,layoutRectForDisplay,clearCustomLayoutStyles,applyOneLayoutRect,applyCustomLayout,applyBuiltInElementStyles,clearBuiltInLayoutAutoFit,clampLayoutFit,calendarFitScale,forecastFitScale,currentWeatherFitScale,clockFitScale,syncWeatherDetailsArrangeGrid,weatherDetailsFitScale,weatherDetailsRequiredWidth,ensureWeatherDetailsContentBoundary,resetBuiltInLayoutFitForKey,measureBuiltInLayoutFitForKey,updateBuiltInLayoutAutoFit,scheduleBuiltInLayoutAutoFit,scheduleBuiltInLayoutAutoFitDeferred,bindBuiltInLayoutAutoFitObserver,builtInLayoutAutoFitSnapshot,setBuiltInLayoutAutoFitSuspended,updateLayoutModeStatus,layoutVisualRect,gridTrackPixels,defaultFineBlockFallback,measureDefaultLayoutRects,ensureLayoutDraft,layoutSnapPx,editorSnapPx,renderLayoutEditorBoxes,appendLayoutEditBox,refreshLayoutToolbarBlockOptions,layoutEditorRectForKey,layoutEditorDefForKey,setLayoutEditorRectForKey,selectedPartDefs,selectedPartDefinition,selectedPartStyle,setSelectedPartStyleValue,setSelectedPartFineStyle,finishSelectedPartFineStyleEdit,selectedContentScale,applyLayoutEditorContentScalePreview,setSelectedContentScale,finishSelectedContentScaleEdit,resetSelectedContentScale,selectedLayoutStyle,layoutFrameFitContentEnabled,setSelectedFrameFitContent,applyLayoutInspectorPreview,setSelectedLayoutStyle,finishSelectedLayoutStyleEdit,setSelectedLayoutColorHex,resetSelectedStyleScope,selectLayoutPart,layoutPartSelectionKeys,refreshLayoutPartPicker,placeSelectedLayoutBlock,alignSelectedLayoutBlockAxis,layoutSelectionKeyIsValid,layoutSelectionKeys,layoutSelectionMovableKeys,layoutSelectionBounds,clearLayoutSmartGuides,renderLayoutSmartGuides,layoutSmartGuidesOn,setLayoutSmartGuides,layoutSnapCandidate,bestMagneticAxisSnap,magneticSnapForScreenRect,layoutBlockAlignmentRects,customPartAlignmentRects,builtInPartAlignmentRects,genericPartAlignmentRects,magneticSnapForBounds,applyLayoutSelectionRelationship,selectLayoutBlock,viewportRectHasVisibleArea,selectedLayoutItemNeedsRecovery,updateLayoutSelectedInfo,beginLayoutPointer,moveLayoutPointer,endLayoutPointer,currentWeatherMovablePartDef,currentWeatherPartElement,writeBuiltInPartStyle,captureCurrentWeatherPartLayout,captureCurrentWeatherPartScreenRects,preserveCurrentWeatherPartsAcrossFrameResize,ensureCurrentWeatherFreeLayout,setCurrentWeatherPartGeometry,resetCurrentWeatherPartArrangement,resetCurrentWeatherArrangement,renderCurrentWeatherPartBoxes,beginCurrentWeatherPartPointer,moveCurrentWeatherPartPointer,endCurrentWeatherPartPointer,placeSelectedBuiltInPart,builtInPartDef,builtInPartTargets,captureBuiltInPartGeometry,ensureBuiltInPartFreeLayout,setBuiltInPartMode,setBuiltInPartGeometry,resetBuiltInPartArrangement,resetAllBuiltInPartArrangements,renderBuiltInPartBoxes,beginBuiltInPartPointer,moveBuiltInPartPointer,endBuiltInPartPointer,buildBuiltInPartLayoutCss,builtInPartScaleAnchorX,setLayoutEditorGrid,setLayoutEditorSnap,startLayoutEditor,layoutEditorPreviewState,saveLayoutEditor}, {
   "LAYOUT_BLOCK_DEFS": {configurable:true,get:()=>LAYOUT_BLOCK_DEFS},
@@ -821,17 +809,14 @@ LibreDisplayRuntime.exposeModule("layout", {customLayoutPartDefs,normalizePartSt
 }, {globalFunctions:['customLayoutPartDefs','normalizePartStyleValue','normalizePartStyleMap','normalizeBuiltInPartStyleTree','partStyleExtras','buildCustomLayoutPartCss','restoreLayoutInspectorPosition','resetLayoutInspectorPosition','keepLayoutInspectorOnScreen','toggleLayoutInspectorCollapse','initLayoutInspectorDrag','updateLayoutHistoryButtons','pushLayoutHistory','undoLayoutEditor','redoLayoutEditor','layoutViewportSize','refreshLayoutSessionViewport','normalizedRectFromPx','pxRectFromNormalized','validLayoutRect','validStoredLayoutRect','cloneLayoutRect','applyOneLayoutRect','applyCustomLayout','applyBuiltInElementStyles','scheduleBuiltInLayoutAutoFit','updateLayoutModeStatus','measureDefaultLayoutRects','renderLayoutEditorBoxes','layoutEditorRectForKey','layoutEditorDefForKey','setLayoutEditorRectForKey','setSelectedPartFineStyle','finishSelectedPartFineStyleEdit','setSelectedContentScale','finishSelectedContentScaleEdit','resetSelectedContentScale','setSelectedLayoutStyle','finishSelectedLayoutStyleEdit','setSelectedLayoutColorHex','resetSelectedStyleScope','selectLayoutPart','placeSelectedLayoutBlock','selectLayoutBlock','moveLayoutPointer','endLayoutPointer','setLayoutEditorGrid','setLayoutEditorSnap','startLayoutEditor','saveLayoutEditor'],globalStates:['layoutEditorActive','layoutSelectedKey']});
 }
 // End source section: /js/layout/index.js
-
 // LibreDisplay source section: /js/layout/integration-layout.js
 {
 // Internal Arrange support for integration blocks.
 // Plugins can expose stable section/subsection selectors through manifest.layoutParts.
-
 const integrationsApi=LibreDisplayRuntime.getModule('integrations');
 const blocksApi=LibreDisplayRuntime.getModule('blocks');
 const layoutApi=LibreDisplayRuntime.getModule('layout');
 const {escHtml}=LibreDisplayRuntime.getModule('shared');
-
 const APPLIED_ATTR='data-ld-internal-layout-applied';
 const AUTO_ARRANGE_ATTR='data-ld-arrange-key';
 const AUTO_ARRANGE_PREFIX='auto-';
@@ -847,7 +832,6 @@ let selectedPartKey='';
 let internalPartScope='major';
 let pointerState=null;
 let refreshRaf=0;
-
 function internalClamp(value,min,max,fallback=min){const n=Number(value);return Number.isFinite(n)?Math.max(min,Math.min(max,n)):fallback;}
 function cleanKey(value){return String(value||'').replace(/[^A-Za-z0-9_-]/g,'').slice(0,64);}
 function selectedIntegrationBlock(){const id=blocksApi.customKeyId(layoutApi.layoutSelectedKey);if(!id)return null;const block=blocksApi.customBlockById(id,blocksApi.layoutCustomBlocksDraft);return blocksApi.blockSupportsInternalLayout?.(block)?block:null;}
@@ -882,7 +866,6 @@ function descendantLeafParts(def,defs){if(!def)return [];const children=new Map(
 function pickerLabel(def,defs){if(internalPartScope!=='details')return def.label;const chain=[];let current=def,guard=0;while(current&&current.key!=='outer'&&guard++<8){if(current.movable!==false)chain.unshift(current.label);current=defs.find(x=>x.key===current.parent);}return chain.join(' › ')||def.label;}
 function outlinedIntegrationParts(defs){if(internalPartScope!=='details'){const major=majorIntegrationParts(defs);return major.length?major:pickerIntegrationParts(defs);}const selected=defs.find(x=>x.key===selectedPartKey),leaves=leafIntegrationParts(defs),keys=new Set(leaves.map(x=>x.key));if(selected){keys.add(selected.key);for(const child of descendantLeafParts(selected,defs))keys.add(child.key);}return defs.filter(x=>keys.has(x.key)).sort((a,b)=>partDepth(a,defs)-partDepth(b,defs));}
 function setIntegrationInternalScope(value){internalPartScope=value==='details'?'details':'major';const block=selectedIntegrationBlock();if(block){const defs=integrationPartDefs(block),allowed=pickerIntegrationParts(defs),current=defs.find(x=>x.key===selectedPartKey);if(internalPartScope==='details'&&current){const leaves=descendantLeafParts(current,defs);if(leaves.length)selectedPartKey=leaves[0].key;}if(!allowed.some(x=>x.key===selectedPartKey)){const next=internalPartScope==='major'&&current?topMajorAncestor(current,defs):allowed[0];selectedPartKey=next?.key||'';}try{layoutApi.selectLayoutPart?.(selectedPartKey);}catch{}}refreshIntegrationInternalLayoutInspector();}
-
 function layoutStore(block,create=false){if(!block)return {};block.config=block.config||{};let store=block.config._internalLayout;if(!store||typeof store!=='object'||Array.isArray(store)){if(!create)return {};store={};block.config._internalLayout=store;}return store;}
 function rowFor(block,key,create=false){const store=layoutStore(block,create);let row=store[key];if(!row||typeof row!=='object'||Array.isArray(row)){if(!create)return {};row={};store[key]=row;}return row;}
 function normalizedRow(raw,def){const row=raw&&typeof raw==='object'?raw:{},content=value=>value===undefined||value===null?null:String(value);return {mode:row.mode==='free'&&def?.movable!==false?'free':'flow',order:internalClamp(row.order,-200,200,def?.order||0),x:internalClamp(row.x,0,100,0),y:internalClamp(row.y,0,100,0),w:internalClamp(row.w,5,100,100),h:internalClamp(row.h,0,100,0),z:Math.round(internalClamp(row.z,0,99,0)),preserveFlow:row.preserveFlow===true,originX:internalClamp(row.originX,0,100,internalClamp(row.x,0,100,0)),originY:internalClamp(row.originY,0,100,internalClamp(row.y,0,100,0)),freeSize:row.freeSize===true,hidden:row.hidden===true,direction:['row','column'].includes(row.direction)?row.direction:'auto',columns:Math.round(internalClamp(row.columns,0,3,0)),gap:internalClamp(row.gap,0,60,8),align:['start','center','end','stretch'].includes(row.align)?row.align:'auto',justify:['start','center','end','space-between','space-around'].includes(row.justify)?row.justify:'auto',contentText:content(row.contentText),contentHref:content(row.contentHref),contentSrc:content(row.contentSrc),contentAlt:content(row.contentAlt)};}
@@ -936,7 +919,6 @@ function writeRow(block,key,patch){const defs=integrationPartDefs(block),def=def
 function integrationDefDepth(def,defs){let depth=0,current=def,guard=0;while(current?.parent&&guard++<16){depth++;current=defs.find(x=>x.key===current.parent);}return depth;}
 function captureIntegrationFreePartScreenRects(layoutKey=layoutApi.layoutSelectedKey){const id=blocksApi.customKeyId(layoutKey);if(!id)return null;const block=blocksApi.customBlockById(id,blocksApi.layoutCustomBlocksDraft);if(!blocksApi.blockSupportsInternalLayout?.(block))return null;const blockEl=blockElement(block),defs=integrationPartDefs(block),store=layoutStore(block,false);if(!blockEl||!Object.keys(store).length)return null;const entries=[];for(const def of defs){if(def.movable===false)continue;const row=normalizedRow(store[def.key],def);if(row.mode!=='free')continue;const el=visiblePartElement(blockEl,def);if(!el)continue;const r=el.getBoundingClientRect();if(r.width<2||r.height<2)continue;entries.push({key:def.key,left:r.left,top:r.top,width:r.width,height:r.height,z:row.z,depth:integrationDefDepth(def,defs)});}return entries.length?{blockId:block.id,entries}:null;}
 function preserveIntegrationFreePartScreenRects(state){if(!state?.blockId||!Array.isArray(state.entries)||!state.entries.length)return;const block=blocksApi.customBlockById(state.blockId,blocksApi.layoutCustomBlocksDraft);if(!block)return;const blockEl=blockElement(block),defs=integrationPartDefs(block);if(!blockEl)return;for(const item of [...state.entries].sort((a,b)=>a.depth-b.depth)){const def=defs.find(x=>x.key===item.key),parentDef=def?parentForDef(def,defs):null,parent=parentDef?visiblePartElement(blockEl,parentDef):null;if(!def||!parent)continue;const pr=parent.getBoundingClientRect();if(pr.width<2||pr.height<2)continue;let w=item.width/pr.width*100,h=item.height/pr.height*100,x=(item.left-pr.left)/pr.width*100,y=(item.top-pr.top)/pr.height*100;w=internalClamp(w,5,100,100);h=internalClamp(h,5,100,20);x=internalClamp(x,0,100-w,0);y=internalClamp(y,0,100-h,0);const existing=effectivePart(block,def);writeRow(block,def.key,{mode:'free',x,y,w,h,z:item.z,preserveFlow:existing.preserveFlow,originX:existing.preserveFlow?existing.originX:x,originY:existing.preserveFlow?existing.originY:y,freeSize:existing.preserveFlow?existing.freeSize:true});applyIntegrationInternalLayout(blockEl,block,manifestForBlock(block));}}
-
 function commitAndRefresh(block){const el=blockElement(block);if(el)attachIntegrationLayout(el,block,manifestForBlock(block));refreshIntegrationInternalLayoutInspector();}
 function beginInternalChange(){if(layoutApi.layoutEditorActive)layoutApi.pushLayoutHistory();}
 function setIntegrationInternalPart(key){const block=selectedIntegrationBlock(),defs=block?integrationPartDefs(block):[];selectedPartKey=defs.some(x=>x.key===key)?key:(pickerIntegrationParts(defs)[0]?.key||'outer');try{layoutApi.selectLayoutPart?.(selectedPartKey);}catch{}refreshIntegrationInternalLayoutInspector();}
@@ -1011,8 +993,6 @@ function beginIntegrationPartPointer(event){const block=selectedIntegrationBlock
 function moveIntegrationPartPointer(event){const st=pointerState;if(!st||event.pointerId!==st.pointerId)return;let pixelDx=event.clientX-st.startX,pixelDy=event.clientY-st.startY;if(!st.activated&&st.mode!=='resize'&&Math.hypot(pixelDx,pixelDy)<5)return;if(!st.activated){st.activated=true;beginInternalChange();if(st.mode==='resize'){if(st.start.mode!=='free'){const g=initialFreeGeometry(st.block,st.def,st.defs);st.start={...writeRow(st.block,st.key,{mode:'free',...g})};}}else{const blockEl=blockElement(st.block);for(const key of st.groupKeys||[st.key]){const def=st.defs.find(x=>x.key===key);if(!def)continue;let row=effectivePart(st.block,def);if(row.mode!=='free'){const g=initialFreeGeometry(st.block,def,st.defs);row={...writeRow(st.block,key,{mode:'free',...g})};}const parentDef=parentForDef(def,st.defs),parent=visiblePartElement(blockEl,parentDef),parentRect=parent?.getBoundingClientRect?.();if(parentRect?.width>1&&parentRect?.height>1)st.starts[key]={row:{...row},def,parentRect};}if(!st.starts[st.key])return;}}let guides=[];if(st.mode==='resize'){const dx=pixelDx/st.parentRect.width*100,dy=pixelDy/st.parentRect.height*100,w=internalClamp(st.start.w+dx,5,100-st.start.x,st.start.w),h=internalClamp((st.start.h||5)+dy,5,100-st.start.y,st.start.h||5);writeRow(st.block,st.key,{mode:'free',w,h,freeSize:true});}else{for(const key of st.groupKeys||[st.key]){const entry=st.starts[key];if(!entry)continue;const dx=pixelDx/entry.parentRect.width*100,dy=pixelDy/entry.parentRect.height*100;writeRow(st.block,key,{mode:'free',x:internalClamp(entry.row.x+dx,0,100-entry.row.w,entry.row.x),y:internalClamp(entry.row.y+dy,0,100-(entry.row.h||5),entry.row.y)});}}let el=blockElement(st.block);if(el)applyIntegrationInternalLayout(el,st.block,manifestForBlock(st.block));if(st.mode!=='resize'&&!event.altKey&&el){const primary=st.starts[st.key],livePart=visiblePartElement(el,st.def),live=livePart?.getBoundingClientRect?.(),parentDef=parentForDef(st.def,st.defs),parent=visiblePartElement(el,parentDef),parentRect=parent?.getBoundingClientRect?.();if(primary&&live&&parentRect?.width>1&&parentRect?.height>1){const siblings=[];for(const d of st.defs){if((st.groupKeys||[]).includes(d.key)||d.key==='outer'||d.movable===false)continue;const node=visiblePartElement(el,d),r=node?.getBoundingClientRect?.();if(r?.width>2&&r?.height>2)siblings.push({rect:r,meta:{priority:-7,label:d.label||'Nearby part',id:`integration:${d.key}`,scope:'sibling',centerThreshold:10,edgeThreshold:6}});}const magnetic=layoutApi.magneticSnapForScreenRect?.(live,layoutApi.genericPartAlignmentRects?.(live,siblings,`custom:${st.block.id}`)||[])||{dx:0,dy:0,guides:[]};if(magnetic.dx||magnetic.dy){for(const key of st.groupKeys||[st.key]){const entry=st.starts[key],def=entry?.def;if(!entry||!def)continue;const row=effectivePart(st.block,def);writeRow(st.block,key,{mode:'free',x:internalClamp(row.x+magnetic.dx/entry.parentRect.width*100,0,100-row.w,row.x),y:internalClamp(row.y+magnetic.dy/entry.parentRect.height*100,0,100-(row.h||5),row.y)});}applyIntegrationInternalLayout(el,st.block,manifestForBlock(st.block));}guides=magnetic.guides||[];}}renderIntegrationInternalPartBoxes();layoutApi.renderLayoutSmartGuides?.(guides);refreshIntegrationInternalLayoutInspectorValuesOnly();event.preventDefault();}
 function endIntegrationPartPointer(event){if(pointerState&&(!event||event.pointerId===pointerState.pointerId)){pointerState=null;layoutApi.clearLayoutSmartGuides?.();scheduleInspectorRefresh();}}
 function refreshIntegrationInternalLayoutInspectorValuesOnly(){const info=currentInternalSelection();if(!info)return;const {def,row}=info;for(const field of ['x','y','w','h','z']){const input=document.getElementById('layout-integration-'+field);if(input&&!input.matches(':focus'))input.value=String(Math.round(row[field]*10)/10);}const mode=document.getElementById('layout-integration-mode');if(mode)mode.value=row.mode;const shown=document.getElementById('layout-integration-shown');if(shown)shown.checked=!row.hidden;const containerLayout=document.getElementById('layout-integration-container-layout');if(containerLayout)containerLayout.value=internalContainerLayoutValue(row);document.getElementById('layout-integration-free-controls')?.toggleAttribute('hidden',row.mode!=='free'||def.movable===false||row.hidden);const freeDetails=document.getElementById('layout-integration-free-details');if(freeDetails)freeDetails.hidden=row.mode!=='free'||def.movable===false||row.hidden;}
-
-
 const bindInternalContentEditor=()=>{const textToggle=document.getElementById('layout-integration-content-text-enabled'),textInput=document.getElementById('layout-integration-content-text'),urlToggle=document.getElementById('layout-integration-content-url-enabled'),urlInput=document.getElementById('layout-integration-content-url'),altToggle=document.getElementById('layout-integration-content-alt-enabled'),altInput=document.getElementById('layout-integration-content-alt'),reset=document.getElementById('layout-integration-content-reset');textToggle?.addEventListener('change',()=>setIntegrationInternalContent('contentText',textToggle.checked,textInput?.value||'',false));textInput?.addEventListener('input',()=>{if(textToggle?.checked)setIntegrationInternalContent('contentText',true,textInput.value,true);});textInput?.addEventListener('blur',finishIntegrationInternalContentEdit);urlToggle?.addEventListener('change',()=>{const field=urlToggle.dataset.field||urlInput?.dataset.field;if(field)setIntegrationInternalContent(field,urlToggle.checked,urlInput?.value||'',false);});urlInput?.addEventListener('input',()=>{const field=urlInput.dataset.field||urlToggle?.dataset.field;if(field&&urlToggle?.checked)setIntegrationInternalContent(field,true,urlInput.value,true);});urlInput?.addEventListener('blur',finishIntegrationInternalContentEdit);altToggle?.addEventListener('change',()=>setIntegrationInternalContent('contentAlt',altToggle.checked,altInput?.value||'',false));altInput?.addEventListener('input',()=>{if(altToggle?.checked)setIntegrationInternalContent('contentAlt',true,altInput.value,true);});altInput?.addEventListener('blur',finishIntegrationInternalContentEdit);reset?.addEventListener('click',resetIntegrationInternalContent);};
 bindInternalContentEditor();
 function scheduleSelectionAwareRefresh(){if(layoutApi.layoutEditorActive)scheduleInspectorRefresh();}
@@ -1023,11 +1003,9 @@ window.addEventListener('resize',scheduleSelectionAwareRefresh);
 new MutationObserver(scheduleSelectionAwareRefresh).observe(document.body,{attributes:true,attributeFilter:['class']});
 document.addEventListener('pointermove',moveIntegrationPartPointer,{passive:false});
 document.addEventListener('pointerup',event=>{endIntegrationPartPointer(event);scheduleSelectionAwareRefresh();});
-
 LibreDisplayRuntime.exposeModule('layout',{integrationPartDefs,applyIntegrationInternalLayout,attachIntegrationLayout,integrationObserverSnapshot,refreshIntegrationMutationWatches,captureIntegrationFreePartScreenRects,preserveIntegrationFreePartScreenRects,setIntegrationInternalScope,setIntegrationInternalPart,setIntegrationInternalMode,setIntegrationInternalGeometry,setIntegrationInternalDirection,setIntegrationInternalContainerLayout,setIntegrationMajorLayout,setIntegrationInternalHidden,setIntegrationInternalGap,setIntegrationInternalAlign,setIntegrationInternalJustify,moveIntegrationInternalOrder,placeIntegrationInternalPart,nudgeIntegrationSelectedParts,integrationInternalPartNeedsRecovery,recoverIntegrationInternalPart,resetIntegrationInternalPart,resetIntegrationInternalLayout,setIntegrationInternalContent,resetIntegrationInternalContent,refreshIntegrationInternalLayoutInspector,renderIntegrationInternalPartBoxes}, {}, {globals:false});
 }
 // End source section: /js/layout/integration-layout.js
-
 // LibreDisplay source section: /js/layout/remote.js
 {
 const layoutApi=()=>LibreDisplayRuntime.getModule("layout");
@@ -1035,8 +1013,6 @@ const layoutApi=()=>LibreDisplayRuntime.getModule("layout");
 const bootstrapApi=LibreDisplayRuntime.getModule('bootstrap');
 const {serverPath}=bootstrapApi;
 const {escHtml,resilientFetch}=LibreDisplayRuntime.getModule('shared');
-
-
 let remoteLayoutProxyActive=false;
 let remoteLayoutProxySyncTimer=null;
 let remoteLayoutLiveSaveInFlight=false;
@@ -1083,7 +1059,6 @@ function remoteLayoutLiveEditorActive(){
   try{return remoteLayoutLiveEditing&&remoteLayoutFrame()?.contentWindow?.LibreDisplayRuntime?.getModule?.('layout')?.layoutEditorActive===true;}
   catch(_e){return false;}
 }
-
 function remoteLayoutInnerDocument(){try{return remoteLayoutFrame()?.contentDocument||null;}catch(e){return null;}}
 function remoteLayoutProxyRoot(el){return el?.closest?.('#layout-toolbar,#layout-properties,#block-catalog,#block-config-modal')||null;}
 function remoteLayoutProxyCounterpart(el){
@@ -1312,6 +1287,9 @@ function handleRemoteLayoutProxyEvent(e){
   const src=remoteLayoutProxyCounterpart(t);if(!src)return;
   if(e.type==='click'){
     if(t.tagName!=='BUTTON')return;e.preventDefault();e.stopImmediatePropagation();
+    if(remoteLayoutLiveEditing&&t.id==='layout-save'&&!LibreDisplayRuntime.getModule('remote')?.arrangePhysicalReferenceFresh?.()){
+      setRemotePhysicalParityStatus('Pi capture is stale or missing · Save disabled','warn');return;
+    }
     if(remoteLayoutLiveEditing&&t.id==='layout-save')remoteLayoutLiveSaveInFlight=true;
     if(remoteLayoutLiveEditing&&t.id==='layout-cancel')remoteLayoutLiveCancelInFlight=true;
     src.click();
@@ -1414,7 +1392,6 @@ async function sendRemotePhysicalLayoutPreview({renew=false}={}){
 function maybeQueueRemotePhysicalLayoutPreview(){if(!remoteLayoutProxyActive||!remotePhysicalPreviewId)return;const state=remoteLayoutDraftState();if(!state)return;let signature='';try{signature=JSON.stringify(state);}catch(e){return;}if(signature===remotePhysicalPreviewSeenSignature)return;remotePhysicalPreviewSeenSignature=signature;clearTimeout(remotePhysicalPreviewSendTimer);remotePhysicalPreviewSendTimer=setTimeout(()=>{remotePhysicalPreviewSendTimer=null;sendRemotePhysicalLayoutPreview();},220);}
 function startRemotePhysicalPreviewLease(){clearInterval(remotePhysicalPreviewLeaseTimer);remotePhysicalPreviewLeaseTimer=setInterval(()=>sendRemotePhysicalLayoutPreview({renew:true}),6500);}
 function clearRemotePhysicalLayoutPreview(){clearRemotePhysicalParityOverlay();const previewId=remotePhysicalPreviewId,hadPreview=remotePhysicalPreviewRevision>0;stopRemotePhysicalPreviewTimers();remotePhysicalPreviewId='';remotePhysicalPreviewSignature='';remotePhysicalPreviewSeenSignature='';remotePhysicalPreviewRevision=0;if(!previewId||!hadPreview)return;try{resilientFetch(serverPath('/api/devices'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'clear-layout-preview',endpoint:bootstrapApi.ACTIVE_ENDPOINT,previewId}),cache:'no-store',keepalive:true},{timeoutMs:2500,retry:false}).catch(()=>{});}catch(e){}}
-
 function targetViewportFromDevice(row){
   if(!row||!['local','viewer'].includes(String(row.mode||'')))return null;
   const pairs=[
@@ -1529,42 +1506,60 @@ async function openRemoteLayoutPreview(){
   }
   if(remoteLayoutLiveEditing&&remoteLayoutLiveEditorActive())return;
   const session=++remoteLayoutPreviewSession;
-  // A click must produce a visible UI immediately. Device discovery is *not*
-  // a prerequisite for editing the existing, already-rendered live document.
+  // Show the click response immediately; validate actual Pi pixels before enabling edits.
   shell.classList.add('show');shell.setAttribute('aria-hidden','false');
   if(meta)meta.textContent='Opening the current live dashboard for editing…';
   setRemotePhysicalParityStatus('Checking live frame','pending');
   remoteLayoutPreviewTarget=null;
-  const activate=(live,target)=>{
+  const activate=async(live,target)=>{
     if(session!==remoteLayoutPreviewSession||!shell.classList.contains('show'))return false;
-    remoteLayoutPreviewTarget=target;
+    const remote=LibreDisplayRuntime.getModule('remote');let physical=null,reference='';
+    try{
+      const row=bestLayoutTargetDevice(await readDisplayDevices());
+      physical=targetViewportFromDevice(row);
+      if(!physical?.physical||!physical.online||!physical.deviceId||row.mode!=='local'||
+         Math.abs(physical.width-target.width)>2||Math.abs(physical.height-target.height)>2)
+        throw new Error('No matching live Pi screen; editing a browser approximation is unsafe');
+      if(meta)meta.textContent='Loading verified pixels from the actual Pi screen…';
+      reference=await remote.captureArrangePhysicalReference(physical);
+    }catch(error){
+      if(meta)meta.textContent='Arrange unavailable: '+String(error?.message||error).slice(0,170);
+      setRemotePhysicalParityStatus('Physical Pi reference unavailable · no edits made','warn');return false;
+    }
+    if(session!==remoteLayoutPreviewSession||!shell.classList.contains('show')){
+      URL.revokeObjectURL(reference);return false;
+    }
+    remoteLayoutPreviewTarget=physical;
     remoteLayoutLiveEditing=true;document.body.classList.add('remote-layout-live-edit');
     try{live.contentWindow.LibreDisplayRuntime.getModule('layout').startLayoutEditor();}
     catch(error){
       remoteLayoutLiveEditing=false;document.body.classList.remove('remote-layout-live-edit');
+      URL.revokeObjectURL(reference);
       if(meta)meta.textContent='The live dashboard could not enter editing mode. Reload the live view and retry.';
       setRemotePhysicalParityStatus('Editor startup failed','warn');
       console.error('Arrange live editor startup failed',error);return false;
     }
     if(!remoteLayoutLiveEditorActive()){
       remoteLayoutLiveEditing=false;document.body.classList.remove('remote-layout-live-edit');
+      URL.revokeObjectURL(reference);
       if(meta)meta.textContent='The live dashboard did not enter editing mode. Reload the live view and retry.';
       setRemotePhysicalParityStatus('Editor not ready','warn');return false;
     }
+    try{remote.startArrangePhysicalReference(live,physical,reference);}
+    catch(error){URL.revokeObjectURL(reference);closeRemoteLayoutPreview();if(meta)meta.textContent='Could not display verified Pi pixels: '+String(error);return false;}
     remotePhysicalPreviewId=newRemotePhysicalPreviewId();remotePhysicalPreviewRevision=0;
     remotePhysicalPreviewSignature='';remotePhysicalPreviewSeenSignature=JSON.stringify(remoteLayoutDraftState()||{});
-    if(meta)meta.textContent=`${target.width}×${target.height} · editing this exact live dashboard`;
+    if(meta)meta.textContent=`${physical.width}×${physical.height} · verified Pi pixels · native 100%`;
     setRemotePhysicalParityStatus('Editing live scene · checking Pi','pending');
     activateRemoteLayoutProxy();syncRemoteLayoutEditorAffordances();scheduleRemoteLayoutProxySync(60);
-    // Start the Pi verification only once an authoritative device identity has
-    // been matched. Editing remains usable if the Pi is temporarily offline.
-    void verifyLiveArrangePhysicalTarget(session,target);
+    // Match real compositor pixels before claiming the editor is representative.
+    void verifyLiveArrangePhysicalTarget(session,physical);
     return true;
   };
   let target=remoteLayoutTargetFromLiveFrame();
   if(target){
     const live=remoteLayoutLiveCandidate(target);
-    if(live&&activate(live,target))return;
+    if(live){await activate(live,target);return;}
   }
   // The owner frame may still be loading after a cold start. Retry briefly,
   // making the reason visible rather than falling through to a black preview.
@@ -1574,7 +1569,7 @@ async function openRemoteLayoutPreview(){
     if(session!==remoteLayoutPreviewSession||!shell.classList.contains('show'))return;
     target=remoteLayoutTargetFromLiveFrame();
     const live=target&&remoteLayoutLiveCandidate(target);
-    if(live&&activate(live,target))return;
+    if(live){await activate(live,target);return;}
   }
   if(meta)meta.textContent='Arrange cannot start because the native live dashboard is not ready or its saved configuration differs. Reload the normal view, then retry. No separate scene was created.';
   setRemotePhysicalParityStatus('Live frame unavailable · Close or Reload preview','warn');
@@ -1598,6 +1593,7 @@ async function verifyLiveArrangePhysicalTarget(session,liveTarget){
   setTimeout(()=>{if(session===remoteLayoutPreviewSession)maybeQueueRemotePhysicalLayoutPreview();},90);
 }
 function closeRemoteLayoutPreview({preservePhysical=false}={}){
+  LibreDisplayRuntime.getModule('remote')?.stopArrangePhysicalReference?.();
   clearRemotePhysicalParityOverlay();
   remoteLayoutPreviewSession++;
   if(remoteLayoutLiveEditing){
@@ -1670,8 +1666,6 @@ function stopLayoutEditorUi(){
   if(layer)layer.innerHTML='';closeBlockCatalog();document.getElementById('block-config-modal')?.classList.remove('show');layoutCustomBlocksDraft=[];layoutApi().layoutContentScaleDraft={};layoutApi().layoutElementStyleDraft={};layoutApi().layoutPartStyleDraft={};layoutApi().currentWeatherPartLayoutDraft={};layoutApi().currentWeatherLayoutDraft=cfg.currentWeatherLayout||'stacked';layoutApi().currentWeatherPartPointerState=null;layoutApi().layoutSelectedPart='whole';layoutApi().layoutSelectedPartKeys=[];layoutApi().layoutScaleEditActive=false;layoutApi().layoutStyleEditField='';layoutApi().layoutPartFineEditField='';layoutApi().layoutInspectorDragState=null;layoutApi().layoutSessionViewport=null;
   document.removeEventListener('pointermove',moveLayoutPointer);document.removeEventListener('pointerup',endLayoutPointer);
 }
-
-
 // Preserve the compatibility bridge for legacy bare-identifier callers.
 LibreDisplayRuntime.exposeModule("layout", {remoteLayoutFrame,remoteLayoutLiveCandidate,remoteLayoutTargetFromLiveFrame,verifyLiveArrangePhysicalTarget,remoteLayoutLiveEditorActive,remoteLayoutInnerDocument,remoteLayoutProxyRoot,remoteLayoutProxyCounterpart,remoteLayoutProxyMirrorElement,syncRemoteLayoutProxyUi,scheduleRemoteLayoutProxySync,activateRemoteLayoutProxy,deactivateRemoteLayoutProxy,handleRemoteLayoutProxyEvent,targetViewportFromDevice,bestLayoutTargetDevice,readDisplayDevices,requestFreshDisplayMetrics,fetchRemoteLayoutTarget,newRemotePhysicalPreviewId,setRemotePhysicalParityStatus,compareLayoutRenderSnapshots,pollRemotePhysicalParity,sendRemotePhysicalLayoutPreview,maybeQueueRemotePhysicalLayoutPreview,clearRemotePhysicalLayoutPreview,remoteLayoutPreviewUrl,primeRemoteLayoutFrameViewport,syncRemoteLayoutEditorAffordances,selectRemoteLayoutElement,syncRemoteEditorHitTargets,fitRemoteLayoutPreview,openRemoteLayoutPreview,closeRemoteLayoutPreview,reloadRemoteLayoutPreview,handleEmbeddedLayoutEditorAction,notifyLayoutPreviewParent,launchLayoutEditorFromSettings,stopLayoutEditorUi}, {
   "remoteLayoutProxyActive": {configurable:true,get:()=>remoteLayoutProxyActive,set:(value)=>{remoteLayoutProxyActive=value;}},
@@ -1682,7 +1676,6 @@ LibreDisplayRuntime.exposeModule("layout", {remoteLayoutFrame,remoteLayoutLiveCa
 }, {globalFunctions:['remoteLayoutFrame','remoteLayoutInnerDocument','scheduleRemoteLayoutProxySync','selectRemoteLayoutElement','fitRemoteLayoutPreview','closeRemoteLayoutPreview','reloadRemoteLayoutPreview','notifyLayoutPreviewParent','launchLayoutEditorFromSettings','stopLayoutEditorUi'],globalStates:['remoteLayoutProxyActive']});
 }
 // End source section: /js/layout/remote.js
-
 // LibreDisplay source section: /js/layout/persistence.js
 {
 const layoutApi=()=>LibreDisplayRuntime.getModule("layout");
@@ -1691,7 +1684,6 @@ const {saveCfg}=LibreDisplayRuntime.getModule('config');
 const bootstrapApi=LibreDisplayRuntime.getModule('bootstrap');
 const {serverPath}=bootstrapApi;
 const {normalizeHexColor,resilientFetch}=LibreDisplayRuntime.getModule('shared');
-
 async function requestSavedLayoutDisplayApply(force=false){
   if(!force&&!LAYOUT_PREVIEW_MODE&&!bootstrapApi.REMOTE_SETTINGS_MODE)return {ok:true,requested:false};
   try{
@@ -1701,7 +1693,6 @@ async function requestSavedLayoutDisplayApply(force=false){
     return {ok:true,requested:true,endpoint:String(data.endpoint||bootstrapApi.ACTIVE_ENDPOINT)};
   }catch(error){return {ok:false,requested:true,error:String(error?.message||error)};}
 }
-
 function cancelLayoutEditor(){
   const hadSession=layoutEditorActive||!!layoutApi().layoutEditorOriginal;
   if(hadSession){
@@ -1785,13 +1776,10 @@ window.addEventListener('resize',()=>{
   if(layoutEditorActive){refreshLayoutSessionViewport();for(const [key,r] of Object.entries(layoutApi().layoutEditorDraft))applyOneLayoutRect(key,r);for(const b of layoutCustomBlocksDraft)applyCustomBlockRect(document.querySelector(`.custom-block[data-block-id="${CSS.escape(b.id)}"]`),b);renderLayoutEditorBoxes();requestAnimationFrame(keepLayoutInspectorOnScreen);}
   else {if(cfg.layoutMode==='custom')applyCustomLayout(cfg);layoutApi().scheduleBuiltInPartFlowOffsets?.();for(const b of cfg.customBlocks||[])applyCustomBlockRect(document.querySelector(`.custom-block[data-block-id="${CSS.escape(b.id)}"]`),b);}
 });
-
 function hexRgb(hex){
   const s=normalizeHexColor(hex,'#ffffff').slice(1);
   return {r:parseInt(s.slice(0,2),16),g:parseInt(s.slice(2,4),16),b:parseInt(s.slice(4,6),16)};
 }
-
-
 // Preserve the compatibility bridge for legacy bare-identifier callers.
 LibreDisplayRuntime.exposeModule("layout", {requestSavedLayoutDisplayApply,cancelLayoutEditor,resetLayoutEditorDraft,recoverSelectedLayoutItem,resetSelectedLayoutBlock,resetSavedBlockLayout,nudgeSelectedLayoutBlock,hexRgb}, {}, {globalFunctions:['cancelLayoutEditor','resetLayoutEditorDraft','recoverSelectedLayoutItem','resetSelectedLayoutBlock','resetSavedBlockLayout','nudgeSelectedLayoutBlock','hexRgb']});
 }
