@@ -120,6 +120,7 @@ function restoreSavedSettingsPreview(){
   applySettings();
 }
 function closeSetup(revertPreview=true){
+  LibreDisplayRuntime.getModule('weatherScenery').setHolidayOverlayTestProfile('live');
   LibreDisplayRuntime.getModule('settings').stopSettingsAnimationDiagnostics?.();
   stopSystemHealthAutoRefresh();
   settingsPreviewMode=false;

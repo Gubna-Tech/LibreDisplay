@@ -64,8 +64,8 @@
     "module": "weather",
     "part": "bundle",
     "path": "/js/modules/weather.js",
-    "lines": 1794,
-    "functions": 194,
+    "lines": 1796,
+    "functions": 196,
     "bindings": 14,
     "sections": [
       "/js/weather/index.js",
@@ -189,7 +189,7 @@
     "module": "settings",
     "part": "bundle",
     "path": "/js/modules/settings.js",
-    "lines": 1760,
+    "lines": 1761,
     "functions": 82,
     "bindings": 18,
     "sections": [

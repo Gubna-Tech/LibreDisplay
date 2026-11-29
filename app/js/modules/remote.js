@@ -615,7 +615,7 @@ async function refreshNativeOwnerLiveViewport(){
     if(!frame){
       frame=document.createElement('iframe');frame.id='ld-native-live-frame';frame.title='Live LibreDisplay dashboard at physical Pi viewport';
       frame.setAttribute('scrolling','no');frame.setAttribute('aria-label','Live LibreDisplay at native Pi display dimensions');
-      frame.addEventListener('load',()=>{void refreshNativeOwnerLiveViewport();});
+      frame.addEventListener('load',()=>{LibreDisplayRuntime.getModule('weatherScenery')?.syncHolidayTestToLiveFrame?.();void refreshNativeOwnerLiveViewport();});
       document.body.appendChild(frame);
     }
     frame.width=String(w);frame.height=String(h);frame.style.width=w+'px';frame.style.height=h+'px';
