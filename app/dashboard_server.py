@@ -3863,6 +3863,15 @@ def normalize_layout_render_snapshot(value):
         footprint, visual = rect(row.get("footprint")), rect(row.get("visual"))
         if key and footprint:
             entities.append({"key": key, "label": str(row.get("label") or key)[:80], "footprint": footprint, "visual": visual or footprint})
+    parts = []
+    for row in (value.get("parts") if isinstance(value.get("parts"), list) else [])[:384]:
+        if not isinstance(row, dict):
+            continue
+        block_key = str(row.get("blockKey") or "")[:64]
+        part_key = str(row.get("partKey") or "")[:64]
+        footprint = rect(row.get("footprint"))
+        if block_key and part_key and footprint:
+            parts.append({"blockKey": block_key, "partKey": part_key, "index": max(0, min(1000, int(row.get("index") or 0))), "footprint": footprint})
     overlaps = []
     for row in (value.get("overlaps") if isinstance(value.get("overlaps"), list) else [])[:320]:
         if not isinstance(row, dict):
@@ -3871,7 +3880,7 @@ def normalize_layout_render_snapshot(value):
         if a and b and a != b:
             overlaps.append({"a": a, "b": b, "w": _finite_float(row.get("w") or 0, 0.0, minimum=0.0, maximum=50000.0), "h": _finite_float(row.get("h") or 0, 0.0, minimum=0.0, maximum=50000.0), "area": _finite_float(row.get("area") or 0, 0.0, minimum=0.0, maximum=2500000000.0)})
     offscreen = [str(x)[:160] for x in (value.get("offscreen") if isinstance(value.get("offscreen"), list) else [])[:160] if str(x)]
-    return {"previewId": preview_id, "revision": max(0, min(1000000000, int(value.get("revision") or 0))), "width": max(0, min(20000, int(value.get("width") or 0))), "height": max(0, min(20000, int(value.get("height") or 0))), "entities": entities, "overlaps": overlaps, "offscreen": offscreen, "capturedAt": max(0, int(value.get("capturedAt") or 0))}
+    return {"previewId": preview_id, "revision": max(0, min(1000000000, int(value.get("revision") or 0))), "width": max(0, min(20000, int(value.get("width") or 0))), "height": max(0, min(20000, int(value.get("height") or 0))), "entities": entities, "parts": parts, "configSavedAt": max(0, int(value.get("configSavedAt") or 0)), "overlaps": overlaps, "offscreen": offscreen, "capturedAt": max(0, int(value.get("capturedAt") or 0))}
 
 def normalize_provider_cache_status(value):
     rows = []
@@ -5884,10 +5893,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
             # Prevent re-labeling a valid compositor PNG as a vanished/different kiosk.
             if not matching_kiosk():
                 return self.json_response(503, {'ok': False, 'error': 'Target physical kiosk changed during capture'})
+            geometry_row = load_json_path(KIOSK_HEARTBEAT_PATH, {})
+            geometry = geometry_row.get('layoutRenderSnapshot') if isinstance(geometry_row, dict) else {}
+            geometry = geometry if isinstance(geometry, dict) else {}
             return self.bytes_response(200, screenshot, 'image/png',
                 {'Cache-Control': 'no-store, private',
                  'X-LibreDisplay-Device-Id': requested_device,
-                 'X-LibreDisplay-Endpoint': endpoint})
+                 'X-LibreDisplay-Endpoint': endpoint,
+                 'X-LibreDisplay-Geometry-At': str(int(geometry.get('capturedAt') or 0)),
+                 'X-LibreDisplay-Geometry-Revision': str(int(geometry.get('revision') or 0)),
+                 'X-LibreDisplay-Config-Saved-At': str(int(geometry_row.get('configSavedAt') or 0))})
         if parsed.path == "/api/devices":
             if not self.require_authorized(parsed):
                 return
