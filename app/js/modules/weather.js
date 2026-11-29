@@ -1547,7 +1547,8 @@ function formatAlertTime(iso){
   if(Number.isNaN(d.getTime()))return '';
   let h=d.getHours(),m=String(d.getMinutes()).padStart(2,'0');
   const ap=h>=12?'PM':'AM';h=h%12||12;
-  return `${h}:${m} ${ap}`;
+  const now=new Date(),sameDay=d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth()&&d.getDate()===now.getDate();
+  return `${sameDay?'':d.toLocaleDateString('en-US',{month:'short',day:'numeric'})+' · '}${h}:${m} ${ap}`;
 }
 
 function randomTestAlerts(count=10){
@@ -1566,6 +1567,7 @@ function randomTestAlerts(count=10){
     areaDesc:cfg.locName||cfg.city||'Test area',
     senderName:'Dashboard Weather Alert Test Mode',
     expires:new Date(now+(45+i*23)*60000).toISOString(),
+    ends:new Date(now+(45+i*23)*60000).toISOString(),
     test:true
   }));
 }
@@ -1582,14 +1584,14 @@ function normalizeNwsAlerts(data){
       description:p.description||'',
       areaDesc:p.areaDesc||'',
       senderName:p.senderName||'National Weather Service',
-      expires:p.ends||p.expires||'',
+      expires:p.ends||p.expires||'',ends:p.ends||'',productExpires:p.expires||'',sent:p.sent||'',messageType:p.messageType||'',
       test:false
     };
   }).filter(a=>{
     if(cfg.alertMinSeverity==='all')return true;
     const maxRank={minor:3,moderate:2,severe:1,extreme:0}[cfg.alertMinSeverity];
     return (rank[a.severity]??4)<=maxRank;
-  }).sort((a,b)=>(rank[a.severity]??4)-(rank[b.severity]??4)).slice(0,10);
+  }).filter((a,i,all)=>all.findIndex(b=>b.id===a.id)===i).sort((a,b)=>(rank[a.severity]??4)-(rank[b.severity]??4)).slice(0,10);
 }
 
 function alertDisplayCopy(a){ const event=String(a.event||'Weather Alert').trim()||'Weather Alert'; const headline=String(a.headline||'').replace(/\s+/g,' ').trim(); const description=String(a.description||''); if(!/^(?:special weather (?:statement|alert)|weather alert)$/i.test(event))return {title:event,detail:headline&&headline!==event?headline:(description||event)}; const lines=description.split(/\n+/).map(line=>line.replace(/^\s*(?:\*\s*)?(?:\.\.\.)?/,'').replace(/\s+/g,' ').trim()).filter(Boolean); const useful=line=>!/^\s*(?:special weather statement|issued at |national weather service|\.\.\.)/i.test(line)&&line.length>14; const specific=lines.find(line=>useful(line)&&/[a-z]/.test(line))||lines.find(useful)||''; const details=specific||(!/^(?:special weather (?:statement|alert)|weather alert) issued\b/i.test(headline)?headline:'')||'No further hazard details were included in the alert feed.'; const evidence=(description+' '+headline).toLowerCase(); const hazard=[ [/dense fog|patchy fog|locally dense fog/i,'Dense fog'], [/black ice|icy roads|slick roads|freezing drizzle/i,'Icy conditions'], [/snow squall|heavy snow|snow showers/i,'Snow'], [/tornado|funnel cloud/i,'Tornado threat'], [/thunderstorms?|lightning/i,'Thunderstorms'], [/flash flood|flooding|flood waters/i,'Flooding'], [/heavy rain|torrential rain|downpours?/i,'Heavy rain'], [/strong winds?|gusty winds?|wind gusts?/i,'Strong winds'], [/frost|freezing temperatures|subfreezing/i,'Freezing temperatures'], [/smoke|air quality/i,'Smoke / air quality'], [/fire weather|red flag/i,'Fire weather'], [/extreme heat|dangerous heat|heat index/i,'Heat'] ].find(([pattern])=>pattern.test(evidence))?.[1]||''; return {title:hazard?`${event} · ${hazard}`:event,detail:details}; }
@@ -1598,11 +1600,13 @@ function alertCardHtml(a){
   const safeSev=['extreme','severe','moderate','minor'].includes(sev)?sev:'severe';
   const {title,detail}=alertDisplayCopy(a);
   const meta=[a.areaDesc,a.senderName].filter(Boolean).join(' · ');
-  const expires=formatAlertTime(a.expires);
+  const hasEventEnd=!!a.ends||!Object.prototype.hasOwnProperty.call(a,'productExpires');
+  const expires=formatAlertTime(hasEventEnd?(a.ends||a.expires):a.productExpires);
+  const timeLabel=hasEventEnd?'Until ':'Bulletin expires ';
   return `<section class="alert-card severity-${safeSev}" data-alert-id="${esc(a.id||'')}">
     <div class="alert-icon">!</div>
     <div class="alert-content">
-      <div class="alert-head"><div class="alert-title">${esc(title)}</div><div class="alert-expiry">${expires?'Until '+esc(expires):''}</div></div>
+      <div class="alert-head"><div class="alert-title">${esc(title)}</div><div class="alert-expiry">${expires?timeLabel+esc(expires):''}</div></div>
       <div class="alert-text">${esc(detail)}</div>
       <div class="alert-meta">${esc(meta)}</div>
     </div>
