@@ -669,8 +669,8 @@ function stopArrangePhysicalReference(){
 function startArrangePhysicalReference(frame,target,firstCapture){
   stopArrangePhysicalReference();
   const doc=frame?.contentDocument;if(!doc?.body||!firstCapture?.url||!target?.deviceId)throw new Error('Pi reference cannot be mounted');
-  const layer=doc.createElement('div');layer.id='ld-arrange-physical-reference';layer.setAttribute('aria-label','Verified physical Raspberry Pi screen');
-  Object.assign(layer.style,{position:'fixed',left:'0',top:'0',zIndex:'239',width:target.width+'px',height:target.height+'px',pointerEvents:'none',overflow:'hidden'});
+  const layer=doc.createElement('div');layer.id='ld-arrange-physical-reference';layer.setAttribute('aria-label','Hidden physical Pi verification capture');layer.setAttribute('aria-hidden','true');
+  Object.assign(layer.style,{position:'fixed',left:'0',top:'0',zIndex:'239',width:target.width+'px',height:target.height+'px',pointerEvents:'none',overflow:'hidden',visibility:'hidden'});
   const photo=doc.createElement('img');photo.alt='';photo.draggable=false;
   Object.assign(photo.style,{display:'block',width:'100%',height:'100%',objectFit:'fill',pointerEvents:'none'});
   photo.src=firstCapture.url;layer.append(photo);doc.body.append(layer);
