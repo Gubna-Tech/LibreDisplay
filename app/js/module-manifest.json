@@ -123,7 +123,7 @@
     "part": "bundle",
     "path": "/js/modules/layout.js",
     "lines": 1800,
-    "functions": 241,
+    "functions": 233,
     "bindings": 35,
     "sections": [
       "/js/layout/index.js",
@@ -152,8 +152,8 @@
     "module": "remote",
     "part": "bundle",
     "path": "/js/modules/remote.js",
-    "lines": 902,
-    "functions": 64,
+    "lines": 815,
+    "functions": 66,
     "bindings": 10,
     "sections": [
       "/js/remote/index.js"

@@ -415,36 +415,7 @@ const PHYSICAL_LAYOUT_PREVIEW_LEASE_MS=16000;
 function roundedLayoutRenderRect(rect){return rect?{x:Number(rect.left.toFixed(2)),y:Number(rect.top.toFixed(2)),w:Number(rect.width.toFixed(2)),h:Number(rect.height.toFixed(2))}:null;}
 function layoutRenderElementVisible(el){if(!el||!el.isConnected)return false;const st=getComputedStyle(el);if(st.display==='none'||st.visibility==='hidden'||Number(st.opacity)===0)return false;const r=el.getBoundingClientRect();return r.width>.5&&r.height>.5;}
 function layoutRenderVisualRect(root){if(!layoutRenderElementVisible(root))return null;const rr=root.getBoundingClientRect();let left=rr.left,top=rr.top,right=rr.right,bottom=rr.bottom,count=0;for(const el of root.querySelectorAll('*')){if(++count>320)break;if(el.closest?.('#ld-physical-parity-overlay,#layout-editor-layer,#layout-toolbar,#layout-properties'))continue;if(!layoutRenderElementVisible(el))continue;const r=el.getBoundingClientRect();if(!Number.isFinite(r.left)||r.width<.5||r.height<.5)continue;left=Math.min(left,r.left);top=Math.min(top,r.top);right=Math.max(right,r.right);bottom=Math.max(bottom,r.bottom);}return roundedLayoutRenderRect({left,top,width:Math.max(0,right-left),height:Math.max(0,bottom-top)});}
-function captureLayoutRenderSnapshot(previewId=physicalLayoutPreviewId,revision=physicalLayoutPreviewRevision){const layout=LibreDisplayRuntime.getModule('layout'),defs=layout?.LAYOUT_BLOCK_DEFS||{},entities=[];for(const [key,def] of Object.entries(defs)){const el=document.querySelector(def.selector);if(!layoutRenderElementVisible(el))continue;entities.push({key,label:String(def.label||key).slice(0,80),footprint:roundedLayoutRenderRect(el.getBoundingClientRect()),visual:layoutRenderVisualRect(el)});}for(const el of document.querySelectorAll('.custom-block[data-block-id]')){if(!layoutRenderElementVisible(el))continue;const id=String(el.dataset.blockId||'').slice(0,120);if(!id)continue;const title=el.querySelector('.custom-block-title')?.textContent?.trim();entities.push({key:'custom:'+id,label:String(title||el.getAttribute('aria-label')||'Custom block').slice(0,80),footprint:roundedLayoutRenderRect(el.getBoundingClientRect()),visual:layoutRenderVisualRect(el)});}const parts=[];
-for(const [blockKey,defs] of Object.entries(layout?.LAYOUT_PART_DEFS||{})){
-  const root=document.querySelector(layout?.LAYOUT_BLOCK_DEFS?.[blockKey]?.selector||'');
-  if(!root)continue;
-  for(const def of defs){
-    if(def.movable===false||!def.selector)continue;
-    let matches=[];try{matches=[...root.querySelectorAll(def.selector)];}catch(_e){}
-    matches.slice(0,24).forEach((node,index)=>{
-      if(!layoutRenderElementVisible(node)||parts.length>=384)return;
-      parts.push({blockKey,partKey:def.key,index,footprint:roundedLayoutRenderRect(node.getBoundingClientRect())});
-    });
-  }
-}
-// Integration internal sections are measured on the Pi as well. Unsupported
-// or hidden sections are never inferred from the Owner laptop browser.
-for(const block of cfg?.customBlocks||[]){
-  if(!block?.id||parts.length>=384)continue;
-  const root=document.querySelector(`.custom-block[data-block-id="${CSS.escape(String(block.id))}"]`);
-  if(!root)continue;
-  let defs=[];try{defs=layout?.integrationPartDefs?.(block)||[];}catch(_e){}
-  for(const def of defs){
-    if(def.key==='outer'||def.movable===false||!def.selector)continue;
-    let nodes=[];try{nodes=[...root.querySelectorAll(def.selector)];}catch(_e){}
-    nodes.slice(0,12).forEach((node,index)=>{
-      if(!layoutRenderElementVisible(node)||parts.length>=384)return;
-      parts.push({blockKey:'custom:'+String(block.id),partKey:def.key,index,footprint:roundedLayoutRenderRect(node.getBoundingClientRect())});
-    });
-  }
-}
-const overlaps=[];for(let i=0;i<entities.length;i++)for(let j=i+1;j<entities.length;j++){const a=entities[i].visual||entities[i].footprint,b=entities[j].visual||entities[j].footprint;if(!a||!b)continue;const w=Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x),h=Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y);if(w>2&&h>2&&w*h>=16)overlaps.push({a:entities[i].key,b:entities[j].key,w:Number(w.toFixed(2)),h:Number(h.toFixed(2)),area:Number((w*h).toFixed(1))});}const vp=displayViewportMetrics(),offscreen=[];for(const row of entities){const x=row.visual||row.footprint;if(x&&(x.x<-2||x.y<-2||x.x+x.w>vp.layoutWidth+2||x.y+x.h>vp.layoutHeight+2))offscreen.push(row.key);}return {previewId:String(previewId||'').slice(0,96),revision:Math.max(0,Math.round(Number(revision)||0)),width:vp.layoutWidth,height:vp.layoutHeight,entities:entities.slice(0,160),parts,configSavedAt:Math.max(0,Number(cfg?._savedAt)||0),overlaps:overlaps.slice(0,320),offscreen:offscreen.slice(0,160),capturedAt:Date.now()};}
+function captureLayoutRenderSnapshot(previewId=physicalLayoutPreviewId,revision=physicalLayoutPreviewRevision){const layout=LibreDisplayRuntime.getModule('layout'),defs=layout?.LAYOUT_BLOCK_DEFS||{},entities=[];for(const [key,def] of Object.entries(defs)){const el=document.querySelector(def.selector);if(!layoutRenderElementVisible(el))continue;entities.push({key,label:String(def.label||key).slice(0,80),footprint:roundedLayoutRenderRect(el.getBoundingClientRect()),visual:layoutRenderVisualRect(el)});}for(const el of document.querySelectorAll('.custom-block[data-block-id]')){if(!layoutRenderElementVisible(el))continue;const id=String(el.dataset.blockId||'').slice(0,120);if(!id)continue;const title=el.querySelector('.custom-block-title')?.textContent?.trim();entities.push({key:'custom:'+id,label:String(title||el.getAttribute('aria-label')||'Custom block').slice(0,80),footprint:roundedLayoutRenderRect(el.getBoundingClientRect()),visual:layoutRenderVisualRect(el)});}const overlaps=[];for(let i=0;i<entities.length;i++)for(let j=i+1;j<entities.length;j++){const a=entities[i].visual||entities[i].footprint,b=entities[j].visual||entities[j].footprint;if(!a||!b)continue;const w=Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x),h=Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y);if(w>2&&h>2&&w*h>=16)overlaps.push({a:entities[i].key,b:entities[j].key,w:Number(w.toFixed(2)),h:Number(h.toFixed(2)),area:Number((w*h).toFixed(1))});}const vp=displayViewportMetrics(),offscreen=[];for(const row of entities){const x=row.visual||row.footprint;if(x&&(x.x<-2||x.y<-2||x.x+x.w>vp.layoutWidth+2||x.y+x.h>vp.layoutHeight+2))offscreen.push(row.key);}return {previewId:String(previewId||'').slice(0,96),revision:Math.max(0,Math.round(Number(revision)||0)),width:vp.layoutWidth,height:vp.layoutHeight,entities:entities.slice(0,160),overlaps:overlaps.slice(0,320),offscreen:offscreen.slice(0,160),capturedAt:Date.now()};}
 function armPhysicalLayoutPreviewLease(){clearTimeout(physicalLayoutPreviewLeaseTimer);physicalLayoutPreviewLeaseTimer=setTimeout(()=>{physicalLayoutPreviewLeaseTimer=null;clearPhysicalLayoutPreviewCommand({previewId:physicalLayoutPreviewId,expired:true});},PHYSICAL_LAYOUT_PREVIEW_LEASE_MS);}
 async function loadAuthoritativePhysicalConfig(){const res=await resilientFetch(serverPath('/api/config'),{cache:'no-store'});if(!res.ok)throw new Error('HTTP '+res.status);const data=await res.json(),remote=data?.config;if(!remote||typeof remote!=='object')throw new Error('Saved display configuration unavailable');const savedAt=Number(remote._savedAt||data?.savedAt||0),migrated=configApi.migrateConfigSnapshot(remote);cfg={...configApi.CFG_DEFAULTS,...migrated,_savedAt:savedAt};ensureCfgDefaults();try{localStorage.setItem(bootstrapApi.CFG_KEY,JSON.stringify(cfg));}catch(e){}return savedAt;}
 function applyPhysicalLayoutPreviewCommand(command={}){if(!bootstrapApi.LOCAL_CLIENT_MODE)return false;const previewId=String(command.previewId||'').replace(/[^A-Za-z0-9_-]+/g,'-').slice(0,96),revision=Math.max(0,Math.round(Number(command.previewRevision)||0)),preview=command.layoutPreview;if(!previewId||!preview||typeof preview!=='object')return false;if(physicalLayoutPreviewId===previewId&&physicalLayoutPreviewRevision===revision){armPhysicalLayoutPreviewLease();if(physicalLayoutPreviewFitReadyRevision!==revision&&!physicalLayoutPreviewFitTimers.length)schedulePhysicalLayoutPreviewFitTelemetry(previewId,revision);scheduleDisplayHeartbeat(40);return true;}clearPhysicalLayoutPreviewFitTimers();physicalLayoutPreviewFitReadyRevision=-1;const keys=['layoutMode','layoutBlocks','layoutContentScale','layoutElementStyle','layoutPartStyle','currentWeatherLayout','currentWeatherPartLayout','customBlocks','layoutGridPx','layoutSnap'];for(const key of keys)if(Object.prototype.hasOwnProperty.call(preview,key))cfg[key]=JSON.parse(JSON.stringify(preview[key]));ensureCfgDefaults();physicalLayoutPreviewId=previewId;physicalLayoutPreviewRevision=revision;armPhysicalLayoutPreviewLease();try{LibreDisplayRuntime.getModule('blocks').renderCustomBlocks(cfg.customBlocks||[]);}catch(e){}try{const effective=LibreDisplayRuntime.getModule('performance').effectiveVisualConfig(cfg);LibreDisplayRuntime.getModule('appearance').applyUiCustomization(effective);}catch(e){LibreDisplayRuntime.getModule('appearance').applyUiCustomization(cfg);}setTimeout(()=>{try{LibreDisplayRuntime.getModule('layout').applyBuiltInPartFlowOffsets?.(cfg);LibreDisplayRuntime.getModule('layout').scheduleBuiltInLayoutAutoFitDeferred?.();}catch(e){}scheduleDisplayHeartbeat(0);schedulePhysicalLayoutPreviewFitTelemetry(previewId,revision);},80);return true;}
@@ -495,7 +466,7 @@ function dispatchPendingPhysicalDisplayCommand(command){
   if(currentId===requestId&&['running','complete','error'].includes(currentState))return false;
   const event={data:JSON.stringify(command)};setTimeout(()=>LibreDisplayRuntime.getModule('performance').runExclusiveTask('display-performance-benchmark',()=>runPhysicalDisplayBenchmarkRequest(event)),0);return true;
 }
-async function sendDisplayHeartbeat(connectivityRecovered=false,options={}){if(!bootstrapApi.READ_ONLY_DISPLAY_MODE&&!bootstrapApi.LOCAL_CLIENT_MODE)return;try{const force=options?.full===true,m=displayViewportMetrics(force),frontendPerformance={...heartbeatPerformanceSnapshot(force),connectivity:connectivitySnapshot()};const response=await resilientFetch(serverPath('/api/device-heartbeat'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({deviceId:displayDeviceId(),...m,mode:bootstrapApi.READ_ONLY_DISPLAY_MODE?'viewer':(bootstrapApi.LOCAL_CLIENT_MODE?'local':'admin'),version:bootstrapApi.DASHBOARD_BUILD,userAgent:navigator.userAgent,configSavedAt:Number(cfg?._savedAt||0),frontendPerformance,providerCache:staleCacheSnapshot(),displayPerformanceBenchmark:bootstrapApi.LOCAL_CLIENT_MODE?physicalDisplayBenchmarkState:undefined,layoutPreviewId:bootstrapApi.LOCAL_CLIENT_MODE?physicalLayoutPreviewId:'',layoutRenderSnapshot:bootstrapApi.LOCAL_CLIENT_MODE?captureLayoutRenderSnapshot(physicalLayoutPreviewId||'physical-live',physicalLayoutPreviewRevision):undefined,layoutFitMetrics:bootstrapApi.LOCAL_CLIENT_MODE?capturePhysicalFitMetrics():undefined,connectivityRecovered:!!connectivityRecovered}),cache:'no-store'},{timeoutMs:5000,retry:false});if(response.ok&&bootstrapApi.LOCAL_CLIENT_MODE){const payload=await response.json().catch(()=>({}));dispatchPendingPhysicalDisplayCommand(payload?.pendingCommand);}}catch(e){}}
+async function sendDisplayHeartbeat(connectivityRecovered=false,options={}){if(!bootstrapApi.READ_ONLY_DISPLAY_MODE&&!bootstrapApi.LOCAL_CLIENT_MODE)return;try{const force=options?.full===true,m=displayViewportMetrics(force),frontendPerformance={...heartbeatPerformanceSnapshot(force),connectivity:connectivitySnapshot()};const response=await resilientFetch(serverPath('/api/device-heartbeat'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({deviceId:displayDeviceId(),...m,mode:bootstrapApi.READ_ONLY_DISPLAY_MODE?'viewer':(bootstrapApi.LOCAL_CLIENT_MODE?'local':'admin'),version:bootstrapApi.DASHBOARD_BUILD,userAgent:navigator.userAgent,configSavedAt:Number(cfg?._savedAt||0),frontendPerformance,providerCache:staleCacheSnapshot(),displayPerformanceBenchmark:bootstrapApi.LOCAL_CLIENT_MODE?physicalDisplayBenchmarkState:undefined,layoutPreviewId:bootstrapApi.LOCAL_CLIENT_MODE?physicalLayoutPreviewId:'',layoutRenderSnapshot:bootstrapApi.LOCAL_CLIENT_MODE&&physicalLayoutPreviewId?captureLayoutRenderSnapshot():undefined,layoutFitMetrics:bootstrapApi.LOCAL_CLIENT_MODE?capturePhysicalFitMetrics():undefined,connectivityRecovered:!!connectivityRecovered}),cache:'no-store'},{timeoutMs:5000,retry:false});if(response.ok&&bootstrapApi.LOCAL_CLIENT_MODE){const payload=await response.json().catch(()=>({}));dispatchPendingPhysicalDisplayCommand(payload?.pendingCommand);}}catch(e){}}
 function parseDisplayBenchmarkEvent(event){try{return JSON.parse(String(event?.data||'{}'))||{};}catch{return {};}}
 async function runPhysicalDisplayBenchmarkRequest(event){
   if(!bootstrapApi.LOCAL_CLIENT_MODE)return;
@@ -624,96 +595,37 @@ function startNativeRemotePiView(){
 }
 
 
-// Arrange's visual reference comes from the Pi compositor, not a second browser
-// render. The image is read-only, inside the existing live iframe, underneath
-// the native edit handles. Never touch the kiosk config or live DOM positions.
-let arrangePiReferenceTimer=null,arrangePiReferenceUrl='',arrangePiReferenceAt=0;
-let arrangePiReferenceDevice='',arrangePiReferenceBusy=false,arrangePiReferenceGeneration=0;
-let arrangePiGeometryAt=0,arrangePiGeometryRevision=-1,arrangePiSavedAt=0;
-function arrangePhysicalReferenceInfo(){return {deviceId:arrangePiReferenceDevice,geometryAt:arrangePiGeometryAt,revision:arrangePiGeometryRevision,savedAt:arrangePiSavedAt,photoAt:arrangePiReferenceAt};}
-function arrangePhysicalReferenceFresh(){
-  return !!(arrangePiReferenceUrl&&arrangePiGeometryAt>0&&Date.now()-arrangePiReferenceAt<12000&&
-    document.getElementById('ld-native-live-frame')?.contentDocument?.getElementById('ld-arrange-physical-reference'));
-}
-async function captureArrangePhysicalReference(target,expectedSnapshot=null){
-  if(!target?.physical||!target.online||!target.deviceId)throw new Error('No verified physical Pi display');
-  const response=await resilientFetch(serverPath('/api/physical-screen'),
-    {cache:'no-store',headers:{'X-LibreDisplay-Capture-Device':target.deviceId,'X-LibreDisplay-Capture-Fresh':'1'}},
-    {timeoutMs:13000,retry:false});
-  if(!response.ok){const body=await response.json().catch(()=>({}));throw new Error(String(body.error||('Pi capture HTTP '+response.status)).slice(0,180));}
-  if(response.headers.get('X-LibreDisplay-Device-Id')!==target.deviceId||
-     response.headers.get('X-LibreDisplay-Endpoint')!==bootstrapApi.ACTIVE_ENDPOINT)
-    throw new Error('Pi capture is for another display');
-  const geometryAt=Number(response.headers.get('X-LibreDisplay-Geometry-At')||0),revision=Number(response.headers.get('X-LibreDisplay-Geometry-Revision')||0),savedAt=Number(response.headers.get('X-LibreDisplay-Config-Saved-At')||0);
-  if(!Number.isSafeInteger(geometryAt)||geometryAt<=0)throw new Error('The Pi image has no verified DOM measurements');
-  if(expectedSnapshot&&(geometryAt!==Number(expectedSnapshot.capturedAt)||revision!==Number(expectedSnapshot.revision)||
-    savedAt!==Number(expectedSnapshot.configSavedAt)))throw new Error('Pi capture and measured layout are from different revisions');
-  const blob=await response.blob();
-  if(blob.type!=='image/png'||blob.size<64||blob.size>16000000)throw new Error('Invalid Pi capture image');
-  const url=URL.createObjectURL(blob);
-  try{
-    const photo=new Image();photo.src=url;await photo.decode();
-    const dpr=Number(target.dpr)||1,expectedW=Math.round(target.width*dpr),expectedH=Math.round(target.height*dpr);
-    if(Math.abs(photo.naturalWidth-expectedW)>2||Math.abs(photo.naturalHeight-expectedH)>2)
-      throw new Error('Pi capture resolution does not match the editing viewport');
-    return {url,geometryAt,revision,savedAt};
-  }catch(error){URL.revokeObjectURL(url);throw error;}
-}
-function stopArrangePhysicalReference(){
-  ++arrangePiReferenceGeneration;clearTimeout(arrangePiReferenceTimer);arrangePiReferenceTimer=null;
-  document.getElementById('ld-native-live-frame')?.contentDocument?.getElementById('ld-arrange-physical-reference')?.remove();
-  if(arrangePiReferenceUrl)URL.revokeObjectURL(arrangePiReferenceUrl);
-  arrangePiReferenceUrl='';arrangePiReferenceAt=0;arrangePiReferenceDevice='';arrangePiReferenceBusy=false;
-  arrangePiGeometryAt=0;arrangePiGeometryRevision=-1;arrangePiSavedAt=0;
-}
-function startArrangePhysicalReference(frame,target,firstCapture){
-  stopArrangePhysicalReference();
-  const doc=frame?.contentDocument;if(!doc?.body||!firstCapture?.url||!target?.deviceId)throw new Error('Pi reference cannot be mounted');
-  const layer=doc.createElement('div');layer.id='ld-arrange-physical-reference';layer.setAttribute('aria-label','Hidden physical Pi verification capture');layer.setAttribute('aria-hidden','true');
-  Object.assign(layer.style,{position:'fixed',left:'0',top:'0',zIndex:'239',width:target.width+'px',height:target.height+'px',pointerEvents:'none',overflow:'hidden',visibility:'hidden'});
-  const photo=doc.createElement('img');photo.alt='';photo.draggable=false;
-  Object.assign(photo.style,{display:'block',width:'100%',height:'100%',objectFit:'fill',pointerEvents:'none'});
-  photo.src=firstCapture.url;layer.append(photo);doc.body.append(layer);
-  arrangePiReferenceUrl=firstCapture.url;arrangePiReferenceAt=Date.now();arrangePiReferenceDevice=target.deviceId;
-  arrangePiGeometryAt=firstCapture.geometryAt;arrangePiGeometryRevision=firstCapture.revision;arrangePiSavedAt=firstCapture.savedAt;
-  const generation=arrangePiReferenceGeneration;
-  const tick=async()=>{
-    if(generation!==arrangePiReferenceGeneration||!layer.isConnected||arrangePiReferenceBusy)return;
-    arrangePiReferenceBusy=true;let replacement=null;
-    try{
-      replacement=await captureArrangePhysicalReference(target);
-      if(generation!==arrangePiReferenceGeneration||!layer.isConnected)return;
-      const old=arrangePiReferenceUrl;photo.src=replacement.url;arrangePiReferenceUrl=replacement.url;
-      arrangePiGeometryAt=replacement.geometryAt;arrangePiGeometryRevision=replacement.revision;arrangePiSavedAt=replacement.savedAt;
-      replacement=null;arrangePiReferenceAt=Date.now();if(old)URL.revokeObjectURL(old);
-    }catch(error){
-      if(generation===arrangePiReferenceGeneration){
-        const status=doc.defaultView?.parent?.document?.getElementById('remote-layout-preview-meta');
-        if(status)status.textContent='Pi capture unavailable; editing reference may be stale. Save disabled.';
-      }
-    }finally{
-      if(replacement?.url)URL.revokeObjectURL(replacement.url);
-      if(generation===arrangePiReferenceGeneration){arrangePiReferenceBusy=false;arrangePiReferenceTimer=setTimeout(tick,2800);}
-    }
-  };
-  // Never refresh Pi pixels independently of their measured DOM geometry.
-  // The Owner editor refreshes the paired frame + boxes as a single unit.
-  return true;
-}
-function replaceArrangePhysicalReference(capture){
-  const frame=document.getElementById('ld-native-live-frame'),layer=frame?.contentDocument?.getElementById('ld-arrange-physical-reference');
-  const photo=layer?.querySelector('img');
-  if(!photo||!capture?.url)return false;
-  const old=arrangePiReferenceUrl;
-  photo.src=capture.url;arrangePiReferenceUrl=capture.url;arrangePiReferenceAt=Date.now();
-  arrangePiGeometryAt=capture.geometryAt;arrangePiGeometryRevision=capture.revision;arrangePiSavedAt=capture.savedAt;
-  if(old)URL.revokeObjectURL(old);
-  return true;
-}
-
-
 // Native CSS-sized live Owner view. It is the *existing* continuously rendered
 // dashboard in a fixed-size frame, not a screenshot or a Pi-video stream.
+// The parent Owner page is a fallback while the real Pi-sized live child loads.
+// Once the child is ready, never expose that independent fallback as the
+// normal display. Arrange must edit the exact document shown to the user.
+function syncOwnerLiveSceneReadiness(){
+  const frame=document.getElementById('ld-native-live-frame');let ready=false;
+  try{
+    const child=frame?.contentWindow,params=new URLSearchParams(child?.location?.search||'');
+    ready=!!(frame&&frame.isConnected&&child?.location?.origin===location.origin&&
+      params.get('nativeLive')==='1'&&params.get('endpoint')===bootstrapApi.ACTIVE_ENDPOINT&&
+      frame.contentDocument?.getElementById('app')&&
+      typeof child.LibreDisplayRuntime?.getModule?.('layout')?.startLayoutEditor==='function');
+  }catch(_e){}
+  document.documentElement.classList.toggle('ld-native-live-ready',ready);
+  return ready;
+}
+// The Owner page can fall back to its own browser-rendered dashboard while
+// the Pi-sized child exists in the DOM but is hidden. Never replace that visible
+// dashboard with a different child scene merely because Arrange was clicked.
+function ownerDisplayedLiveFrame(){
+  const frame=LibreDisplayRuntime.getModule('layout')?.remoteLayoutLiveCandidate?.();
+  if(!frame)return null;
+  const css=getComputedStyle(frame),r=frame.getBoundingClientRect();
+  if(css.display==='none'||css.visibility==='hidden'||Number(css.opacity)<0.01||r.width<480||r.height<270)return null;
+  const x=Math.min(innerWidth-1,Math.max(0,r.left+Math.min(r.width/2,innerWidth/2)));
+  const y=Math.min(innerHeight-1,Math.max(0,r.top+Math.min(r.height/2,innerHeight/2)));
+  const top=document.elementFromPoint(x,y);
+  if(top!==frame&&!frame.contains(top))return null;
+  return frame;
+}
 let ownerLiveViewportTimer=null,ownerLiveViewportBusy=false,ownerLiveViewportDevice='';
 async function refreshNativeOwnerLiveViewport(){
   // The same live child is temporarily being edited in place. Do not resize
@@ -732,7 +644,7 @@ async function refreshNativeOwnerLiveViewport(){
     if(!frame){
       frame=document.createElement('iframe');frame.id='ld-native-live-frame';frame.title='Live LibreDisplay dashboard at physical Pi viewport';
       frame.setAttribute('scrolling','no');frame.setAttribute('aria-label','Live LibreDisplay at native Pi display dimensions');
-      frame.addEventListener('load',()=>{LibreDisplayRuntime.getModule('weatherScenery')?.syncHolidayTestToLiveFrame?.();void refreshNativeOwnerLiveViewport();});
+      frame.addEventListener('load',()=>{LibreDisplayRuntime.getModule('weatherScenery')?.syncHolidayTestToLiveFrame?.();syncOwnerLiveSceneReadiness();void refreshNativeOwnerLiveViewport();});
       document.body.appendChild(frame);
     }
     frame.width=String(w);frame.height=String(h);frame.style.width=w+'px';frame.style.height=h+'px';
@@ -740,6 +652,7 @@ async function refreshNativeOwnerLiveViewport(){
     document.documentElement.style.setProperty('--ld-live-height',h+'px');
     document.documentElement.classList.add('ld-native-live-parent');
     postPhysicalParityToFrame(frame,row);
+    syncOwnerLiveSceneReadiness();
     if(ownerLiveViewportDevice!==target.deviceId||!frame.getAttribute('src')){
       ownerLiveViewportDevice=target.deviceId;
       frame.src='/dashboard.html?'+new URLSearchParams({endpoint:bootstrapApi.ACTIVE_ENDPOINT,nativeLive:'1'}).toString();
@@ -885,7 +798,7 @@ if(bootstrapApi.PAGE_PARAMS.get('nativeLive')==='1'||bootstrapApi.LAYOUT_PREVIEW
   LibreDisplayRuntime.getModule('layout')?.scheduleBuiltInLayoutAutoFitDeferred?.();
 },10000);
 // Preserve the compatibility bridge for legacy bare-identifier callers.
-LibreDisplayRuntime.exposeModule("remote", {capturePhysicalFitMetrics,postPhysicalParityToArrangeRevision,clearPhysicalParityArrangeFrame,startNativeOwnerLiveViewport,refreshNativeOwnerLiveViewport,startNativeRemotePiView,captureArrangePhysicalReference,startArrangePhysicalReference,stopArrangePhysicalReference,arrangePhysicalReferenceFresh,arrangePhysicalReferenceInfo,replaceArrangePhysicalReference,endpointDeviceSummary,currentDisplayReadinessDevice,displayReadinessAssessment,renderDisplayReadiness,refreshDisplayReadiness,loadDisplayEndpoints,endpointAction,sendDisplayCommand,createDisplayEndpoint,editDisplayEndpoint,copyDisplayEndpointLink,renameDisplayEndpoint,rotateDisplayEndpoint,deleteDisplayEndpoint,cacheSourceName,updateOfflinePill,setServerConnectionState,clearServerReconnectNotice,clearServerRecoveryTimer,markServerTransportOpen,scheduleServerRecovery,recoverServerConnection,noteServerTransportError,noteCacheResponse,loadRemoteInfo,loadOwnerDevices,renderOwnerDevices,beginOwnerEnrollment,cancelOwnerEnrollment,selectOwnerConnectOption,copyOwnerConnectUrl,copyOwnerConnectCode,renameOwnerDevice,revokeOwnerDevice,toggleRemoteAccess,copyTextValue,copyRemoteInputValue,copyRemoteReconnectUrl,copyRemoteDisplayUrl,rotateRemoteAccessKey,loadCacheStatus,clearOfflineCache,pollServerConfig,displayDeviceId,displayViewportMetrics,captureLayoutRenderSnapshot,applyPhysicalLayoutPreviewCommand,clearPhysicalLayoutPreviewCommand,loadAuthoritativePhysicalConfig,applyPhysicalDisplayConfigCommand,dispatchPendingPhysicalDisplayCommand,sendDisplayHeartbeat,parseDisplayBenchmarkEvent,runPhysicalDisplayBenchmarkRequest,scheduleDisplayHeartbeat,bindDisplayViewportHeartbeat,startLiveDisplayConnection,startRemoteConfigPolling,staleCacheSnapshot,pruneStaleCacheSources,settingsRecoveryMessage,showSettingsInitializationError,clearSettingsInitializationError}, {
+LibreDisplayRuntime.exposeModule("remote", {ownerDisplayedLiveFrame,capturePhysicalFitMetrics,postPhysicalParityToArrangeRevision,clearPhysicalParityArrangeFrame,startNativeOwnerLiveViewport,refreshNativeOwnerLiveViewport,startNativeRemotePiView,endpointDeviceSummary,currentDisplayReadinessDevice,displayReadinessAssessment,renderDisplayReadiness,refreshDisplayReadiness,loadDisplayEndpoints,endpointAction,sendDisplayCommand,createDisplayEndpoint,editDisplayEndpoint,copyDisplayEndpointLink,renameDisplayEndpoint,rotateDisplayEndpoint,deleteDisplayEndpoint,cacheSourceName,updateOfflinePill,setServerConnectionState,clearServerReconnectNotice,clearServerRecoveryTimer,markServerTransportOpen,scheduleServerRecovery,recoverServerConnection,noteServerTransportError,noteCacheResponse,loadRemoteInfo,loadOwnerDevices,renderOwnerDevices,beginOwnerEnrollment,cancelOwnerEnrollment,selectOwnerConnectOption,copyOwnerConnectUrl,copyOwnerConnectCode,renameOwnerDevice,revokeOwnerDevice,toggleRemoteAccess,copyTextValue,copyRemoteInputValue,copyRemoteReconnectUrl,copyRemoteDisplayUrl,rotateRemoteAccessKey,loadCacheStatus,clearOfflineCache,pollServerConfig,displayDeviceId,displayViewportMetrics,captureLayoutRenderSnapshot,applyPhysicalLayoutPreviewCommand,clearPhysicalLayoutPreviewCommand,loadAuthoritativePhysicalConfig,applyPhysicalDisplayConfigCommand,dispatchPendingPhysicalDisplayCommand,sendDisplayHeartbeat,parseDisplayBenchmarkEvent,runPhysicalDisplayBenchmarkRequest,scheduleDisplayHeartbeat,bindDisplayViewportHeartbeat,startLiveDisplayConnection,startRemoteConfigPolling,staleCacheSnapshot,pruneStaleCacheSources,settingsRecoveryMessage,showSettingsInitializationError,clearSettingsInitializationError}, {
   "displayEndpoints": {configurable:true,get:()=>displayEndpoints,set:(value)=>{displayEndpoints=value;}},
   "displayDevices": {configurable:true,get:()=>displayDevices,set:(value)=>{displayDevices=value;}},
   "endpointsRemoteEnabled": {configurable:true,get:()=>endpointsRemoteEnabled,set:(value)=>{endpointsRemoteEnabled=value;}},
