@@ -1312,6 +1312,10 @@ function handleRemoteLayoutProxyEvent(e){
   const src=remoteLayoutProxyCounterpart(t);if(!src)return;
   if(e.type==='click'){
     if(t.tagName!=='BUTTON')return;e.preventDefault();e.stopImmediatePropagation();
+    if(remoteLayoutLiveEditing&&t.id==='layout-save'&&!LibreDisplayRuntime.getModule('remote')?.ownerLiveContentReady?.(remoteLayoutFrame())){
+      alert('Cannot save Arrange: the live dashboard has lost its rendered clock, calendar, weather, or custom content. Cancel and reload before editing. Nothing was saved.');
+      return;
+    }
     if(remoteLayoutLiveEditing&&t.id==='layout-save')remoteLayoutLiveSaveInFlight=true;
     if(remoteLayoutLiveEditing&&t.id==='layout-cancel')remoteLayoutLiveCancelInFlight=true;
     src.click();
@@ -1528,7 +1532,8 @@ async function openRemoteLayoutPreview(){
     return;
   }
   if(remoteLayoutLiveEditing&&remoteLayoutLiveEditorActive())return;
-  const shownFrame=LibreDisplayRuntime.getModule('remote')?.ownerDisplayedLiveFrame?.();
+  const remoteLiveApi=LibreDisplayRuntime.getModule('remote');
+  const shownFrame=remoteLiveApi?.ownerDisplayedLiveFrame?.();
   if(!shownFrame){const detail='Arrange cannot safely edit: the displayed Owner dashboard is not the Pi-sized live iframe. The editor would switch scenes. Refresh the Owner view and confirm the live display is ready. No layout was changed.';setRemotePhysicalParityStatus(detail,'warn');alert(detail);return;}
   const session=++remoteLayoutPreviewSession;
   // Use only the already-visible live document; never switch scenes on entry.

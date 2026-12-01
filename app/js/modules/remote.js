@@ -600,14 +600,48 @@ function startNativeRemotePiView(){
 // The parent Owner page is a fallback while the real Pi-sized live child loads.
 // Once the child is ready, never expose that independent fallback as the
 // normal display. Arrange must edit the exact document shown to the user.
+// A module being loaded is NOT proof the live child has rendered a dashboard.
+// In particular, the clock/calendar/weather may still be empty while init()
+// awaits session/config hydration. Keep the populated Owner fallback visible
+// rather than blanking it for an empty but otherwise editable iframe.
+function ownerLiveContentReady(frame){
+  try{
+    const doc=frame?.contentDocument,child=frame?.contentWindow;
+    if(!doc||!child||doc.readyState==='loading')return false;
+    const runtime=child.LibreDisplayRuntime;
+    if(typeof runtime?.getModule?.('layout')?.startLayoutEditor!=='function')return false;
+    const cfg=runtime.getModule('config')?.cfg;
+    if(!cfg||!cfg.onboardingComplete||!cfg.lat||!cfg.lon)return false;
+    if(!doc.getElementById('setup')?.classList.contains('hidden'))return false;
+    const clock=String(doc.getElementById('clock-hm')?.textContent||'').trim();
+    const date=String(doc.getElementById('clock-date')?.textContent||'').trim();
+    if(!/\d{1,2}:\d{2}/.test(clock)||date.length<6||date==='--')return false;
+    if(!doc.querySelector('#top-strip .day-col .day-num'))return false;
+    // When the Owner is showing real weather/forecasts, the iframe must not
+    // replace those populated elements with empty placeholders.
+    for(const selector of ['#wx-temp','#wx-forecast','#wx-hourly']){
+      const outer=document.querySelector(selector),inner=doc.querySelector(selector);
+      if(!inner)return false;
+      if(outer&&String(outer.textContent||'').trim().replace(/[-°\s]/g,'').length>0 &&
+         !String(inner.textContent||'').trim().replace(/[-°\s]/g,'').length)return false;
+    }
+    const outerBlocks=document.querySelectorAll('#custom-block-layer > .custom-block');
+    const innerBlocks=doc.querySelectorAll('#custom-block-layer > .custom-block');
+    if(innerBlocks.length<outerBlocks.length)return false;
+    for(let i=0;i<Math.min(outerBlocks.length,innerBlocks.length);i++){
+      if(String(outerBlocks[i].textContent||'').trim().length>8 &&
+         String(innerBlocks[i].textContent||'').trim().length<2)return false;
+    }
+    return true;
+  }catch(_e){return false;}
+}
 function syncOwnerLiveSceneReadiness(){
   const frame=document.getElementById('ld-native-live-frame');let ready=false;
   try{
     const child=frame?.contentWindow,params=new URLSearchParams(child?.location?.search||'');
     ready=!!(frame&&frame.isConnected&&child?.location?.origin===location.origin&&
       params.get('nativeLive')==='1'&&params.get('endpoint')===bootstrapApi.ACTIVE_ENDPOINT&&
-      frame.contentDocument?.getElementById('app')&&
-      typeof child.LibreDisplayRuntime?.getModule?.('layout')?.startLayoutEditor==='function');
+      ownerLiveContentReady(frame));
   }catch(_e){}
   document.documentElement.classList.toggle('ld-native-live-ready',ready);
   return ready;
@@ -617,7 +651,7 @@ function syncOwnerLiveSceneReadiness(){
 // dashboard with a different child scene merely because Arrange was clicked.
 function ownerDisplayedLiveFrame(){
   const frame=LibreDisplayRuntime.getModule('layout')?.remoteLayoutLiveCandidate?.();
-  if(!frame)return null;
+  if(!frame||!ownerLiveContentReady(frame)||!document.documentElement.classList.contains('ld-native-live-ready'))return null;
   const css=getComputedStyle(frame),r=frame.getBoundingClientRect();
   if(css.display==='none'||css.visibility==='hidden'||Number(css.opacity)<0.01||r.width<480||r.height<270)return null;
   const x=Math.min(innerWidth-1,Math.max(0,r.left+Math.min(r.width/2,innerWidth/2)));
@@ -798,7 +832,7 @@ if(bootstrapApi.PAGE_PARAMS.get('nativeLive')==='1'||bootstrapApi.LAYOUT_PREVIEW
   LibreDisplayRuntime.getModule('layout')?.scheduleBuiltInLayoutAutoFitDeferred?.();
 },10000);
 // Preserve the compatibility bridge for legacy bare-identifier callers.
-LibreDisplayRuntime.exposeModule("remote", {ownerDisplayedLiveFrame,capturePhysicalFitMetrics,postPhysicalParityToArrangeRevision,clearPhysicalParityArrangeFrame,startNativeOwnerLiveViewport,refreshNativeOwnerLiveViewport,startNativeRemotePiView,endpointDeviceSummary,currentDisplayReadinessDevice,displayReadinessAssessment,renderDisplayReadiness,refreshDisplayReadiness,loadDisplayEndpoints,endpointAction,sendDisplayCommand,createDisplayEndpoint,editDisplayEndpoint,copyDisplayEndpointLink,renameDisplayEndpoint,rotateDisplayEndpoint,deleteDisplayEndpoint,cacheSourceName,updateOfflinePill,setServerConnectionState,clearServerReconnectNotice,clearServerRecoveryTimer,markServerTransportOpen,scheduleServerRecovery,recoverServerConnection,noteServerTransportError,noteCacheResponse,loadRemoteInfo,loadOwnerDevices,renderOwnerDevices,beginOwnerEnrollment,cancelOwnerEnrollment,selectOwnerConnectOption,copyOwnerConnectUrl,copyOwnerConnectCode,renameOwnerDevice,revokeOwnerDevice,toggleRemoteAccess,copyTextValue,copyRemoteInputValue,copyRemoteReconnectUrl,copyRemoteDisplayUrl,rotateRemoteAccessKey,loadCacheStatus,clearOfflineCache,pollServerConfig,displayDeviceId,displayViewportMetrics,captureLayoutRenderSnapshot,applyPhysicalLayoutPreviewCommand,clearPhysicalLayoutPreviewCommand,loadAuthoritativePhysicalConfig,applyPhysicalDisplayConfigCommand,dispatchPendingPhysicalDisplayCommand,sendDisplayHeartbeat,parseDisplayBenchmarkEvent,runPhysicalDisplayBenchmarkRequest,scheduleDisplayHeartbeat,bindDisplayViewportHeartbeat,startLiveDisplayConnection,startRemoteConfigPolling,staleCacheSnapshot,pruneStaleCacheSources,settingsRecoveryMessage,showSettingsInitializationError,clearSettingsInitializationError}, {
+LibreDisplayRuntime.exposeModule("remote", {ownerLiveContentReady,syncOwnerLiveSceneReadiness,ownerDisplayedLiveFrame,capturePhysicalFitMetrics,postPhysicalParityToArrangeRevision,clearPhysicalParityArrangeFrame,startNativeOwnerLiveViewport,refreshNativeOwnerLiveViewport,startNativeRemotePiView,endpointDeviceSummary,currentDisplayReadinessDevice,displayReadinessAssessment,renderDisplayReadiness,refreshDisplayReadiness,loadDisplayEndpoints,endpointAction,sendDisplayCommand,createDisplayEndpoint,editDisplayEndpoint,copyDisplayEndpointLink,renameDisplayEndpoint,rotateDisplayEndpoint,deleteDisplayEndpoint,cacheSourceName,updateOfflinePill,setServerConnectionState,clearServerReconnectNotice,clearServerRecoveryTimer,markServerTransportOpen,scheduleServerRecovery,recoverServerConnection,noteServerTransportError,noteCacheResponse,loadRemoteInfo,loadOwnerDevices,renderOwnerDevices,beginOwnerEnrollment,cancelOwnerEnrollment,selectOwnerConnectOption,copyOwnerConnectUrl,copyOwnerConnectCode,renameOwnerDevice,revokeOwnerDevice,toggleRemoteAccess,copyTextValue,copyRemoteInputValue,copyRemoteReconnectUrl,copyRemoteDisplayUrl,rotateRemoteAccessKey,loadCacheStatus,clearOfflineCache,pollServerConfig,displayDeviceId,displayViewportMetrics,captureLayoutRenderSnapshot,applyPhysicalLayoutPreviewCommand,clearPhysicalLayoutPreviewCommand,loadAuthoritativePhysicalConfig,applyPhysicalDisplayConfigCommand,dispatchPendingPhysicalDisplayCommand,sendDisplayHeartbeat,parseDisplayBenchmarkEvent,runPhysicalDisplayBenchmarkRequest,scheduleDisplayHeartbeat,bindDisplayViewportHeartbeat,startLiveDisplayConnection,startRemoteConfigPolling,staleCacheSnapshot,pruneStaleCacheSources,settingsRecoveryMessage,showSettingsInitializationError,clearSettingsInitializationError}, {
   "displayEndpoints": {configurable:true,get:()=>displayEndpoints,set:(value)=>{displayEndpoints=value;}},
   "displayDevices": {configurable:true,get:()=>displayDevices,set:(value)=>{displayDevices=value;}},
   "endpointsRemoteEnabled": {configurable:true,get:()=>endpointsRemoteEnabled,set:(value)=>{endpointsRemoteEnabled=value;}},
