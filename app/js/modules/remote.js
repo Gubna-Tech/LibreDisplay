@@ -560,6 +560,7 @@ async function refreshNativeRemotePiView(){
     const response=await resilientFetch(serverPath('/api/physical-screen'),{cache:'no-store',headers:{'X-LibreDisplay-Capture-Device':target.deviceId}},{timeoutMs:15000,retry:false});
     if(!response.ok){const error=await response.json().catch(()=>({}));throw new Error(error.error||('HTTP '+response.status));}
     if(response.headers.get('X-LibreDisplay-Device-Id')!==target.deviceId||response.headers.get('X-LibreDisplay-Endpoint')!==bootstrapApi.ACTIVE_ENDPOINT)throw new Error('Wrong physical Pi capture identity');
+    if(physicalArrangeReference?.configSavedAt&&Number(response.headers.get('X-LibreDisplay-Config-Saved-At')||0)!==physicalArrangeReference.configSavedAt)throw new Error('Physical Pi capture revision changed during Arrange');
     const blob=await response.blob();if(blob.type!=='image/png'||blob.size<64||blob.size>16000000)throw new Error('Invalid physical Pi PNG');
     candidateUrl=URL.createObjectURL(blob);
     const candidate=new Image();candidate.src=candidateUrl;await candidate.decode();
@@ -576,6 +577,7 @@ async function refreshNativeRemotePiView(){
     document.documentElement.style.setProperty('--ld-native-pi-width',target.width+'px');
     document.documentElement.style.setProperty('--ld-native-pi-height',target.height+'px');
     document.documentElement.classList.add('ld-native-pi-view');
+    if(physicalArrangeReference)syncPhysicalArrangeImage(nativePiViewUrl,target);
   }catch(e){
     const status=document.getElementById('ld-native-pi-status');
     if(status){status.textContent=nativePiViewUrl?'Pi image is stale · capture unavailable':'Pi capture unavailable · local browser view is unverified';status.hidden=false;}
@@ -602,10 +604,46 @@ function startNativeRemotePiView(){
 // The iframe is retained ONLY as an invisible edit-model/handle layer; it can
 // never substitute its independently loaded weather, calendar or photo scene.
 let physicalArrangeReference=null;
+// The Pi framebuffer lives INSIDE the editor iframe, directly below its handles.
+// A transparent iframe over the parent screenshot was visually unreliable in
+// real Firefox: it exposed a separately rendered scene and competing photos.
+async function stagePhysicalArrangeImage(frame,url,target){
+  try{
+    const doc=frame?.contentDocument;if(!doc?.body||!url)return false;
+    let surface=doc.getElementById('ld-pi-editor-capture');
+    if(!surface){surface=doc.createElement('div');surface.id='ld-pi-editor-capture';surface.setAttribute('aria-hidden','true');doc.body.appendChild(surface);}
+    const image=doc.createElement('img');image.id='ld-pi-editor-capture-image';image.alt='';image.draggable=false;
+    image.style.width=target.width+'px';image.style.height=target.height+'px';image.src=url;
+    await image.decode();
+    if(Math.abs(image.naturalWidth-target.width*target.dpr)>3||Math.abs(image.naturalHeight-target.height*target.dpr)>3)throw Error('Physical capture dimensions changed');
+    if(!surface.isConnected||doc!==frame.contentDocument)return false;
+    surface.style.width=target.width+'px';surface.style.height=target.height+'px';surface.replaceChildren(image);surface.dataset.captureAt=String(Date.now());
+    return true;
+  }catch(error){console.warn('Pi editor capture unavailable',error);return false;}
+}
+function physicalArrangeSurfaceHealthy(frame=document.getElementById('ld-native-live-frame')){
+  try{
+    const doc=frame?.contentDocument,surface=doc?.getElementById('ld-pi-editor-capture'),image=doc?.getElementById('ld-pi-editor-capture-image');
+    if(!physicalArrangeReference||!surface||!image?.complete||image.naturalWidth<400||Date.now()-Number(surface.dataset.captureAt||0)>15000||
+       !doc.documentElement.classList.contains('ld-pi-editor-overlay'))return false;
+    const css=doc.defaultView.getComputedStyle(surface),frameCss=getComputedStyle(frame),rect=surface.getBoundingClientRect();
+    return css.display!=='none'&&css.visibility==='visible'&&Number(css.opacity)>.99&&
+      frameCss.display!=='none'&&frameCss.visibility!=='hidden'&&
+      Math.abs(rect.width-physicalArrangeReference.snapshot.width)<3&&
+      Math.abs(rect.height-physicalArrangeReference.snapshot.height)<3;
+  }catch(_e){return false;}
+}
+function syncPhysicalArrangeImage(url,target){
+  if(!physicalArrangeReference||physicalArrangeReference.deviceId!==target.deviceId)return;
+  const frame=document.getElementById('ld-native-live-frame');
+  void stagePhysicalArrangeImage(frame,url,target).then(ok=>{
+    if(!ok)document.getElementById('remote-layout-parity-status')?.setAttribute('data-state','warn');
+  });
+}
 function releasePhysicalArrangeReference(frame=null){
   document.body.classList.remove('remote-layout-physical-edit');
   const child=(frame||document.getElementById('ld-native-live-frame'))?.contentWindow;
-  try{child.__ldPiHandleBase=null;child.__ldPiPartBase=null;child.document.documentElement.classList.remove('ld-pi-editor-overlay');}catch(_e){}
+  try{child.__ldPiHandleBase=null;child.__ldPiPartBase=null;child.document.getElementById('ld-pi-editor-capture')?.remove();child.document.documentElement.classList.remove('ld-pi-editor-overlay');}catch(_e){}
   physicalArrangeReference=null;
 }
 function physicalArrangeSnapshotGeometry(row,target,expectedSaved){
@@ -649,6 +687,7 @@ async function preparePhysicalArrangeReference(frame,target){
     nativePiViewUrl=blobUrl;blobUrl='';nativePiViewDevice=target.deviceId;nativePiViewGeometry=`${target.width}x${target.height}@${target.dpr}`;
     layer.style.width=target.width+'px';layer.style.height=target.height+'px';img.style.width=target.width+'px';img.style.height=target.height+'px';img.src=nativePiViewUrl;layer.hidden=false;
   }catch(error){if(blobUrl)URL.revokeObjectURL(blobUrl);return {ok:false,error:String(error?.message||error)};}
+  if(!await stagePhysicalArrangeImage(frame,nativePiViewUrl,target))return {ok:false,error:'Pi image could not render in the editing document'};
   physicalArrangeReference={deviceId:target.deviceId,configSavedAt:childSaved,snapshot:geometry.snapshot,map:geometry.map};
   return {ok:true,...physicalArrangeReference};
 }
@@ -669,6 +708,7 @@ function activatePhysicalArrangeReference(frame,reference){
   win.document.documentElement.classList.add('ld-pi-editor-overlay');
   document.body.classList.add('remote-layout-physical-edit');
   layout.renderLayoutEditorBoxes?.();
+  if(!physicalArrangeSurfaceHealthy(frame)){releasePhysicalArrangeReference(frame);return false;}
   return true;
 }
 function verifyPhysicalArrangePiSnapshot(row,frame){
@@ -929,7 +969,7 @@ if(bootstrapApi.PAGE_PARAMS.get('nativeLive')==='1'||bootstrapApi.LAYOUT_PREVIEW
   LibreDisplayRuntime.getModule('layout')?.scheduleBuiltInLayoutAutoFitDeferred?.();
 },10000);
 // Preserve the compatibility bridge for legacy bare-identifier callers.
-LibreDisplayRuntime.exposeModule("remote", {nativePiCaptureDevice:()=>nativePiViewDevice,nativePiCaptureViewport:()=>{const m=/^(\d+)x(\d+)@([\d.]+)$/.exec(nativePiViewGeometry);return m?{deviceId:nativePiViewDevice,width:Number(m[1]),height:Number(m[2]),dpr:Number(m[3])}:null;},preparePhysicalArrangeReference,activatePhysicalArrangeReference,releasePhysicalArrangeReference,verifyPhysicalArrangePiSnapshot,ownerLiveContentReady,syncOwnerLiveSceneReadiness,ownerDisplayedLiveFrame,capturePhysicalFitMetrics,postPhysicalParityToArrangeRevision,clearPhysicalParityArrangeFrame,startNativeOwnerLiveViewport,refreshNativeOwnerLiveViewport,startNativeRemotePiView,endpointDeviceSummary,currentDisplayReadinessDevice,displayReadinessAssessment,renderDisplayReadiness,refreshDisplayReadiness,loadDisplayEndpoints,endpointAction,sendDisplayCommand,createDisplayEndpoint,editDisplayEndpoint,copyDisplayEndpointLink,renameDisplayEndpoint,rotateDisplayEndpoint,deleteDisplayEndpoint,cacheSourceName,updateOfflinePill,setServerConnectionState,clearServerReconnectNotice,clearServerRecoveryTimer,markServerTransportOpen,scheduleServerRecovery,recoverServerConnection,noteServerTransportError,noteCacheResponse,loadRemoteInfo,loadOwnerDevices,renderOwnerDevices,beginOwnerEnrollment,cancelOwnerEnrollment,selectOwnerConnectOption,copyOwnerConnectUrl,copyOwnerConnectCode,renameOwnerDevice,revokeOwnerDevice,toggleRemoteAccess,copyTextValue,copyRemoteInputValue,copyRemoteReconnectUrl,copyRemoteDisplayUrl,rotateRemoteAccessKey,loadCacheStatus,clearOfflineCache,pollServerConfig,displayDeviceId,displayViewportMetrics,captureLayoutRenderSnapshot,applyPhysicalLayoutPreviewCommand,clearPhysicalLayoutPreviewCommand,loadAuthoritativePhysicalConfig,applyPhysicalDisplayConfigCommand,dispatchPendingPhysicalDisplayCommand,sendDisplayHeartbeat,parseDisplayBenchmarkEvent,runPhysicalDisplayBenchmarkRequest,scheduleDisplayHeartbeat,bindDisplayViewportHeartbeat,startLiveDisplayConnection,startRemoteConfigPolling,staleCacheSnapshot,pruneStaleCacheSources,settingsRecoveryMessage,showSettingsInitializationError,clearSettingsInitializationError}, {
+LibreDisplayRuntime.exposeModule("remote", {physicalArrangeSurfaceHealthy,nativePiCaptureDevice:()=>nativePiViewDevice,nativePiCaptureViewport:()=>{const m=/^(\d+)x(\d+)@([\d.]+)$/.exec(nativePiViewGeometry);return m?{deviceId:nativePiViewDevice,width:Number(m[1]),height:Number(m[2]),dpr:Number(m[3])}:null;},preparePhysicalArrangeReference,activatePhysicalArrangeReference,releasePhysicalArrangeReference,verifyPhysicalArrangePiSnapshot,ownerLiveContentReady,syncOwnerLiveSceneReadiness,ownerDisplayedLiveFrame,capturePhysicalFitMetrics,postPhysicalParityToArrangeRevision,clearPhysicalParityArrangeFrame,startNativeOwnerLiveViewport,refreshNativeOwnerLiveViewport,startNativeRemotePiView,endpointDeviceSummary,currentDisplayReadinessDevice,displayReadinessAssessment,renderDisplayReadiness,refreshDisplayReadiness,loadDisplayEndpoints,endpointAction,sendDisplayCommand,createDisplayEndpoint,editDisplayEndpoint,copyDisplayEndpointLink,renameDisplayEndpoint,rotateDisplayEndpoint,deleteDisplayEndpoint,cacheSourceName,updateOfflinePill,setServerConnectionState,clearServerReconnectNotice,clearServerRecoveryTimer,markServerTransportOpen,scheduleServerRecovery,recoverServerConnection,noteServerTransportError,noteCacheResponse,loadRemoteInfo,loadOwnerDevices,renderOwnerDevices,beginOwnerEnrollment,cancelOwnerEnrollment,selectOwnerConnectOption,copyOwnerConnectUrl,copyOwnerConnectCode,renameOwnerDevice,revokeOwnerDevice,toggleRemoteAccess,copyTextValue,copyRemoteInputValue,copyRemoteReconnectUrl,copyRemoteDisplayUrl,rotateRemoteAccessKey,loadCacheStatus,clearOfflineCache,pollServerConfig,displayDeviceId,displayViewportMetrics,captureLayoutRenderSnapshot,applyPhysicalLayoutPreviewCommand,clearPhysicalLayoutPreviewCommand,loadAuthoritativePhysicalConfig,applyPhysicalDisplayConfigCommand,dispatchPendingPhysicalDisplayCommand,sendDisplayHeartbeat,parseDisplayBenchmarkEvent,runPhysicalDisplayBenchmarkRequest,scheduleDisplayHeartbeat,bindDisplayViewportHeartbeat,startLiveDisplayConnection,startRemoteConfigPolling,staleCacheSnapshot,pruneStaleCacheSources,settingsRecoveryMessage,showSettingsInitializationError,clearSettingsInitializationError}, {
   "displayEndpoints": {configurable:true,get:()=>displayEndpoints,set:(value)=>{displayEndpoints=value;}},
   "displayDevices": {configurable:true,get:()=>displayDevices,set:(value)=>{displayDevices=value;}},
   "endpointsRemoteEnabled": {configurable:true,get:()=>endpointsRemoteEnabled,set:(value)=>{endpointsRemoteEnabled=value;}},

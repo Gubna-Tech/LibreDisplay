@@ -4749,7 +4749,7 @@ html.ld-native-live-child body.layout-editing #block-catalog,
 html.ld-native-live-child body.layout-editing #block-config-modal,
 html.ld-native-live-child body.layout-editing #context-help-popover{display:none!important}
 
-/* v1.16.55: Pi compositor is the visible Arrange scene; Firefox is only an
+/* v1.16.56: Pi compositor is the visible Arrange scene; Firefox is only an
    invisible edit-model + correctly Pi-anchored handle layer. */
 body.remote-layout-physical-edit #ld-native-pi-view,
 body.remote-layout-physical-edit:has(#remote-layout-preview-shell.show) #ld-native-pi-view{display:block!important;z-index:8!important}
@@ -4759,3 +4759,24 @@ html.ld-pi-editor-overlay body.layout-editing #app,
 html.ld-pi-editor-overlay body.layout-editing .bg-layer,
 html.ld-pi-editor-overlay body.layout-editing #weather-effects-overlay{visibility:hidden!important}
 html.ld-pi-editor-overlay body.layout-editing #layout-editor-layer{visibility:visible!important}
+
+/* v1.16.56: the verified Pi PNG lives in the SAME document as edit handles.
+   The iframe and normal Owner view must never paint two different photos. */
+html.ld-native-pi-view body{background:#05080a!important}
+html.ld-native-pi-view body > :is(#bg,#bg-next,#weather-effects-overlay,#app){visibility:hidden!important}
+body.remote-layout-physical-edit{background:#05080a!important}
+body.remote-layout-physical-edit > :is(#bg,#bg-next,#weather-effects-overlay,#app){visibility:hidden!important}
+body.remote-layout-physical-edit #ld-native-pi-view,
+body.remote-layout-physical-edit:has(#remote-layout-preview-shell.show) #ld-native-pi-view{display:none!important}
+body.remote-layout-physical-edit:has(#remote-layout-preview-shell.show) #ld-native-live-frame{
+  display:block!important;z-index:9!important;background:#05080a!important;opacity:1!important;
+}
+html.ld-pi-editor-overlay,html.ld-pi-editor-overlay body{background:#05080a!important}
+html.ld-pi-editor-overlay body.layout-editing :is(#bg,#bg-next,#weather-effects-overlay){visibility:hidden!important}
+html.ld-pi-editor-overlay body.layout-editing #app{visibility:hidden!important}
+#ld-pi-editor-capture{display:none;position:fixed;left:0;top:0;z-index:230;overflow:hidden;
+  pointer-events:none;background:#05080a;opacity:1}
+#ld-pi-editor-capture-image{display:block;position:absolute;left:0;top:0;max-width:none;
+  max-height:none;object-fit:fill;pointer-events:none}
+html.ld-pi-editor-overlay body.layout-editing #ld-pi-editor-capture{display:block!important}
+html.ld-pi-editor-overlay body.layout-editing #layout-editor-layer{z-index:240;visibility:visible!important}

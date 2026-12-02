@@ -4729,7 +4729,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             data = (ROOT / "dashboard.html").read_bytes()
         except Exception:
             return self.text_response(500, "Dashboard UI is unavailable")
-        return self.bytes_response(200, data, "text/html; charset=utf-8")
+        return self.bytes_response(200, data, "text/html; charset=utf-8", {"Cache-Control":"no-store"})
 
     def serve_frontend_asset(self, parsed):
         asset_kind = "js" if parsed.path.startswith("/js/") else "css" if parsed.path.startswith("/css/") else ""
@@ -4751,7 +4751,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         except Exception:
             return self.text_response(500, "Frontend asset is unavailable")
         content_type = "text/javascript; charset=utf-8" if asset_kind == "js" else "text/css; charset=utf-8"
-        return self.bytes_response(200, data, content_type)
+        return self.bytes_response(200, data, content_type, {"Cache-Control":"no-cache"})
 
     def serve_public_asset(self, parsed):
         rel = unquote(parsed.path.removeprefix("/assets/")).replace("\\", "/")

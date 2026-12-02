@@ -64,7 +64,7 @@ def main() -> None:
         fail("app.js modulePaths does not exactly match runtime + module manifest order")
 
     dashboard = dashboard_path.read_text(encoding="utf-8")
-    preload_paths = re.findall(r'<link\s+rel="modulepreload"\s+href="([^"]+)">', dashboard)
+    preload_paths = [url.split("?",1)[0] for url in re.findall(r'<link\s+rel="modulepreload"\s+href="([^"]+)">', dashboard)]
     if preload_paths != expected:
         fail("dashboard modulepreload list does not exactly match runtime + module manifest order")
 
