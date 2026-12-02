@@ -4748,3 +4748,14 @@ html.ld-native-live-child body.layout-editing #layout-properties,
 html.ld-native-live-child body.layout-editing #block-catalog,
 html.ld-native-live-child body.layout-editing #block-config-modal,
 html.ld-native-live-child body.layout-editing #context-help-popover{display:none!important}
+
+/* v1.16.55: Pi compositor is the visible Arrange scene; Firefox is only an
+   invisible edit-model + correctly Pi-anchored handle layer. */
+body.remote-layout-physical-edit #ld-native-pi-view,
+body.remote-layout-physical-edit:has(#remote-layout-preview-shell.show) #ld-native-pi-view{display:block!important;z-index:8!important}
+body.remote-layout-physical-edit:has(#remote-layout-preview-shell.show) #ld-native-live-frame{display:block!important;z-index:9!important;background:transparent!important}
+html.ld-pi-editor-overlay,html.ld-pi-editor-overlay body{background:transparent!important}
+html.ld-pi-editor-overlay body.layout-editing #app,
+html.ld-pi-editor-overlay body.layout-editing .bg-layer,
+html.ld-pi-editor-overlay body.layout-editing #weather-effects-overlay{visibility:hidden!important}
+html.ld-pi-editor-overlay body.layout-editing #layout-editor-layer{visibility:visible!important}
