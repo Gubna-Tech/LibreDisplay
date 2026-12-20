@@ -153,9 +153,22 @@
       const template=document.createElement('template');template.innerHTML=markup.trim();const next=template.content.firstElementChild;if(!next)return;
       if(current)current.replaceWith(next);else draw();
     };
-    draw();queueSetlistCoverage();
+    let followUntil=0;
+    target.dataset.ldSceneCard=String(block?.id||'deadhead');
+    target.ldReadScene=()=>({id:target.dataset.ldSceneCard,quote:quotePoolSigs[state.quoteIndex]||'',show:String(shows[state.current]?.date||'')});
+    target.ldApplyScene=card=>{
+      const quote=quotePoolSigs.indexOf(card.quote),show=card.show?shows.findIndex(item=>String(item.date)===card.show):-1;
+      if(quote<0&&show<0)return;
+      followUntil=Date.now()+12000;
+      const changed=quote>=0&&quote!==state.quoteIndex;
+      if(changed)state.quoteIndex=quote;
+      if(show>=0&&show!==state.current){state.current=show;draw();queueSetlistCoverage();}
+      else if(changed)refreshQuote();
+    };
+    const publishScene=()=>globalThis.LibreDisplayRuntime?.getModule?.('remote')?.scheduleDisplayHeartbeat?.(150);
+    draw();queueSetlistCoverage();publishScene();
     target.onmouseenter=()=>{state.hovered=true;};target.onmouseleave=()=>{state.hovered=false;};
-    if(data?.autoRotate!==false&&shows.length>1){const ms=Math.max(15,Number(data?.rotationSeconds)||30)*1000;state.showTimer=setInterval(()=>{if((state.hovered&&enabled(d,'pauseOnHover'))||!target.isConnected)return;state.current=nextIndex(state.current,shows.length,1);draw();queueSetlistCoverage();},ms);}
-    if(enabled(d,'quotesEnabled')&&data?.quoteRotate!==false&&quotes.length>1){const ms=quoteSeconds*1000;state.quoteTimer=setInterval(()=>{if((state.hovered&&enabled(d,'pauseOnHover'))||!target.isConnected)return;state.quoteIndex=nextUnseenQuote();refreshQuote();},ms);}
+    if(data?.autoRotate!==false&&shows.length>1){const ms=Math.max(15,Number(data?.rotationSeconds)||30)*1000;state.showTimer=setInterval(()=>{if(Date.now()<followUntil||(state.hovered&&enabled(d,'pauseOnHover'))||!target.isConnected)return;state.current=nextIndex(state.current,shows.length,1);draw();queueSetlistCoverage();publishScene();},ms);}
+    if(enabled(d,'quotesEnabled')&&data?.quoteRotate!==false&&quotes.length>1){const ms=quoteSeconds*1000;state.quoteTimer=setInterval(()=>{if(Date.now()<followUntil||(state.hovered&&enabled(d,'pauseOnHover'))||!target.isConnected)return;state.quoteIndex=nextUnseenQuote();refreshQuote();publishScene();},ms);}
   };
 })();

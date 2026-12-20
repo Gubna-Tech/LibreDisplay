@@ -643,15 +643,34 @@ async function revealBackgroundLayer(layer,remoteUrl){
     }else{
       layer.style.zIndex='1';if(active&&active!==layer)active.style.zIndex='0';layer.classList.remove('show','ld-bg-retired','ld-bg-prepared','ld-bg-prewarming','ld-bg-prewarmed','ld-bg-retiring');layer.classList.add('ld-bg-transitioning');await nextAnimationFrame();layer.classList.add('show');await waitForBackgroundLayerVisible(layer);if(active&&active!==layer){active.classList.add('ld-bg-retired');active.classList.remove('show');await nextAnimationFrame();deferBackgroundLayerCleanup(active);}layer.classList.remove('ld-bg-transitioning');
     }
-    configApi.bgActiveLayerId=layer.id;configApi.bgLastUrl=remoteUrl;rememberLastBackground(remoteUrl);stopBackgroundRecovery();refreshBackgroundResolutionStatus();return true;
+    configApi.bgActiveLayerId=layer.id;configApi.bgLastUrl=remoteUrl;LibreDisplayRuntime.getModule("remote")?.scheduleDisplayHeartbeat?.(150);rememberLastBackground(remoteUrl);stopBackgroundRecovery();refreshBackgroundResolutionStatus();return true;
   }finally{const elapsed=performance.now()-transitionStarted;backgroundRuntime.transitions++;backgroundRuntime.lastTransitionMs=Number(elapsed.toFixed(1));backgroundRuntime.maxTransitionMs=Math.max(backgroundRuntime.maxTransitionMs,backgroundRuntime.lastTransitionMs);backgroundRuntimeEvent('transition-end',{ms:backgroundRuntime.lastTransitionMs});}
+}
+let kioskBackgroundUntil=0;
+async function followKioskBackground(url){
+  if(LibreDisplayRuntime.getModule('bootstrap').PAGE_PARAMS.get('nativeLive')!=='1'||cfg.backgroundSource==='none')return;
+  if(typeof url!=='string'||!(/^(https:\/\/|\/media(?:-mjpeg)?\?)/.test(url))||configApi.bgTransitionBusy)return;
+  if(uiCfg().backgroundMotionEnabled===false&&backgroundMediaIsMotion(url))return;
+  kioskBackgroundUntil=Date.now()+12000;
+  if(configApi.bgLastUrl===url&&visibleBackgroundReady())return;
+  const serial=configApi.bgSourceSerial,layer=inactiveBackgroundLayer();
+  configApi.bgTransitionBusy=true;
+  try{
+    clearBackgroundPrepared(true);
+    if(!await loadBackgroundIntoLayer(layer,url,'high')||serial!==configApi.bgSourceSerial||Date.now()>kioskBackgroundUntil)return;
+    if(document.body.classList.contains('layout-editing'))return;
+    if(await revealBackgroundLayer(layer,url)){
+      const idx=configApi.bgImages.indexOf(url);
+      if(idx>=0)configApi.bgIdx=idx;
+    }
+  }finally{configApi.bgTransitionBusy=false;}
 }
 function scheduleBackgroundRotation(){
   if(bgTimer){clearTimeout(bgTimer);bgTimer=null;}
   const sec=Math.max(0,Number(cfg.photoIntervalSec)||0);
   if(sec<=0)return;
   if(cfg.backgroundSource==='stock'){
-    bgTimer=setInterval(()=>loadStockBackground(),sec*1000);
+    bgTimer=setInterval(()=>{if(Date.now()>=kioskBackgroundUntil)void loadStockBackground();},sec*1000);
     return;
   }
   if((cfg.backgroundSource==='google'||cfg.backgroundSource==='folders')&&configApi.bgImages.length>1){
@@ -660,7 +679,7 @@ function scheduleBackgroundRotation(){
       bgTimer=null;
       if(sourceSerial!==configApi.bgSourceSerial)return;
       if(pi4BackgroundRuntime())await new Promise(resolve=>runBackgroundIdleTask(resolve,{timeout:2200}));
-      await showBg(nextBackgroundIndex(),0,sourceSerial);
+      if(Date.now()>=kioskBackgroundUntil)await showBg(nextBackgroundIndex(),0,sourceSerial);
       if(sourceSerial===configApi.bgSourceSerial&&Math.max(0,Number(cfg.photoIntervalSec)||0)>0)bgTimer=setTimeout(tick,Math.max(1000,Number(cfg.photoIntervalSec)*1000));
     };
     bgTimer=setTimeout(tick,sec*1000);
@@ -868,7 +887,7 @@ function updateBackgroundSourceUI(){
   const custom=document.getElementById('stock-custom-row');
   if(custom)custom.style.display=source==='stock'&&document.getElementById('s-stock-category')?.value==='custom'?'':'none';
 }
-LibreDisplayRuntime.exposeModule("backgrounds", {BACKGROUND_SOURCE_PRIVACY,backgroundSourcePrivacy,backgroundPrivacyText,backgroundSourceFingerprint,rememberLastBackground,persistLastBackgroundAsset,clearLastBackgroundAsset,loadCachedLastBackground,restoreLastBackground,localProxyUrl,backgroundAssetUrl,backgroundCacheIndex,saveBackgroundCacheIndex,cacheableStillBackground,backgroundReserveCandidateLimit,backgroundCacheBudgetBytes,cachedResponseBytes,enforceBackgroundCacheBudget,trimBackgroundCache,backgroundCacheYield,waitForBackgroundCacheQuiet,cacheBackgroundAsset,fillBackgroundCaches,scheduleBackgroundCacheFill,loadBackgroundFromCache,restoreBackgroundsFromOfflineCache,mediaFoldersFromText,mediaFoldersFromForm,loadMediaFolderBrowser,openMediaFolderBrowser,browseMediaParent,addCurrentMediaFolder,loadFolderBackgrounds,scanFolderBackgroundsFromForm,setBackgroundStatus,shuffledCopy,prepareBackgroundOrder,chooseNextBackgroundIndex,nextBackgroundIndex,backgroundLayerById,backgroundLayerImage,activeBackgroundLayer,inactiveBackgroundLayer,backgroundTransitionDurationMs,nextAnimationFrame,waitForBackgroundLayerVisible,clearBackgroundPrepared,clearBackgroundLayers,loadBackgroundIntoLayer,prewarmBackgroundLayer,preloadBackgroundIndex,prepareUpcomingBackgroundNow,prepareUpcomingBackground,revealBackgroundLayer,scheduleBackgroundRotation,stockSearchTerm,loadStockBackground,loadPhotos,formatBackgroundInterval,showBg,nextBackgroundNow,reshuffleBackgroundNow,reloadBackgroundNow,disableBackgroundSource,updateBackgroundSourceUI,backgroundRuntimeSnapshot,backgroundRuntimeEvent,googleProviderCacheStale,scheduleGoogleProviderRecovery,revalidateGooglePhotosProvider,stopGoogleProviderRecovery}, {
+LibreDisplayRuntime.exposeModule("backgrounds", {followKioskBackground,BACKGROUND_SOURCE_PRIVACY,backgroundSourcePrivacy,backgroundPrivacyText,backgroundSourceFingerprint,rememberLastBackground,persistLastBackgroundAsset,clearLastBackgroundAsset,loadCachedLastBackground,restoreLastBackground,localProxyUrl,backgroundAssetUrl,backgroundCacheIndex,saveBackgroundCacheIndex,cacheableStillBackground,backgroundReserveCandidateLimit,backgroundCacheBudgetBytes,cachedResponseBytes,enforceBackgroundCacheBudget,trimBackgroundCache,backgroundCacheYield,waitForBackgroundCacheQuiet,cacheBackgroundAsset,fillBackgroundCaches,scheduleBackgroundCacheFill,loadBackgroundFromCache,restoreBackgroundsFromOfflineCache,mediaFoldersFromText,mediaFoldersFromForm,loadMediaFolderBrowser,openMediaFolderBrowser,browseMediaParent,addCurrentMediaFolder,loadFolderBackgrounds,scanFolderBackgroundsFromForm,setBackgroundStatus,shuffledCopy,prepareBackgroundOrder,chooseNextBackgroundIndex,nextBackgroundIndex,backgroundLayerById,backgroundLayerImage,activeBackgroundLayer,inactiveBackgroundLayer,backgroundTransitionDurationMs,nextAnimationFrame,waitForBackgroundLayerVisible,clearBackgroundPrepared,clearBackgroundLayers,loadBackgroundIntoLayer,prewarmBackgroundLayer,preloadBackgroundIndex,prepareUpcomingBackgroundNow,prepareUpcomingBackground,revealBackgroundLayer,scheduleBackgroundRotation,stockSearchTerm,loadStockBackground,loadPhotos,formatBackgroundInterval,showBg,nextBackgroundNow,reshuffleBackgroundNow,reloadBackgroundNow,disableBackgroundSource,updateBackgroundSourceUI,backgroundRuntimeSnapshot,backgroundRuntimeEvent,googleProviderCacheStale,scheduleGoogleProviderRecovery,revalidateGooglePhotosProvider,stopGoogleProviderRecovery}, {
   "bgTimer": {configurable:true,get:()=>bgTimer,set:(value)=>{bgTimer=value;}},"backgroundPrewarmTimer": {configurable:true,get:()=>backgroundPrewarmTimer,set:(value)=>{backgroundPrewarmTimer=value;}},
   "mediaBrowsePath": {configurable:true,get:()=>mediaBrowsePath,set:(value)=>{mediaBrowsePath=value;}}
 }, {globalFunctions:['openMediaFolderBrowser','browseMediaParent','addCurrentMediaFolder','scanFolderBackgroundsFromForm','nextBackgroundNow','reshuffleBackgroundNow','reloadBackgroundNow','updateBackgroundSourceUI'],globalStates:[]});

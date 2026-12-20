@@ -60,8 +60,8 @@
     "module": "backgrounds",
     "part": "bundle",
     "path": "/js/modules/backgrounds.js",
-    "lines": 912,
-    "functions": 112
+    "lines": 931,
+    "functions": 113
   },
   {
     "order": 9,
@@ -76,8 +76,8 @@
     "module": "layout",
     "part": "bundle",
     "path": "/js/modules/layout.js",
-    "lines": 1733,
-    "functions": 304
+    "lines": 1739,
+    "functions": 305
   },
   {
     "order": 11,
@@ -92,8 +92,8 @@
     "module": "remote",
     "part": "bundle",
     "path": "/js/modules/remote.js",
-    "lines": 990,
-    "functions": 107
+    "lines": 981,
+    "functions": 109
   },
   {
     "order": 13,
@@ -132,7 +132,7 @@
     "module": "lifecycle",
     "part": "bundle",
     "path": "/js/modules/lifecycle.js",
-    "lines": 111,
+    "lines": 110,
     "functions": 5
   }
 ]

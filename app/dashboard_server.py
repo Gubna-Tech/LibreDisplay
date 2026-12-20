@@ -4969,7 +4969,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         except Exception:
             return self.text_response(500, "Could not read plugin client script")
 
-    def device_payload(self):
+    def device_payload(self, include_scene=False):
         now = time.time()
         with DEVICE_LOCK:
             rows = []
@@ -4979,6 +4979,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     DEVICE_STATE.pop(key, None)
                     continue
                 item = dict(row)
+                if not include_scene or age >= 75:
+                    item.pop("liveScene", None)
                 item["online"] = age < 75
                 item["ageSeconds"] = int(age)
                 rows.append(item)
@@ -5364,6 +5366,17 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     "layoutFitMetrics": normalize_layout_fit_metrics((body or {}).get("layoutFitMetrics")) if str((body or {}).get("mode") or "") == "local" and self.client_is_loopback() else {},
                     "lastSeen": time.time(),
                 }
+                scene = (body or {}).get("liveScene")
+                if row["mode"] == "local" and self.client_is_loopback() and isinstance(scene, dict):
+                    asset = scene.get("background")
+                    if not isinstance(asset, str) or len(asset) > 8192 or not asset.startswith(("https://", "/media?", "/media-mjpeg?")):
+                        asset = ""
+                    cards = scene.get("cards")
+                    row["liveScene"] = {
+                        "background": asset,
+                        "cards": [{key: str(card.get(key) or "")[:128] for key in ("id", "quote", "show")}
+                                  for card in cards[:32] if isinstance(card, dict)] if isinstance(cards, list) else [],
+                    }
                 with DEVICE_LOCK:
                     DEVICE_STATE[endpoint_id + ":" + device_id] = row
                 if bool((body or {}).get("connectivityRecovered")):
@@ -5872,7 +5885,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if not self.require_authorized(parsed):
                 return
             principal = self.session_principal()
-            rows = [x for x in self.device_payload() if principal_allows_endpoint(principal, x.get("endpoint") or "main", write=False)]
+            rows = [x for x in self.device_payload(include_scene=self.owner_authorized()) if principal_allows_endpoint(principal, x.get("endpoint") or "main", write=False)]
             return self.json_response(200, {"ok": True, "devices": rows})
         if parsed.path == "/api/broker/status":
             if not self.require_owner():
