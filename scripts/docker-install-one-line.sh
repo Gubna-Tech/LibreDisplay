@@ -2,7 +2,7 @@
 set -eu
 umask 077
 
-VERSION="1.16.57"
+VERSION="1.16.58"
 REPO="Gubna-Tech/LibreDisplay"
 DEFAULT_IMAGE="ghcr.io/gubna-tech/libredisplay:v${VERSION}"
 DEFAULT_HOME="${HOME:-/tmp}/libredisplay-docker"
@@ -63,7 +63,6 @@ DASHBOARD_ALLOWED_HOSTS=
 DASHBOARD_CACHE_MAX_BYTES=536870912
 EOF_ENV
 else
-  # Preserve user settings while advancing the image for this pinned installer release.
   TMP_ENV="$INSTALL_DIR/.env.tmp.$$"
   awk -v image="$IMAGE" '
     BEGIN { seen=0 }
@@ -106,7 +105,6 @@ else
   mv "$SOURCE_STAGE" "$INSTALL_DIR/source"
   rm -f "$SOURCE_ARCHIVE"
   trap - EXIT INT TERM HUP
-  # Use the source's build contract without relocating persistent host data.
   sed -e 's|context: ..|context: ./source|' \
       -e 's|../data:/data|./data:/data|' \
       -e 's|../media:/media:ro|./media:/media:ro|' \
@@ -145,10 +143,6 @@ done
   fail "container did not become healthy within 90 seconds."
 }
 
-# Published Docker ports traverse a network bridge. Even a browser on this host
-# isn't recognized as the server's local Owner. Create a short-lived, one-time
-# enrollment code through loopback *inside* the container instead of weakening
-# the server's authentication boundary.
 OWNER_CODE=$(docker compose exec -T libredisplay python3 - <<'PY_OWNER_CODE' 2>/dev/null || true
 import json
 import urllib.request

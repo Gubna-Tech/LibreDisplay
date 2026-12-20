@@ -1,4 +1,3 @@
-// LibreDisplay source section: /js/onboarding/index.js
 {
 const remoteApi=LibreDisplayRuntime.getModule('remote');
 const {endpointAction,loadRemoteInfo}=remoteApi;
@@ -15,7 +14,6 @@ const appearanceApi=LibreDisplayRuntime.getModule('appearance');
 const systemApi=LibreDisplayRuntime.getModule('system');
 const performanceApi=LibreDisplayRuntime.getModule('performance');
 const weatherApi=LibreDisplayRuntime.getModule('weather');
-
 const STARTER_TEMPLATES={
  family:{uiTheme:'libre-night',fontFamily:'Inter',calendarDays:14,calendarColumns:7,calendarMaxEvents:5,leftPanelWidth:520,bottomPanelHeight:320,showDailyForecast:true,showHourlyForecast:true,bgShadeTop:58,bgShadeBottom:60},
  photo:{uiTheme:'libre-night',fontFamily:'Inter',calendarMaxEvents:3,leftPanelWidth:430,bottomPanelHeight:280,bgShadeTop:30,bgShadeBottom:38,textShadowPct:115,showDailyForecast:true,showHourlyForecast:false},
@@ -34,7 +32,6 @@ function applyStarterTemplate(key){
   setAppearanceForm(preview);previewAppearance();renderLayoutPresetGallery();markSettingsDirty();
   const el=document.getElementById('template-status');if(el)el.textContent=`Template preview active — ${appearanceApi.LAYOUT_PRESETS[appearanceApi.settingsLayoutPresetKey]?.name||'Balanced'} layout staged. Use Layout → Preview selected layout for a full-screen preview; Cancel/Esc restores your saved dashboard.`;
 }
-
 function currentWizardDisplayName(){
   return String(remoteApi.displayEndpoints.find(e=>e.id===bootstrapApi.ACTIVE_ENDPOINT)?.name||(bootstrapApi.ACTIVE_ENDPOINT==='main'?'Main display':bootstrapApi.ACTIVE_ENDPOINT));
 }
@@ -275,7 +272,6 @@ async function wizardNext(){
 }
 function openFullSettingsFromWizard(){setWizardMode(false);switchSettingsTab('overview',false);}
 function startWizardFromSettings(){setWizardMode(true);}
-
 function newCalendarId(){return 'cal-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);}
 function calendarRowsFromDom(){
   const rows=[];
@@ -372,7 +368,6 @@ function bindCalendarColorControls(){renderCalendarSourceList(configApi.calendar
 function bindCalendarUxInputs(){}
 function updateCalendarEntryVisibility(){}
 function toggleEmptyCalendarSlots(){}
-
 let pendingWeatherLocation=null;
 let weatherLocationSearchResults=[];
 function normalizeWeatherLocationResult(raw){
@@ -422,7 +417,6 @@ async function searchWeatherLocations(){
 function previewWeatherLocationLabel(){
   const el=document.getElementById('wx-location');if(!el)return;const value=String(document.getElementById('s-locname')?.value||'').trim();el.textContent=value;el.classList.toggle('show',!!value);scheduleBuiltInLayoutAutoFit?.();
 }
-
 function readCalendarAddonCustomization(){
   const addonDefs=calendarApi.calendarAddonDefinitions?.()||{},categorySettings={},itemSettings={};
   for(const editor of document.querySelectorAll('#calendar-addon-customization [data-addon-category]')){
@@ -433,7 +427,6 @@ function readCalendarAddonCustomization(){
   }
   return {categorySettings,itemSettings};
 }
-
 async function saveSetup(options={}){
   const city=document.getElementById('s-city').value.trim();
   if(!city){alert('Enter a city name');return;}
@@ -446,7 +439,6 @@ async function saveSetup(options={}){
   if(!selected){alert('Search for the location and choose the exact city/region/country match before saving.');document.getElementById('s-city')?.focus();return;}
   cfg.lat=selected.latitude;cfg.lon=selected.longitude;cfg.city=selected.name||city;cfg.locName=requestedLabel;
   cfg.locationAdmin1=selected.admin1||'';cfg.locationCountry=selected.country||'';cfg.locationCountryCode=selected.countryCode||'';cfg.locationTimezone=selected.timezone||'';cfg.locationGeocodeId=selected.id;
-
   cfg.calendars=readCalendarInputs();
   cfg.backgroundSource=document.getElementById('s-bg-source')?.value||'google';
   cfg.stockCategory=document.getElementById('s-stock-category')?.value||'nature';
@@ -499,9 +491,6 @@ async function saveSetup(options={}){
   applySettings();
   return {ok:true,persistence};
 }
-
-
-// Preserve the compatibility bridge for legacy bare-identifier callers.
 window.addEventListener('resize',()=>{if(configApi.isWizardMode)applyWizardDisplayScale();});
 LibreDisplayRuntime.exposeModule("onboarding", {applyStarterTemplate,wizardPerformanceState,wizardPerformanceProfile,applyWizardPerformancePreset,wizardPerformanceFeatureChanged,currentWizardDisplayName,beginWizardSession,syncWizardDisplayNameFromEndpoints,wizardPhysicalViewport,wizardDisplayScale,applyWizardDisplayScale,setWizardMode,renderWizardSummary,wizardHealthCard,buildWizardHealthRows,renderWizardHealth,renderWizardExtra,renderWizardStep,wizardActiveSteps,wizardActivePosition,setWizardSetupDepth,wizardRemoteHandoff,wizardCommitDisplayName,wizardCreateSetupBaseline,wizardApplyServerMode,wizardLoadRestorePointCount,runWizardHealthChecks,wizardSaveAndRunChecks,wizardBack,wizardSkip,wizardNext,openFullSettingsFromWizard,startWizardFromSettings,newCalendarId,calendarRowsFromDom,readCalendarInputs,syncCalendarEditorRows,calendarCardHtml,bindCalendarCard,renderCalendarSourceList,addCalendarSource,removeCalendarSource,duplicateCalendarSource,importCalendarFile,calendarOrderIds,calendarPriority,readCalendarOrder,renderCalendarOrderList,moveCalendarOrder,renderCalendarLegend,bindCalendarColorControls,bindCalendarUxInputs,updateCalendarEntryVisibility,toggleEmptyCalendarSlots,readCalendarAddonCustomization,normalizeWeatherLocationResult,savedWeatherLocation,weatherLocationTitle,weatherLocationSearchText,renderWeatherLocationSelected,weatherLocationQueryChanged,selectWeatherLocationResult,searchWeatherLocations,previewWeatherLocationLabel,saveSetup}, {
   "STARTER_TEMPLATES": {configurable:true,get:()=>STARTER_TEMPLATES},
@@ -510,4 +499,3 @@ LibreDisplayRuntime.exposeModule("onboarding", {applyStarterTemplate,wizardPerfo
   "weatherLocationSearchResults": {configurable:true,get:()=>weatherLocationSearchResults,set:(value)=>{weatherLocationSearchResults=value;}},
 }, {globalFunctions:['applyStarterTemplate','runWizardHealthChecks','wizardBack','wizardSkip','wizardNext','openFullSettingsFromWizard','startWizardFromSettings','addCalendarSource','removeCalendarSource','duplicateCalendarSource','importCalendarFile','moveCalendarOrder','weatherLocationQueryChanged','selectWeatherLocationResult','searchWeatherLocations','previewWeatherLocationLabel','saveSetup'],globalStates:[]});
 }
-// End source section: /js/onboarding/index.js

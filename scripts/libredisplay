@@ -475,8 +475,6 @@ def download_release(release, destination):
             last_exc = exc
             destination.unlink(missing_ok=True)
             continue
-        # Asset metadata applies only to the attached release asset. GitHub's
-        # generated tag archive is a different ZIP and has no asset SHA metadata.
         if index == 0 and release.get("source") == "release-asset":
             if release.get("size") and total != release["size"]:
                 destination.unlink(missing_ok=True)
@@ -511,9 +509,6 @@ def safe_extract(archive, destination):
                 if total > MAX_TOTAL_UNPACKED_BYTES:
                     fail("The release archive exceeds LibreDisplay's unpacked-size safety limit.")
             bundle.extractall(destination)
-            # Python's zipfile extraction does not restore Unix execute bits.
-            # Normalize trusted release entries so scripts remain runnable after
-            # an in-app update, while never carrying special/world-writable bits.
             for info in bundle.infolist():
                 raw = info.filename.replace("\\", "/")
                 path = PurePosixPath(raw)

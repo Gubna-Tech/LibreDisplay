@@ -1,6 +1,6 @@
-// LibreDisplay source section: /js/system/index.js
+
 {
-// Settings dirty-state, updates, health, provider status, and diagnostics.
+
 const {renderDisplayReadiness}=LibreDisplayRuntime.getModule('remote');
 const configApi=LibreDisplayRuntime.getModule('config');
 const {ensureCfgDefaults,persistCfgToServer}=configApi;
@@ -98,6 +98,11 @@ async function handleServerOnlyToggle(event){
   try{const result=await setServerOnlyMode(wanted);if(result?.cancelled&&input)input.checked=!wanted;}catch(e){if(input)input.checked=!wanted;const status=document.getElementById('server-only-status');if(status)status.textContent='Could not change host mode: '+(e?.message||e);}
 }
 function renderSoftwareUpdateStatus(){
+  const warning=document.getElementById('remote-arrange-warning');
+  if(warning){
+    warning.textContent=softwareUpdateState?.remoteArrangeWarning||'';
+    warning.style.display=warning.textContent?'block':'none';
+  }
   const current=document.getElementById('software-update-current');
   const status=document.getElementById('software-update-status');
   const instructions=document.getElementById('software-update-instructions');
@@ -202,7 +207,11 @@ async function monitorSoftwareUpdate(targetVersion){
         const versionResponse=await resilientFetch(serverPath('/api/update-status'),{cache:'no-store'});
         if(versionResponse.ok){
           const info=await versionResponse.json().catch(()=>({}));
-          if(info.currentVersion===targetVersion&&!info.updateAvailable){
+          if(info.currentVersion===targetVersion){
+            if(info.remoteArrangeWarning){
+              setSoftwareUpdateActionStatus(`Updated to v${targetVersion}. ${info.remoteArrangeWarning}`,'warn');
+              await sleepMs(5000);location.reload();return;
+            }
             setSoftwareUpdateActionStatus(`Updated to v${targetVersion}. Reloading Settings…`,'good');
             await sleepMs(1200);location.reload();return;
           }
@@ -612,7 +621,7 @@ document.getElementById('setup')?.addEventListener('change',e=>{
 });
 
 
-// Preserve the compatibility bridge for legacy bare-identifier callers.
+
 LibreDisplayRuntime.exposeModule("system", {markSettingsDirty,markSettingsClean,setHealth,renderServerMode,loadServerMode,setServerOnlyMode,handleServerOnlyToggle,renderSoftwareUpdateStatus,checkSoftwareUpdate,settingsPanelOpen,softwareUpdateAutoAllowed,autoDetectSoftwareUpdate,startSoftwareUpdateAutoDetection,stopSoftwareUpdateAutoDetection,setSoftwareUpdateActionStatus,sleepMs,monitorSoftwareUpdate,startSoftwareUpdate,setReleaseRollbackStatus,renderReleaseRollbacks,loadReleaseRollbacks,monitorReleaseRollback,startReleaseRollback,formatHealthBytes,formatHealthUptime,renderSystemHealth,renderSystemHealthRefreshStatus,loadSystemHealth,stopSystemHealthAutoRefresh,startSystemHealthAutoRefresh,providerHealthPill,renderProviderHealth,refreshProviderHealth,updateSettingsOverview,physicalDisplayBenchmarkState,renderDisplayPerformanceBenchmark,runSystemDisplayPerformanceBenchmark,setDeviceRestartStatus,monitorDeviceRestart,restartEntireDevice,buildDiagnosticsPayload,diagnosticsJson,copyDiagnostics,downloadDiagnostics,restorePreviousSettings}, {
   "settingsInitializing": {configurable:true,get:()=>settingsInitializing,set:(value)=>{settingsInitializing=value;}},
   "serverModeState": {configurable:true,get:()=>serverModeState,set:(value)=>{serverModeState=value;}},
@@ -635,11 +644,11 @@ LibreDisplayRuntime.exposeModule("system", {markSettingsDirty,markSettingsClean,
   "releaseRollbackMonitorActive": {configurable:true,get:()=>releaseRollbackMonitorActive,set:(value)=>{releaseRollbackMonitorActive=value;}}
 }, {globalFunctions:['markSettingsDirty','markSettingsClean','setHealth','checkSoftwareUpdate','settingsPanelOpen','autoDetectSoftwareUpdate','startSoftwareUpdateAutoDetection','stopSoftwareUpdateAutoDetection','startSoftwareUpdate','loadReleaseRollbacks','startReleaseRollback','loadSystemHealth','stopSystemHealthAutoRefresh','startSystemHealthAutoRefresh','renderProviderHealth','refreshProviderHealth','updateSettingsOverview','copyDiagnostics','downloadDiagnostics','restorePreviousSettings'],globalStates:[]});
 }
-// End source section: /js/system/index.js
 
-// LibreDisplay source section: /js/system/profiles.js
+
+
 {
-// Display Profiles and scheduled Scenes management.
+
 const configApi=LibreDisplayRuntime.getModule('config');
 const {ensureCfgDefaults,saveCfg,activeProfileIdForEndpoint,setActiveProfileForEndpoint,persistProfiles}=configApi;
 const bootstrapApi=LibreDisplayRuntime.getModule('bootstrap');
@@ -681,8 +690,8 @@ function updateProfileControls(){
 function uniqueProfileId(){return 'p_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7);}
 function profileSnapshot(){const snap=JSON.parse(JSON.stringify(cfg));delete snap._savedAt;return snap;}
 function currentDisplayProfileMeta(){return {sourceEndpoint:bootstrapApi.ACTIVE_ENDPOINT,sourceDisplayName:profileDisplayName(bootstrapApi.ACTIVE_ENDPOINT)};}
-// Profiles may be captured while Settings is dirty. Persist the same form data as
-// Save & Apply, but keep the panel open so the user can finish the profile action.
+
+
 let profileSnapshotSaving=false;
 async function savePendingProfileSettings(){
   if(!systemApi.settingsDirty)return true;
@@ -792,7 +801,7 @@ function removeSceneRule(id){collectScenesFromUi();configApi.sceneStore.items=co
 async function saveScenes(){collectScenesFromUi();const status=document.getElementById('scene-status');try{const res=await resilientFetch(serverPath('/api/scenes'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scenes:configApi.sceneStore}),cache:'no-store'});if(!res.ok)throw new Error(await res.text());if(status)status.textContent='Schedules saved. The server will apply matching scenes automatically.';setTimeout(loadScenes,400);}catch(e){if(status)status.textContent='Could not save schedules: '+(e.message||e);}}
 
 
-// Preserve the compatibility bridge for legacy bare-identifier callers.
+
 LibreDisplayRuntime.exposeModule("system", {setProfileStatus,profileDisplayName,renderProfileEndpointSelect,renderProfileSelect,updateProfileControls,uniqueProfileId,profileSnapshot,currentDisplayProfileMeta,createProfile,updateSelectedProfile,duplicateSelectedProfile,renameSelectedProfile,deleteSelectedProfile,loadSelectedProfile,endpointConfigPath,applySelectedProfileToDisplay,captureTargetDisplayAsProfile,sceneProfileOptions,sceneRuleId,normalizeClientSceneStore,loadScenes,renderScenes,collectScenesFromUi,addSceneRule,removeSceneRule,saveScenes}, {}, {globalFunctions:['updateProfileControls','createProfile','updateSelectedProfile','duplicateSelectedProfile','renameSelectedProfile','deleteSelectedProfile','loadSelectedProfile','applySelectedProfileToDisplay','captureTargetDisplayAsProfile','loadScenes','addSceneRule','removeSceneRule','saveScenes']});
 }
-// End source section: /js/system/profiles.js
+

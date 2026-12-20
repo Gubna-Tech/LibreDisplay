@@ -799,7 +799,6 @@ for _field in MANIFEST.get("settings") or []:
     if _paths:
         _field.update({"cacheKey": False, "responsePaths": _paths})
 
-# Keep only sourced passages that read coherently on their own. Fragmentary built-in lyric rows remain in the source catalog, but the unattended reel filters them out instead of inventing missing words.
 BASE_LYRIC_PASSAGES=[
     {"key":"lyrics","kind":"lyric","member":"Franklin's Tower","quote":"May the four winds blow you safely home","source":"Dead.net lyrics","url":"https://www.dead.net/song/franklins-tower"},
     {"key":"lyrics","kind":"lyric","member":"Terrapin Station","quote":"Some rise, some fall, some climb to get to Terrapin","source":"Dead.net lyrics","url":"https://www.dead.net/song/terrapin-station"},
@@ -830,9 +829,6 @@ BASE_LYRIC_PASSAGES=[
 
 ]
 
-# The source catalog retains short direct excerpts, but the runtime reel favors
-# standalone lyric passages that make sense without a missing neighboring line.
-# Fragmentary rows are kept out of unattended rotation.
 EXTRA_LYRIC_PASSAGES=[
     {"key":"lyric-bertha","kind":"lyric","member":"Bertha","quote":"Why don't you arrest me?","source":"Dead.net lyrics","url":"https://www.dead.net/songs"},
     {"key":"lyric-deal","kind":"lyric","member":"Deal","quote":"Don't you let that deal go down","source":"Dead.net lyrics","url":"https://www.dead.net/songs"},
@@ -1058,8 +1054,6 @@ def _contextualize_quote_row(row):
     return out
 
 
-# Context stays deliberately compact. The quote/lyric itself should carry the card;
-# this one-sentence context is only a short orientation aid, not a second essay.
 _CONTEXT_LENSES = [("context", "Context", "{base}")]
 
 def _expand_contextual_rotation(rows):
@@ -2279,9 +2273,6 @@ LYRIC_COMPLETE_SHORT_ALLOWLIST={
     'Victim or the Crime',
 }
 
-# Default unattended rotation is deliberately curated. The full sourced catalog
-# remains available in Catalog order, but normal shuffle should feel like a
-# collection of memorable, self-contained thoughts rather than transcript scraps.
 CURATED_MEMBER_QUOTE_TEXTS={
     'All it takes to create another reality is people living in it.',
     'Whatever makes Grateful Dead run is something continuous.',
@@ -2358,10 +2349,6 @@ def _quote_is_rotation_quality(row):
     return str(row.get('quote') or '').strip() in CURATED_MEMBER_QUOTE_TEXTS
 
 def _quote_has_standalone_context(row):
-    # Personal packs are user-authored and should not be second-guessed. Built-in
-    # lyric material is held to a stronger standard: prefer full standalone lines
-    # and exclude tiny half-lines/fragments rather than padding them with invented
-    # words. A small explicit allowlist preserves short, complete iconic lines.
     if str(row.get('source') or '')=='Personal quote pack' or str(row.get('key') or '')=='custom':
         return True
     words=_quote_word_count(row.get('quote'))
@@ -2375,8 +2362,6 @@ def _quote_rows(settings,today):
     requested_member=str(settings.get('quoteMember') or 'all').lower()
     source_rows=QUOTES+EXTRA_LYRIC_PASSAGES+_custom_quotes(settings.get('customQuotes'))
     rows=[_contextualize_quote_row(x) for x in source_rows if _quote_has_standalone_context(x) and (catalog or _quote_is_rotation_quality(x) or (requested_member!='all' and str(x.get('kind') or 'quote')=='quote' and str(x.get('key') or '').lower()==requested_member))]
-    # Keep one concise contextual card per source passage. Non-catalog rotation adds
-    # only a stable rotation key; it no longer multiplies each excerpt into lens essays.
     if not catalog:
         rows=_expand_contextual_rotation(rows)
     deduped=[];seen=set()
@@ -2404,9 +2389,6 @@ def _quote_rows(settings,today):
     if member=='all': quote_rows=_balanced_member_quote_rows(quote_rows,today,order)
     if content=='quotes': return quote_rows
     if content=='lyrics': return lyric_rows
-    # Mixed alternates while both categories have material, then exhausts the
-    # larger category exactly once. No source passage is duplicated just to make
-    # the categories numerically equal.
     if not quote_rows: return lyric_rows
     if not lyric_rows: return quote_rows
     mixed=[];count=max(len(quote_rows),len(lyric_rows))
@@ -2493,8 +2475,6 @@ def _relisten_setlist(ctx,show,favorites):
     url=str(show.get('relistenUrl') or '').strip()
     if not url:return None
     raw,final=_request_text(ctx,url,max_bytes=1800*1024)
-    # Relisten's current show page exposes track links in performance order. Keep this parser
-    # intentionally tolerant so a markup refresh simply falls through to Archive instead of failing the block.
     songs=[]
     for href,label in re.findall(r'<a\b[^>]*href=[\"\']([^\"\']+)[\"\'][^>]*>(.*?)</a>',raw,re.I|re.S):
         href=html.unescape(href)
@@ -2505,7 +2485,6 @@ def _relisten_setlist(ctx,show,favorites):
         if not title or title.lower() in {'fin','sources','view on archive.org','tuning','crowd','intro'}: continue
         if title not in songs:songs.append(title)
     if not songs:
-        # Next/React payload fallback: collect track-shaped title/name objects without depending on a private endpoint.
         for blob in re.findall(r'<script\b[^>]*>(.*?)</script>',raw,re.I|re.S):
             if 'track' not in blob.lower(): continue
             for title in re.findall(r'[\"\'](?:title|name)[\"\']\s*:\s*[\"\']([^\"\']{2,120})[\"\']',html.unescape(blob),re.I):
@@ -2548,7 +2527,6 @@ def _setlistfm_enrichment(ctx,key,show,favorites):
     hits=[song for song in flat if any(t in song.lower() for t in favorites)][:10]
     return {'sets':sets[:8],'favoriteSongHits':hits,'url':plain_text(row.get('url'),300),'attribution':'setlist.fm','sourceKind':'api-key'}
 
-# Backwards-compatible helper name retained for existing callers.
 def _setlist_enrichment(ctx,key,show,favorites):
     return _setlistfm_enrichment(ctx,key,show,favorites)
 
@@ -2635,14 +2613,11 @@ def fetch(settings,context):
     display=_display_settings(settings);setlists={};setlist_errors=[]
     if display.get('setlistsEnabled',True) and shows:
         preload=min(len(shows),_int(settings.get('setlistPreload'),1,8,3))
-        # Reuse setlists discovered by on-demand smart loading before spending more network requests.
         for show in shows:
             cached,row=_setlist_cache_get(settings,show,favorites)
             if cached and row:setlists[show['date']]=row
         indices=list(range(len(shows)))
         if featured_index>=0: indices=[featured_index]+[i for i in indices if i!=featured_index]
-        # A failed lookup no longer consumes a preload slot: keep scanning until the requested
-        # number of actual setlists is available, or every rotating show has been checked.
         for idx in indices:
             show=shows[idx]
             is_featured=(idx==featured_index)

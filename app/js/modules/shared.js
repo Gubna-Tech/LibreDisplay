@@ -1,13 +1,8 @@
-// LibreDisplay source section: /js/core/shared.js
 {
-// Cross-cutting frontend helpers used by multiple feature modules.
-
 const {serverPath}=LibreDisplayRuntime.getModule('bootstrap');
-
 const CONNECTIVITY_DEFAULT_TIMEOUT_MS=8000;
 const CONNECTIVITY_TRANSIENT_STATUS=new Set([408,425,429,500,502,503,504]);
 const connectivityStats={requests:0,successes:0,failures:0,timeouts:0,retries:0,inFlight:0,lastLatencyMs:0,totalLatencyMs:0,lastSuccessAt:0,lastFailureAt:0};
-
 function uiCfg(){const source=window.__uiPreviewCfg||LibreDisplayRuntime.getModule('config').cfg;try{return LibreDisplayRuntime.getModule('performance').effectiveVisualConfig(source);}catch(_e){return source;}}
 function escHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -80,7 +75,6 @@ async function resilientFetch(input,init={},policy={}){
     throw error;
   }finally{connectivityStats.inFlight=Math.max(0,connectivityStats.inFlight-1);}
 }
-
 async function fetchRemoteText(url,ttlSec=300){
   if(location.protocol==='file:')throw new Error('Open LibreDisplay through its local server, not as a file:// URL.');
   const direct=String(url||'').startsWith('/calendar-files/');
@@ -90,7 +84,5 @@ async function fetchRemoteText(url,ttlSec=300){
   if(!res.ok){const msg=await res.text().catch(()=>res.statusText);throw new Error('Data broker HTTP '+res.status+(msg?' — '+msg:''));}
   return await res.text();
 }
-
 LibreDisplayRuntime.exposeModule("shared", {uiCfg,escHtml,esc,safeHttpUrl,normalizeHexColor,scaledClamp,connectivitySnapshot,resilientFetch,fetchRemoteText}, {}, {globals:false});
 }
-// End source section: /js/core/shared.js

@@ -42,15 +42,12 @@ LABWC_DIR="$HOME/.config/labwc"
 AUTOSTART_FILE="$LABWC_DIR/autostart"
 RC_FILE="$LABWC_DIR/rc.xml"
 
-# .installed existed before the final desktop/autostart steps in older releases;
-# its presence alone does not prove the first installation finished.
 is_installed_dir() {
   dir=$1
   [ -d "$dir" ] || return 1
   if [ -f "$dir/data/.install-complete" ] && [ -f "$dir/data/.installed" ]; then
     return 0
   fi
-  # Recognize successful older installs without requiring a new marker.
   [ -f "$dir/data/.installed" ] &&
     [ -f "$dir/data/libredisplay.env" ] &&
     [ -f "$HOME/libredisplay-recovery/launch.sh" ] &&
@@ -62,8 +59,6 @@ is_incomplete_first_install() {
   dir=$1
   [ -d "$dir" ] || return 1
   is_installed_dir "$dir" && return 1
-  # Only recover a directory identifiable as a LibreDisplay install; never
-  # overwrite an arbitrary user's directory.
   [ -f "$dir/app/dashboard.html" ] || [ -f "$dir/scripts/start.sh" ] ||
     [ -f "$dir/install.sh" ] || [ -f "$dir/data/.installed" ]
 }
@@ -121,8 +116,6 @@ sudo DEBIAN_FRONTEND=noninteractive apt install -y \
 
 if [ "$SRC_DIR" != "$INSTALL_DIR" ]; then
   mkdir -p "$INSTALL_DIR"
-  # Copy application code from the fully verified release. Do not delete or
-  # overwrite data/, media/, backups/ or user-provided plugin state.
   for name in app scripts plugins assets docker; do
     if [ -L "$INSTALL_DIR/$name" ]; then
       printf 'Refusing to copy through a symbolic link: %s\n' "$INSTALL_DIR/$name" >&2
@@ -135,8 +128,6 @@ if [ "$SRC_DIR" != "$INSTALL_DIR" ]; then
   done
 fi
 
-# Keep a recovery implementation outside the application directory on new
-# installations as well as upgrades, so a later interrupted swap can recover.
 RECOVERY_DIR="$HOME/libredisplay-recovery"
 mkdir -p "$RECOVERY_DIR"
 chmod 700 "$RECOVERY_DIR"
@@ -195,7 +186,6 @@ chmod 755 "$INSTALL_DIR/install.sh" "$INSTALL_DIR/update.sh" "$INSTALL_DIR/unins
 
 sudo install -m 755 "$INSTALL_DIR/scripts/libredisplay" /usr/local/bin/libredisplay
 
-# Install the narrowly scoped privileged helper used by the Settings update button.
 PRIV_HELPER=/usr/local/libexec/libredisplay-privileged
 SUDOERS_NAME=$(id -un | tr -cd 'A-Za-z0-9_.-')
 sudo install -d -m 755 /usr/local/libexec
@@ -256,8 +246,6 @@ printf '%s\n%s\n%s\n%s\n' \
   "swayidle -w timeout 2 'wtype -k F24' &" \
   "sleep 5 && sh \"$HOME/libredisplay-recovery/launch.sh\" &" >> "$AUTOSTART_FILE"
 
-# Mark readiness last, after the native autostart and privileged helpers are
-# configured; interrupted installs before this point remain safely repairable.
 printf '%s\n' "$VERSION" > "$DATA_DIR/.installed"
 printf '%s\n' "$VERSION" > "$DATA_DIR/.install-complete"
 chmod 600 "$DATA_DIR/.installed" "$DATA_DIR/.install-complete"

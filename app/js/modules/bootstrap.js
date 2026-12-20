@@ -1,7 +1,5 @@
-// LibreDisplay source section: /js/core/bootstrap.js
 {
-
-const DASHBOARD_BUILD = '1.16.57';
+const DASHBOARD_BUILD = '1.16.58';
 const PAGE_PARAMS=new URLSearchParams(location.search);
 const ACTIVE_ENDPOINT=(String(PAGE_PARAMS.get('endpoint')||'main').toLowerCase().replace(/[^a-z0-9-]+/g,'-').replace(/^-+|-+$/g,'')||'main').slice(0,48);
 const CFG_KEY = 'libredisplay_cfg_'+ACTIVE_ENDPOINT;
@@ -25,8 +23,6 @@ function serverPath(path){
   }
   return path;
 }
-
-// Preserve the compatibility bridge for legacy bare-identifier callers.
 LibreDisplayRuntime.exposeModule("bootstrap", {serverPath}, {
   "DASHBOARD_BUILD": {configurable:true,get:()=>DASHBOARD_BUILD},
   "PAGE_PARAMS": {configurable:true,get:()=>PAGE_PARAMS},
@@ -43,4 +39,3 @@ LibreDisplayRuntime.exposeModule("bootstrap", {serverPath}, {
   "SESSION_USERNAME": {configurable:true,get:()=>SESSION_USERNAME,set:(value)=>{SESSION_USERNAME=value;}},
 }, {globalFunctions:[],globalStates:['LAYOUT_PREVIEW_MODE']});
 }
-// End source section: /js/core/bootstrap.js

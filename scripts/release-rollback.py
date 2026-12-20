@@ -12,6 +12,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import time
 import zipfile
 from pathlib import Path
 
@@ -328,7 +329,7 @@ def load_update_transaction(install_dir: Path):
         if records[0]["snapshotId"] != records[1]["snapshotId"]:
             raise RuntimeError("Conflicting update recovery snapshots; refusing startup")
         if records[0]["state"] != records[1]["state"]:
-            records[0]["state"] = "replacing"  # interrupted journal transition; rollback safely
+            records[0]["state"] = "replacing"
     return records[0]
 
 
@@ -465,30 +466,19 @@ def recover_pending_update(install_dir: Path, rollback_root: Path, defer_validat
     to_version = str(meta.get("toVersion") or "")
     state = transaction["state"]
 
-    # If the updater validated the new release before power was lost, keep it only
-    # when the installed tree still passes the same runtime checks.
     if state == "validated" and not force_rollback:
         try:
             verify_installed_release(install_dir, to_version)
         except Exception:
             pass
         else:
-            # A valid on-disk tree does NOT prove the restarted kiosk/server is
-            # healthy. Never clear a validated transaction here, even when an
-            # older caller omits --defer-validated. Only the independent boot
-            # bridge may explicitly complete it after live HTTP health checks.
             return {"ok": True, "state": "awaiting-health", "snapshotId": snapshot_id, "version": to_version}
 
-    # If replacement never began and the old application exactly matches the
-    # snapshot, no restore is needed; just clear the abandoned transaction.
     if state == "prepared" and installed_matches_snapshot(snapshot_dir, install_dir):
         clear_update_transaction(install_dir, snapshot_id)
         append_history(install_dir, "update-interrupted-no-change", fromVersion=from_version, toVersion=to_version, snapshotId=snapshot_id)
         return {"ok": True, "state": "unchanged", "snapshotId": snapshot_id, "version": from_version}
 
-    # A power loss during replacement leaves an uncertain application tree. The
-    # pre-update snapshot was captured while LibreDisplay was stopped, so restoring
-    # it is safer than trying to continue an incomplete swap.
     apply_snapshot_payload(snapshot_dir, install_dir)
     if not installed_matches_snapshot(snapshot_dir, install_dir):
         raise RuntimeError("Restored pre-update application files failed snapshot verification")
@@ -538,7 +528,6 @@ def apply_snapshot_payload(snapshot_dir: Path, install_dir: Path):
     backup = snapshot_dir / "pre-update.ldbackup"
     if not restore_script.is_file():
         raise RuntimeError("The rollback release is missing scripts/restore.sh")
-    # Run through /bin/sh so rollback does not depend on historical executable-bit state.
     result = subprocess.run(["/bin/sh", str(restore_script), str(backup), "--yes"], cwd=str(install_dir), check=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if result.returncode != 0:
         detail = " ".join((result.stdout or "").splitlines()[-4:])[:700]
@@ -607,7 +596,6 @@ def restore_snapshot(snapshot_id: str, install_dir: Path, rollback_root: Path, n
         raise RuntimeError(
             f"Rollback failed, but the prior LibreDisplay state was restored from recovery snapshot {forward_id}"
         ) from rollback_error
-    # Preserve maintenance history recorded after the target snapshot was created.
     try:
         restored_history = json.loads(history_path.read_text(encoding="utf-8")).get("items", []) if history_path.is_file() else []
     except Exception:

@@ -306,7 +306,6 @@ def build_apply_plan(workspace: Path, release: Path):
         src = release / name
         if src.exists():
             plan.append((name, src, workspace / name))
-    # Preserve and remove legacy root-level Docker definitions transactionally.
     if (release / "docker" / "docker-compose.yml").is_file():
         for name in ("Dockerfile", "docker-compose.deploy.yml", "docker-compose.yml", "truenas-compose.yml"):
             if (workspace / name).exists():

@@ -1,4 +1,3 @@
-// LibreDisplay source section: /js/core/config.js
 {
 const bootstrapApi=LibreDisplayRuntime.getModule('bootstrap');
 const {serverPath}=bootstrapApi;
@@ -184,7 +183,6 @@ const WIZARD_STEPS=[
   {key:'review',title:'Review & save',desc:'Check the essentials before LibreDisplay saves this display and runs a real health check.',sections:[],skippable:false},
   {key:'health',title:'Final health check',desc:'LibreDisplay is checking the saved configuration, providers, recovery readiness, and local server health.',sections:[],skippable:false}
 ];
-
 const BLOCK_TYPE_INFO={
   calendarview:{name:'Calendar View',icon:'▣',desc:'Add another Month, Agenda, Up Next, or Week calendar.'},
   weatherview:{name:'Weather View',icon:'☀',desc:'Add another Current, Hourly, Daily, or Details weather block.'},
@@ -408,7 +406,7 @@ function ensureCfgDefaults(){
   if(typeof cfg.burnInProtection!=='boolean')cfg.burnInProtection=false;
   if(typeof cfg.burnInPixelShift!=='boolean')cfg.burnInPixelShift=false;
   if(typeof cfg.burnInCareEnabled!=='boolean')cfg.burnInCareEnabled=!!(cfg.burnInIdleDimmingEnabled||cfg.burnInQuietHoursEnabled||cfg.burnInDeepProtection||cfg.burnInPixelShift);
-  cfg.burnInProtection=!!(cfg.burnInIdleDimmingEnabled||cfg.burnInQuietHoursEnabled); // legacy compatibility
+  cfg.burnInProtection=!!(cfg.burnInIdleDimmingEnabled||cfg.burnInQuietHoursEnabled);
   cfg.burnInIdleMin=Math.round(Math.min(240,Math.max(1,num(cfg.burnInIdleMin,30))));
   cfg.burnInBrightnessPct=Math.round(Math.min(90,Math.max(5,num(cfg.burnInBrightnessPct,40))));
   if(typeof cfg.burnInDeepProtection!=='boolean')cfg.burnInDeepProtection=false;
@@ -449,20 +447,14 @@ async function loadCfg(){
     }
   }catch(e){serverConfigAvailable=false;serverConfigLastError=String(e?.message||e);}
   const ss=Number(serverObj?._savedAt)||0;
-  // The Pi/server is authoritative whenever a server snapshot exists. Browser-local
-  // config is recovery-only. This prevents a wall kiosk with a newer local clock or
-  // stale localStorage timestamp from resurrecting an older layout after a remote save.
   const serverWins=!!serverObj;
   const chosen=serverWins?serverObj:localObj,migration=chosen?configMigrationInfo(chosen):null;
   if(chosen){const migrated=migrateConfigSnapshot(chosen);cfg={...CFG_DEFAULTS,...migrated};if(serverWins)cfg._savedAt=ss;}
   ensureCfgDefaults();
   if(serverWins){try{localStorage.setItem(bootstrapApi.CFG_KEY,JSON.stringify(cfg));}catch(e){}}
   if(chosen&&migration?.steps.length&&serverWins&&serverConfigAvailable)void persistCfgToServer(JSON.parse(JSON.stringify(cfg)));
-  // Recovery-only exception: if the server has no snapshot at all, a local kiosk
-  // may seed the server from its cached config. Once a server snapshot exists, it wins.
   if(serverConfigAvailable&&bootstrapApi.LOCAL_CLIENT_MODE&&localObj&&!serverObj)void persistCfgToServer(JSON.parse(JSON.stringify(cfg)));
 }
-
 function stableConfigJson(value){
   const visit=input=>{if(Array.isArray(input))return input.map(visit);if(input&&typeof input==='object'){const out={};for(const key of Object.keys(input).sort())out[key]=visit(input[key]);return out;}return input;};
   return JSON.stringify(visit(value));
@@ -490,7 +482,6 @@ async function persistCfgToServer(snapshot){
     return {ok:false,verified:false,error:serverConfigLastError};
   }
 }
-
 function saveCfg(){
   if(configSchemaVersion(cfg)>CONFIG_SCHEMA_VERSION)return Promise.resolve({ok:false,error:`This configuration uses schema ${configSchemaVersion(cfg)}, but this LibreDisplay build supports schema ${CONFIG_SCHEMA_VERSION}. Upgrade LibreDisplay before saving changes.`});
   ensureCfgDefaults();
@@ -503,7 +494,6 @@ function saveCfg(){
   }catch(e){}
   return persistCfgToServer(JSON.parse(JSON.stringify(cfg)));
 }
-
 function normalizeProfileStore(raw){
   const out=(raw&&typeof raw==='object'&&!Array.isArray(raw))?JSON.parse(JSON.stringify(raw)):{};
   out.version=2;
@@ -516,7 +506,6 @@ function normalizeProfileStore(raw){
 }
 function activeProfileIdForEndpoint(endpoint=bootstrapApi.ACTIVE_ENDPOINT){return String(profileStore.activeByEndpoint?.[endpoint]||((endpoint===bootstrapApi.ACTIVE_ENDPOINT)?profileStore.activeId:'')||'');}
 function setActiveProfileForEndpoint(endpoint,id){profileStore.activeByEndpoint=profileStore.activeByEndpoint||{};if(id)profileStore.activeByEndpoint[endpoint]=id;else delete profileStore.activeByEndpoint[endpoint];if(endpoint===bootstrapApi.ACTIVE_ENDPOINT)profileStore.activeId=id||'';}
-
 async function loadProfiles(){
   let localObj=null, serverObj=null;
   try{const s=localStorage.getItem(bootstrapApi.PROFILES_KEY);if(s)localObj=normalizeProfileStore(JSON.parse(s));}catch(e){}
@@ -528,7 +517,6 @@ async function loadProfiles(){
   profileStore=normalizeProfileStore(serverObj&&(!localObj||ss>=ls)?serverObj:(localObj||{}));
   if(serverConfigAvailable&&bootstrapApi.LOCAL_CLIENT_MODE&&localObj&&(!serverObj||ls>ss))void persistProfiles();
 }
-
 async function persistProfiles(){
   profileStore.updatedAt=Date.now();
   try{localStorage.setItem(bootstrapApi.PROFILES_KEY,JSON.stringify(profileStore));}catch(e){}
@@ -541,9 +529,6 @@ async function persistProfiles(){
     return {ok:false,error:String(e?.message||e)};
   }
 }
-
-
-// Preserve the compatibility bridge for legacy bare-identifier callers.
 LibreDisplayRuntime.exposeModule("config", {configSchemaVersion,configMigrationInfo,migrateConfigSnapshot,migrateConfig0To1,migrateConfig1To2,migrateConfig2To3,migrateConfig3To4,migrateConfig4To5,migrateConfig5To6,migrateConfig6To7,migrateConfig7To8,ensureCfgDefaults,loadCfg,persistCfgToServer,saveCfg,normalizeProfileStore,activeProfileIdForEndpoint,setActiveProfileForEndpoint,loadProfiles,persistProfiles}, {
   "CONFIG_SCHEMA_VERSION": {configurable:true,get:()=>CONFIG_SCHEMA_VERSION},
   "CONFIG_MIGRATIONS": {configurable:true,get:()=>CONFIG_MIGRATIONS},
@@ -605,4 +590,3 @@ LibreDisplayRuntime.exposeModule("config", {configSchemaVersion,configMigrationI
   "BLOCK_TYPE_INFO": {configurable:true,get:()=>BLOCK_TYPE_INFO},
 }, {globalFunctions:[],globalStates:['cfg','BLOCK_TYPE_INFO']});
 }
-// End source section: /js/core/config.js

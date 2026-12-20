@@ -1,4 +1,3 @@
-// LibreDisplay source section: /js/lifecycle/index.js
 {
 const bootstrapApi=LibreDisplayRuntime.getModule('bootstrap');
 const configApi=LibreDisplayRuntime.getModule('config');
@@ -40,13 +39,10 @@ function startDisplayHydrationRecovery(attempt=0){
   [5000,15000,35000,75000,150000].forEach(ms=>setTimeout(()=>retryDisplayHydration('startup+'+Math.round(ms/1000)+'s'),ms));
   const remote=LibreDisplayRuntime.getModule('remote');
   window.addEventListener('online',()=>{remote.recoverServerConnection('browser-online');setTimeout(()=>retryDisplayHydration('online'),350);});
-  // navigator.onLine reflects Chromium's internet/network hint, not reachability of
-  // LibreDisplay on localhost/LAN. Never mark the local server offline from it.
   window.addEventListener('offline',()=>{remote.recoverServerConnection('browser-offline-hint');});
   window.addEventListener('pageshow',()=>setTimeout(()=>retryDisplayHydration('pageshow'),500));
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(()=>retryDisplayHydration('visible'),500);});
 }
-
 async function init(){
   const aboutRelease=document.getElementById('about-release');if(aboutRelease)aboutRelease.textContent=bootstrapApi.DASHBOARD_BUILD;
   const appearance=LibreDisplayRuntime.getModule('appearance');
@@ -59,13 +55,9 @@ async function init(){
   const weather=LibreDisplayRuntime.getModule('weather');
   const calendar=LibreDisplayRuntime.getModule('calendar');
   const remote=LibreDisplayRuntime.getModule('remote');
-
   appearance.applyProductTheme('libre-night');
   await settings.loadSessionInfo();
   system.startSoftwareUpdateAutoDetection();
-  // Saved display configuration is the only network-backed prerequisite for the
-  // first useful frame. Start weather/AQI/background work before accounts,
-  // integrations, household data, profiles, and scenes finish hydrating.
   await config.loadCfg();
   await LibreDisplayRuntime.getModule('qol')?.applyInheritedConfig?.();
   onboarding.bindCalendarColorControls();
@@ -83,7 +75,6 @@ async function init(){
   remote.startRemoteConfigPolling();
   remote.startNativeOwnerLiveViewport();
   remote.startNativeRemotePiView();
-
   const finishSecondaryHydration=async()=>{
     const jobs=[];
     if(bootstrapApi.SESSION_ROLE==='owner')jobs.push(Promise.resolve(settings.loadLocalAccounts()));
@@ -93,7 +84,6 @@ async function init(){
     if(!bootstrapApi.READ_ONLY_DISPLAY_MODE)jobs.push(Promise.resolve(system.loadScenes()));
     await Promise.allSettled(jobs);
   };
-
   if(dashboardReady){
     void finishSecondaryHydration();
     if((bootstrapApi.REMOTE_SETTINGS_MODE||bootstrapApi.OPEN_SETTINGS_MODE)&&!bootstrapApi.READ_ONLY_DISPLAY_MODE)settings.openSetup(false);
@@ -113,12 +103,9 @@ function autoStartLayoutPreviewWhenReady(attempt=0){
 const dashboardInitPromise=init();
 setTimeout(()=>startDisplayHydrationRecovery(),1200);
 if(LAYOUT_PREVIEW_MODE)dashboardInitPromise.then(()=>autoStartLayoutPreviewWhenReady()).catch(()=>autoStartLayoutPreviewWhenReady());
-
-// Preserve the compatibility bridge for legacy bare-identifier callers.
 LibreDisplayRuntime.exposeModule("lifecycle", {displayHydrationRecoveryNeeds,retryDisplayHydration,startDisplayHydrationRecovery,init,autoStartLayoutPreviewWhenReady}, {
   "displayHydrationRecoveryStarted": {configurable:true,get:()=>displayHydrationRecoveryStarted,set:(value)=>{displayHydrationRecoveryStarted=value;}},
   "displayHydrationRecoveryRunning": {configurable:true,get:()=>displayHydrationRecoveryRunning,set:(value)=>{displayHydrationRecoveryRunning=value;}},
   "dashboardInitPromise": {configurable:true,get:()=>dashboardInitPromise},
 },{globals:false});
 }
-// End source section: /js/lifecycle/index.js

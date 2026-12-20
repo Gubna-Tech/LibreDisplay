@@ -1,7 +1,4 @@
-// LibreDisplay source section: /js/calendar/ics-parser.js
 {
-// ICS lexical parsing, date normalization, and timezone helpers.
-
 function fmtTime(iso){
   if(!iso) return '--';
   const d=new Date(iso);
@@ -9,7 +6,6 @@ function fmtTime(iso){
   const ap=h>=12?'pm':'am'; h=h%12||12;
   return h+':'+m+ap;
 }
-
 function unescapeICSValue(v){
   return String(v||'')
     .replace(/\\n/gi,'\n')
@@ -17,7 +13,6 @@ function unescapeICSValue(v){
     .replace(/\\;/g,';')
     .replace(/\\\\/g,'\\');
 }
-
 function splitICSHead(head){
   const out=[];
   let cur='',quoted=false;
@@ -29,7 +24,6 @@ function splitICSHead(head){
   out.push(cur);
   return out;
 }
-
 function parseICSPropertyLine(line){
   const l=String(line||'');
   const ci=l.indexOf(':');
@@ -46,7 +40,6 @@ function parseICSPropertyLine(line){
   }
   return {name,value:unescapeICSValue(l.slice(ci+1)),params};
 }
-
 function parseICS(text){
   const events=[];
   const meta={defaultTz:'',method:'',productId:'',warnings:[]};
@@ -75,11 +68,9 @@ function parseICS(text){
   }
   return {events,meta};
 }
-
 function propsOf(ev,name){return ev?._props?.[String(name).toUpperCase()]||[];}
 function firstProp(ev,name){return propsOf(ev,name)[0]||null;}
 function propValue(ev,name,fallback=''){const p=firstProp(ev,name);return p?p.value:fallback;}
-
 const WINDOWS_TZ_TO_IANA={
   'UTC':'UTC','GMT Standard Time':'Europe/London','W. Europe Standard Time':'Europe/Berlin',
   'Central Europe Standard Time':'Europe/Budapest','Romance Standard Time':'Europe/Paris',
@@ -89,7 +80,6 @@ const WINDOWS_TZ_TO_IANA={
   'US Eastern Standard Time':'America/Indianapolis','Arizona Standard Time':'America/Phoenix',
   'Atlantic Standard Time':'America/Halifax','Newfoundland Standard Time':'America/St_Johns'
 };
-
 const normalizedTzCache=new Map();
 function normalizeTZID(tzid){
   const raw=String(tzid||'').trim().replace(/^"|"$/g,'');
@@ -100,7 +90,6 @@ function normalizeTZID(tzid){
   if(iana)z=iana[1];
   try{new Intl.DateTimeFormat('en-US',{timeZone:z}).format(new Date());normalizedTzCache.set(raw,z);return z;}catch(_){normalizedTzCache.set(raw,'');return '';}
 }
-
 function rawDateParts(input){
   const s=String(input||'').trim();
   let m=s.match(/^(\d{4})(\d{2})(\d{2})$/);
@@ -109,7 +98,6 @@ function rawDateParts(input){
   if(!m)return null;
   return {y:+m[1],mo:+m[2]-1,d:+m[3],h:+m[4],mi:+m[5],sc:+(m[6]||0),isDate:false,isUTC:!!m[7]};
 }
-
 const zoneDateFormatterCache=new Map();
 function dateFromZoneParts(y,mo,d,h,mi,sc,tzid){
   try{
@@ -131,7 +119,6 @@ function dateFromZoneParts(y,mo,d,h,mi,sc,tzid){
     return new Date(guess);
   }catch(_){return new Date(y,mo,d,h,mi,sc);}
 }
-
 function dateSpecFromProp(prop,defaultTz=''){
   if(!prop)return null;
   const raw=rawDateParts(prop.value);
@@ -141,7 +128,6 @@ function dateSpecFromProp(prop,defaultTz=''){
   const tzid=raw.isUTC?'UTC':normalizeTZID(prop.params?.TZID||defaultTz);
   return {...raw,isDate,tzid};
 }
-
 function makeDateFromSpec(spec,y=spec?.y,mo=spec?.mo,d=spec?.d){
   if(!spec)return null;
   if(spec.isDate)return new Date(y,mo,d);
@@ -149,7 +135,6 @@ function makeDateFromSpec(spec,y=spec?.y,mo=spec?.mo,d=spec?.d){
   if(spec.tzid)return dateFromZoneParts(y,mo,d,spec.h,spec.mi,spec.sc,spec.tzid);
   return new Date(y,mo,d,spec.h,spec.mi,spec.sc);
 }
-
 function parseICSDate(input,params={},defaultTz=''){
   if(!input)return null;
   const spec=dateSpecFromProp({value:String(input).trim(),params},defaultTz);
@@ -157,7 +142,6 @@ function parseICSDate(input,params={},defaultTz=''){
   const fallback=new Date(String(input));
   return Number.isNaN(fallback.getTime())?null:fallback;
 }
-
 function parseICSDuration(value){
   const m=String(value||'').trim().match(/^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/i);
   if(!m)return null;
@@ -167,26 +151,17 @@ function parseICSDuration(value){
   const ms=sign*((wholeDays*86400+hours*3600+minutes*60+seconds)*1000);
   return {ms,days:sign*wholeDays,hasTime:!!(hours||minutes||seconds)};
 }
-
 function normalizeCalendarUrl(url){
   let s=String(url||'').trim();
   s=s.replace(/\\&/g,'&').replace(/&amp;|&#38;|&#x26;/gi,'&').replace(/[\u200B-\u200D\uFEFF]/g,'').replace(/^<|>$/g,'').trim();
   return /^webcal:\/\//i.test(s)?'https://'+s.slice(s.indexOf('://')+3):s;
 }
-
-
 LibreDisplayRuntime.exposeModule("calendar", {fmtTime,unescapeICSValue,splitICSHead,parseICSPropertyLine,parseICS,propsOf,firstProp,propValue,normalizeTZID,rawDateParts,dateFromZoneParts,dateSpecFromProp,makeDateFromSpec,parseICSDate,parseICSDuration,normalizeCalendarUrl}, {
   "WINDOWS_TZ_TO_IANA": {configurable:true,get:()=>WINDOWS_TZ_TO_IANA}
 }, {globals:false});
 }
-// End source section: /js/calendar/ics-parser.js
-
-// LibreDisplay source section: /js/calendar/recurrence.js
 {
-// ICS recurrence expansion and exception handling.
-
 const {propsOf,firstProp,propValue,normalizeTZID,dateSpecFromProp,makeDateFromSpec,parseICSDate,parseICSDuration}=LibreDisplayRuntime.getModule('calendar');
-
 function parseRRule(s){
   const out={};
   String(s||'').split(';').forEach(part=>{
@@ -195,23 +170,19 @@ function parseRRule(s){
   });
   return out;
 }
-
 function localDayKey(d){
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 }
-
 function occurrenceKey(d,allDay=false){
   if(!d)return '';
   return allDay?'D:'+localDayKey(d):'T:'+String(d.getTime());
 }
-
 function eventRevisionStamp(ev){
   const seq=parseInt(propValue(ev,'SEQUENCE','0'),10)||0;
   const stampProp=firstProp(ev,'LAST-MODIFIED')||firstProp(ev,'DTSTAMP');
   const stamp=stampProp?parseICSDate(stampProp.value,stampProp.params)?.getTime()||0:0;
   return {seq,stamp};
 }
-
 function dedupeEventRevisions(events){
   const map=new Map();
   const anonymous=[];
@@ -227,12 +198,10 @@ function dedupeEventRevisions(events){
   });
   return [...map.values(),...anonymous];
 }
-
 function monthDayMatches(day,daysInMonth,list){
   if(!list||!list.length)return true;
   return list.some(n=>n>0?day===n:day===daysInMonth+n+1);
 }
-
 function parseByDayList(value){
   const codes=['SU','MO','TU','WE','TH','FR','SA'];
   return String(value||'').split(',').map(x=>x.trim().toUpperCase()).filter(Boolean).map(raw=>{
@@ -241,7 +210,6 @@ function parseByDayList(value){
     return {ordinal:m[1]?parseInt(m[1],10):null,dow:codes.indexOf(m[2]),code:m[2]};
   }).filter(Boolean);
 }
-
 function nthWeekdayOfMonth(year,month,dow,ordinal){
   const daysInMonth=new Date(Date.UTC(year,month+1,0)).getUTCDate();
   if(ordinal>0){
@@ -253,7 +221,6 @@ function nthWeekdayOfMonth(year,month,dow,ordinal){
   const day=daysInMonth-((lastDow-dow+7)%7)+(ordinal+1)*7;
   return day>=1?day:null;
 }
-
 function applyBySetPos(candidates,value){
   const pos=String(value||'').split(',').map(Number).filter(Number.isFinite);
   if(!pos.length)return candidates;
@@ -264,7 +231,6 @@ function applyBySetPos(candidates,value){
   }
   return [...new Set(picked)].sort((a,b)=>a-b);
 }
-
 function monthCandidateDays(year,month,rule,startDay){
   const daysInMonth=new Date(Date.UTC(year,month+1,0)).getUTCDate();
   const byMonthDay=rule.BYMONTHDAY?rule.BYMONTHDAY.split(',').map(Number).filter(Number.isFinite):[];
@@ -287,12 +253,10 @@ function monthCandidateDays(year,month,rule,startDay){
   if(rule.BYSETPOS)days=applyBySetPos(days,rule.BYSETPOS);
   return days;
 }
-
 function rruleWarnings(rule){
   const supported=new Set(['FREQ','INTERVAL','COUNT','UNTIL','BYDAY','BYMONTHDAY','BYMONTH','BYSETPOS','WKST']);
   return Object.keys(rule).filter(k=>!supported.has(k)).map(k=>'RRULE '+k+' is not fully supported');
 }
-
 function generateRuleStarts(ev,rangeEnd,defaultTz='',rangeStart=null){
   const startProp=firstProp(ev,'DTSTART');
   if(!startProp)return {dates:[],warnings:[]};
@@ -301,7 +265,6 @@ function generateRuleStarts(ev,rangeEnd,defaultTz='',rangeStart=null){
   if(!start||!spec)return {dates:[],warnings:[]};
   const rule=parseRRule(propValue(ev,'RRULE',''));
   if(!rule.FREQ)return {dates:[start],warnings:[]};
-
   const warnings=rruleWarnings(rule);
   const freq=String(rule.FREQ||'').toUpperCase();
   const interval=Math.max(1,parseInt(rule.INTERVAL||'1',10)||1);
@@ -325,7 +288,6 @@ function generateRuleStarts(ev,rangeEnd,defaultTz='',rangeStart=null){
     dates.push(d);generated++;
     return generated<countLimit;
   };
-
   if(freq==='DAILY'){
     const cursor=new Date(Date.UTC(spec.y,spec.mo,spec.d));
     if(canFastForward){
@@ -433,7 +395,6 @@ function generateRuleStarts(ev,rangeEnd,defaultTz='',rangeStart=null){
   if(guard>=200000)warnings.push('Recurrence expansion safety limit reached');
   return {dates,warnings};
 }
-
 function eventSpan(ev,defaultTz='',fallbackSpan=null){
   const startProp=firstProp(ev,'DTSTART');
   const startSpec=dateSpecFromProp(startProp,defaultTz);
@@ -460,19 +421,16 @@ function eventSpan(ev,defaultTz='',fallbackSpan=null){
   if(fallbackSpan)return {...fallbackSpan};
   return allDay?{allDay:true,days:1,ms:0}:{allDay:false,days:0,ms:0};
 }
-
 function addEventSpan(start,span){
   if(!start)return null;
   if(span?.allDay){const end=new Date(start);end.setDate(end.getDate()+Math.max(1,span.days||1));return end;}
   return new Date(start.getTime()+Math.max(0,span?.ms||0));
 }
-
 function overlapsRange(start,end,rangeStart,rangeEnd){
   if(!start)return false;
   const effectiveEnd=end&&end>start?end:new Date(start.getTime()+1);
   return start<rangeEnd&&effectiveEnd>rangeStart;
 }
-
 function instanceFromEvent(ev,master,occurrenceStart,calIdx,defaultTz='',masterSpan=null){
   const status=String(propValue(ev,'STATUS',propValue(master,'STATUS',''))||'').toUpperCase();
   if(status==='CANCELLED')return null;
@@ -496,7 +454,6 @@ function instanceFromEvent(ev,master,occurrenceStart,calIdx,defaultTz='',masterS
     recurrenceOriginal:new Date(occurrenceStart)
   };
 }
-
 function collectExceptionDates(ev,name,defaultTz='',allDay=false){
   const out=[];
   for(const p of propsOf(ev,name)){
@@ -509,7 +466,6 @@ function collectExceptionDates(ev,name,defaultTz='',allDay=false){
   }
   return out;
 }
-
 function recurrenceIdDate(ev,master,defaultTz=''){
   const p=firstProp(ev,'RECURRENCE-ID');
   if(!p)return null;
@@ -517,7 +473,6 @@ function recurrenceIdDate(ev,master,defaultTz=''){
   const params={...(mp?.params||{}),...(p.params||{})};
   return parseICSDate(p.value,params,defaultTz);
 }
-
 function expandCalendarFeed(parsed,rangeStart,rangeEnd,calIdx){
   const defaultTz=normalizeTZID(parsed?.meta?.defaultTz||'');
   const events=dedupeEventRevisions(parsed?.events||[]);
@@ -530,7 +485,6 @@ function expandCalendarFeed(parsed,rangeStart,rangeEnd,calIdx){
   const result=[];
   const stats={raw:(parsed?.events||[]).length,recurring:0,overrides:0,cancelled:0,multiDay:0,timezones:new Set(),warnings:[]};
   if(defaultTz)stats.timezones.add(defaultTz);
-
   for(const group of groups.values()){
     const master=group.find(ev=>!firstProp(ev,'RECURRENCE-ID'))||null;
     const overrides=group.filter(ev=>firstProp(ev,'RECURRENCE-ID'));
@@ -542,7 +496,6 @@ function expandCalendarFeed(parsed,rangeStart,rangeEnd,calIdx){
     for(const ev of group){
       const tz=normalizeTZID(firstProp(ev,'DTSTART')?.params?.TZID||'');if(tz)stats.timezones.add(tz);
     }
-
     if(!master){
       for(const ev of overrides){
         if(String(propValue(ev,'STATUS','')).toUpperCase()==='CANCELLED')continue;
@@ -555,7 +508,6 @@ function expandCalendarFeed(parsed,rangeStart,rangeEnd,calIdx){
       }
       continue;
     }
-
     const masterStartProp=firstProp(master,'DTSTART');
     const masterSpec=dateSpecFromProp(masterStartProp,defaultTz);
     const masterStart=masterSpec?makeDateFromSpec(masterSpec):null;
@@ -564,7 +516,6 @@ function expandCalendarFeed(parsed,rangeStart,rangeEnd,calIdx){
     const masterSpan=eventSpan(master,defaultTz);
     if(propValue(master,'RRULE',''))stats.recurring++;
     if(String(propValue(master,'STATUS','')).toUpperCase()==='CANCELLED')continue;
-
     const generationStart=new Date(rangeStart);
     if(masterSpan.allDay&&masterSpan.days)generationStart.setDate(generationStart.getDate()-Math.max(1,masterSpan.days));
     else if(masterSpan.ms)generationStart.setTime(generationStart.getTime()-Math.max(0,masterSpan.ms));
@@ -576,14 +527,12 @@ function expandCalendarFeed(parsed,rangeStart,rangeEnd,calIdx){
     for(const r of rdates)starts.push(r.date);
     const exdates=new Set(collectExceptionDates(master,'EXDATE',defaultTz,masterAllDay).map(x=>x.key));
     const uniqueStarts=[...new Map(starts.map(d=>[occurrenceKey(d,masterAllDay),d])).values()].sort((a,b)=>a-b);
-
     const overrideMap=new Map();
     for(const ov of overrides){
       const rid=recurrenceIdDate(ov,master,defaultTz);
       if(rid)overrideMap.set(occurrenceKey(rid,masterAllDay),ov);
     }
     const consumed=new Set();
-
     for(const occurrence of uniqueStarts){
       const key=occurrenceKey(occurrence,masterAllDay);
       const ov=overrideMap.get(key);
@@ -598,7 +547,6 @@ function expandCalendarFeed(parsed,rangeStart,rangeEnd,calIdx){
       const inst=instanceFromEvent(master,master,occurrence,calIdx,defaultTz,masterSpan);
       if(inst&&overlapsRange(inst.start,inst.end,rangeStart,rangeEnd))result.push(inst);
     }
-
     for(const ov of overrides){
       const rid=recurrenceIdDate(ov,master,defaultTz);
       const key=rid?occurrenceKey(rid,masterAllDay):'';
@@ -611,13 +559,11 @@ function expandCalendarFeed(parsed,rangeStart,rangeEnd,calIdx){
       if(inst&&overlapsRange(inst.start,inst.end,rangeStart,rangeEnd))result.push(inst);
     }
   }
-
   const seen=new Set();
   const deduped=result.filter(ev=>{
     const key=(ev.uid||ev.title)+'|'+ev.start.getTime()+'|'+(ev.end?.getTime()||0);
     if(seen.has(key))return false;seen.add(key);return true;
   }).sort((a,b)=>a.start-b.start||a.title.localeCompare(b.title));
-
   for(const ev of deduped){
     if(!ev.end)continue;
     if(ev.allDay){
@@ -631,23 +577,15 @@ function expandCalendarFeed(parsed,rangeStart,rangeEnd,calIdx){
   stats.warnings=[...new Set(stats.warnings)].slice(0,6);
   return {events:deduped,stats};
 }
-
-
 LibreDisplayRuntime.exposeModule("calendar", {parseRRule,localDayKey,occurrenceKey,eventRevisionStamp,dedupeEventRevisions,monthDayMatches,parseByDayList,nthWeekdayOfMonth,applyBySetPos,monthCandidateDays,rruleWarnings,generateRuleStarts,eventSpan,addEventSpan,overlapsRange,instanceFromEvent,collectExceptionDates,recurrenceIdDate,expandCalendarFeed}, {}, {globals:false});
 }
-// End source section: /js/calendar/recurrence.js
-
-// LibreDisplay source section: /js/calendar/index.js
 {
-// Calendar fetching, status, rendering, and auto-scroll runtime.
 const configApi=LibreDisplayRuntime.getModule('config');
-
 const {serverPath}=LibreDisplayRuntime.getModule('bootstrap');
 const {uiCfg,fetchRemoteText,resilientFetch,esc}=LibreDisplayRuntime.getModule('shared');
 const integrationsApi=LibreDisplayRuntime.getModule('integrations');
 const weatherApi=LibreDisplayRuntime.getModule('weather');
 const {fmtTime,parseICS,normalizeCalendarUrl,expandCalendarFeed}=LibreDisplayRuntime.getModule('calendar');
-
 let calStatuses=[];
 const calendarFeedCache=new Map();
 let calendarAddonEventCache={key:'',events:[]};
@@ -655,7 +593,6 @@ const calendarRuntime={fetches:0,cacheHits:0,parseRuns:0,expandRuns:0,lastParseM
 function calendarRuntimeSnapshot(){return {...calendarRuntime,feedCacheEntries:calendarFeedCache.size,addonCacheReady:!!calendarAddonEventCache.key};}
 function calendarFeedCacheKey(cal,url,calIdx){return String(cal?.id||url||('calendar-'+calIdx));}
 function calendarAddonCacheKey(referenceDate=null){const d=referenceDate instanceof Date?referenceDate:new Date(),day=[d.getFullYear(),d.getMonth()+1,d.getDate()].join('-');return day+'|'+JSON.stringify([!!cfg.calendarAddonsEnabled,!!cfg.calendarAddonCivicUS,!!cfg.calendarAddonChristian,!!cfg.calendarAddonJewish,!!cfg.calendarAddonIslamic,!!cfg.calendarAddonAstronomy,!!cfg.calendarAddonCultural,cfg.calendarAddonCategorySettings||{},cfg.calendarAddonItemSettings||{},cfg.calendarAddonPassoverDays===7?7:8]);}
-
 function updateCalStatusUI(){
   const el=document.getElementById('cal-status');
   if(!el)return;
@@ -678,7 +615,6 @@ function updateCalStatusUI(){
     return `${name}: <span style="color:#fca5a5">${esc(s.error||'could not load')}</span>`;
   }).join('<br>');
 }
-
 async function fetchCal(cal,calIdx,{preferFormUrl=false}={}){
   const label=cal?.label||`Calendar ${calIdx+1}`;
   const url=normalizeCalendarUrl(cal?.url||'');
@@ -734,8 +670,6 @@ async function fetchCal(cal,calIdx,{preferFormUrl=false}={}){
     return [];
   }
 }
-
-
 const CALENDAR_ADDON_DEFINITIONS={
   civicUS:{configKey:'calendarAddonCivicUS',label:'U.S. civic holidays & observances',color:'#64748b',items:[
     {key:'newYear',title:"New Year's Day"},{key:'newYearsEve',title:"New Year's Eve"},{key:'mlk',title:'Martin Luther King Jr. Day'},{key:'presidents',title:"Washington's Birthday (Presidents' Day)"},{key:'armedForces',title:'Armed Forces Day'},{key:'memorial',title:'Memorial Day'},{key:'flagDay',title:'Flag Day'},{key:'juneteenth',title:'Juneteenth'},{key:'independence',title:'Independence Day'},{key:'labor',title:'Labor Day'},{key:'patriot',title:'Patriot Day'},{key:'constitution',title:'Constitution Day and Citizenship Day'},{key:'leifErikson',title:'Leif Erikson Day'},{key:'columbus',title:"Columbus Day / Indigenous Peoples' Day"},{key:'election',title:'Election Day'},{key:'veterans',title:'Veterans Day'},{key:'thanksgiving',title:'Thanksgiving'},{key:'nativeHeritage',title:'Native American Heritage Day'},{key:'pearlHarbor',title:'Pearl Harbor Remembrance Day'}
@@ -799,7 +733,6 @@ function builtInCalendarEvents(referenceDate=null){
     }
   }
   if(cfg.calendarAddonJewish||cfg.calendarAddonIslamic){
-    // Scan before the visible window so an observance begun in the prior month/year still appears.
     const scanStart=new Date(from);scanStart.setDate(scanStart.getDate()-35);
     for(let d=scanStart;d<=to;d.setDate(d.getDate()+1)){
       if(cfg.calendarAddonJewish){
@@ -837,12 +770,10 @@ async function loadCalendars(){
   updateSettingsOverview();
   const refreshMs=performance.now()-refreshStarted;calendarRuntime.lastRefreshMs=Number(refreshMs.toFixed(1));calendarRuntime.maxRefreshMs=Math.max(calendarRuntime.maxRefreshMs,calendarRuntime.lastRefreshMs);calendarRuntime.lastEventCount=all.length;
 }
-
 function eventOverlapsDay(ev,day,dayEnd){
   const end=ev.end&&ev.end>ev.start?ev.end:new Date(ev.start.getTime()+1);
   return ev.start<dayEnd&&end>day;
 }
-
 function eventTimeForDay(ev,day){
   const ui=uiCfg();
   if(ev.allDay)return 'All day';
@@ -855,14 +786,12 @@ function eventTimeForDay(ev,day){
   }
   return start;
 }
-
 function renderCalendar(events){
   const renderStarted=performance.now(),ui=uiCfg();
   window.__lastCalendarEvents=Array.isArray(events)?events:[];
   const strip=document.getElementById('top-strip');
   strip.innerHTML='';
   const today=new Date();today.setHours(0,0,0,0);
-
   const calendarDays=Number(ui.calendarDays)||7;
   for(let i=0;i<calendarDays;i++){
     const day=new Date(today);day.setDate(today.getDate()+i);
@@ -873,7 +802,6 @@ function renderCalendar(events){
       const ao=LibreDisplayRuntime.getModule('onboarding').calendarPriority(a.calIdx),bo=LibreDisplayRuntime.getModule('onboarding').calendarPriority(b.calIdx);
       return at-bt||ao-bo||a.title.localeCompare(b.title);
     }).slice(0,Math.min(6,Math.max(1,Number(ui.calendarMaxEvents)||4)));
-
     const col=document.createElement('div');
     col.className='day-col';
     let headHTML;
@@ -884,7 +812,6 @@ function renderCalendar(events){
       const extra=showMonth?weatherApi.MN[day.getMonth()]+', ':'';
       headHTML=`<div class="day-heading"><span class="day-num">${day.getDate()}</span>&nbsp;<span class="day-label">${extra}${weatherApi.DN[day.getDay()]}</span></div>`;
     }
-
     let evtHTML='';
     if(dayEvts.length===0){
       evtHTML=ui.showNoEvents?'<div class="no-events">No events</div>':'';
@@ -901,7 +828,6 @@ function renderCalendar(events){
         </div>`;
       }).join('');
     }
-
     col.innerHTML=headHTML+'<div class="day-events">'+evtHTML+'</div>';
     strip.appendChild(col);
   }
@@ -910,11 +836,9 @@ function renderCalendar(events){
   refreshCustomDataBlocks(['calendarview']);
   const renderMs=performance.now()-renderStarted;calendarRuntime.lastRenderMs=Number(renderMs.toFixed(1));calendarRuntime.maxRenderMs=Math.max(calendarRuntime.maxRenderMs,calendarRuntime.lastRenderMs);
 }
-
 function stopCalendarAutoScroll(){
   if(configApi.calendarAutoScrollTimer){clearInterval(configApi.calendarAutoScrollTimer);configApi.calendarAutoScrollTimer=null;}
 }
-
 function startCalendarAutoScroll(){
   stopCalendarAutoScroll();
   const strip=document.getElementById('top-strip');
@@ -926,9 +850,6 @@ function startCalendarAutoScroll(){
     if(strip.scrollHeight<=strip.clientHeight+2)return;
     const caps=LibreDisplayRuntime.getModule('performance').frontendCapabilities();
     if(caps.pi4Class||caps.pi5Class){
-      // On Pi displays, repeated scrollTop reads/writes every 50 ms force layout on
-      // the same main thread that used to drive dog motion. Use infrequent native
-      // smooth-scroll steps instead so the compositor owns the transition.
       let dir=1;const max=Math.max(0,strip.scrollHeight-strip.clientHeight),speed=Math.min(60,Math.max(2,Number(uiCfg().calendarScrollSpeed)||12));if(max<=1)return;const dwell=Math.max(3200,Math.min(11000,Math.round(max/Math.max(2,speed)*1000*.42)));
       configApi.calendarAutoScrollTimer=setInterval(()=>{if(!document.body.contains(strip)){stopCalendarAutoScroll();return;}strip.scrollTo({top:dir>0?max:0,behavior:'smooth'});dir*=-1;},dwell);
       return;
@@ -949,12 +870,7 @@ function startCalendarAutoScroll(){
     },50);
   });
 }
-
-
-
-// Preserve the compatibility bridge for legacy bare-identifier callers.
 LibreDisplayRuntime.exposeModule("calendar", {updateCalStatusUI,fetchCal,loadCalendars,builtInCalendarEvents,calendarAddonDefinitions,calendarAddonCategorySettings,calendarAddonItemSettings,calendarAddonLegendRows,calendarAddonSeasonMoment,calendarAddonHarvestMoon,eventOverlapsDay,eventTimeForDay,renderCalendar,stopCalendarAutoScroll,startCalendarAutoScroll,calendarRuntimeSnapshot}, {
   "calStatuses": {configurable:true,get:()=>calStatuses,set:(value)=>{calStatuses=value;}}
 }, {globalFunctions:[],globalStates:[]});
 }
-// End source section: /js/calendar/index.js

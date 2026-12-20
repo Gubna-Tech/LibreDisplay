@@ -2,7 +2,7 @@
 set -eu
 umask 077
 
-VERSION="1.16.57"
+VERSION="1.16.58"
 REPOSITORY="Gubna-Tech/LibreDisplay"
 INSTALL_DIR="$HOME/libredisplay"
 TMP_ROOT=""
@@ -17,10 +17,6 @@ if [ "$(id -u)" -eq 0 ]; then
   exit 1
 fi
 
-# The full installer owns existing-tree classification. A failed first install
-# may have copied application files before the final readiness marker existed.
-# Do not turn that recoverable state into an instruction to use the updater.
-# The full installer recommends libredisplay update only for confirmed completed installations.
 if [ -L "$INSTALL_DIR" ]; then
   printf 'Refusing to follow a symbolic link at %s. Inspect it before installing.\n' "$INSTALL_DIR" >&2
   exit 1

@@ -1,5 +1,3 @@
-// LibreDisplay frontend bootstrap.
-// Load the frontend modules in deterministic feature order.
 const modulePaths = [
   "/js/runtime.js",
   "/js/modules/bootstrap.js",
@@ -21,7 +19,7 @@ const modulePaths = [
   "/js/modules/lifecycle.js",
 ];
 try {
-  for (const path of modulePaths) await import(path + "?v=1.16.57");
+  for (const path of modulePaths) await import(path + "?v=1.16.58");
   globalThis.LibreDisplayModules = LibreDisplayRuntime.finalizeModules();
 } catch (error) {
   console.error("LibreDisplay frontend startup failed", error);

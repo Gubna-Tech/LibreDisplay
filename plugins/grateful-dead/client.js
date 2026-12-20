@@ -11,7 +11,6 @@
   const modeRank={off:0,subtle:1,psychedelic:2};
   const syncGlobalMode=()=>{let selected='off',strength=0;for(const panel of document.querySelectorAll('.deadhead-panel')){const mode=panel.dataset.visualMode||'off',value=num(panel.dataset.backgroundStrength,0,100,100);if(modeRank[mode]>modeRank[selected]||(mode===selected&&value>strength)){selected=mode;strength=value;}}document.body.classList.toggle('ld-deadhead-subtle',selected==='subtle');document.body.classList.toggle('ld-deadhead-psychedelic',selected==='psychedelic');document.body.style.setProperty('--ld-deadhead-bg-strength',String(strength/100));};
   new MutationObserver(()=>queueMicrotask(syncGlobalMode)).observe(document.body,{childList:true,subtree:true});
-
   const defaultWeatherSongs={clear:'Here Comes Sunshine',rain:'Looks Like Rain',snow:'Cold Rain and Snow',storm:'The Wheel',fog:'Box of Rain',fallback:'Eyes of the World'};
   const weatherSong=d=>{const fallback=d.weatherFallbackSong||defaultWeatherSongs.fallback;try{const code=Number(LibreDisplayRuntime.getModule('config')?.wxData?.current?.weather_code);if([51,53,55,61,63,65,80,81,82].includes(code))return d.weatherRainSong||defaultWeatherSongs.rain;if([71,73,75,77,85,86].includes(code))return d.weatherSnowSong||defaultWeatherSongs.snow;if([95,96,97,99].includes(code))return d.weatherStormSong||defaultWeatherSongs.storm;if(code===0)return d.weatherClearSong||defaultWeatherSongs.clear;if([45,48].includes(code))return d.weatherFogSong||defaultWeatherSongs.fog;return fallback;}catch{return fallback;}};
   const showWhere=(show,d)=>[enabled(d,'showVenue')?show?.venue:'',enabled(d,'showLocation')?show?.location:''].filter(Boolean).join(' · ');
@@ -31,7 +30,6 @@
   const jumpIndex=(current,shows,behavior)=>{if(!shows.length)return 0;if(behavior==='next')return nextIndex(current,shows.length,1);if(behavior==='oldest'){let best=0;for(let i=1;i<shows.length;i++)if(Number(shows[i]?.year)<Number(shows[best]?.year))best=i;return best;}if(behavior==='newest'){let best=0;for(let i=1;i<shows.length;i++)if(Number(shows[i]?.year)>Number(shows[best]?.year))best=i;return best;}if(shows.length<2)return current;let value=(Date.now()+(current+1)*2654435761)>>>0;const step=1+(value%(shows.length-1));return (current+step)%shows.length;};
   const headerHtml=(data,d,shows)=>{if(!enabled(d,'showHeader'))return '';const custom=String(d.headerSubtitle||'').trim(),parts=[];if(custom)parts.push(custom);else{if(enabled(d,'showHeaderDate'))parts.push(data?.monthDay||data?.date||'');if(enabled(d,'showHeaderShowCount'))parts.push(`${shows.length} show${shows.length===1?'':'s'} in rotation`);}if(enabled(d,'showUnofficialLabel'))parts.push('unofficial fan integration');return `<header class="deadhead-header">${enabled(d,'showHeaderIcon')?`<span class="deadhead-mark">${esc(d.headerIcon||'✺')}</span>`:''}<div class="deadhead-header-copy"><b class="deadhead-header-title" data-ld-arrange-label="Header title">${esc(d.headerTitle||'Today in Dead History')}</b>${enabled(d,'showHeaderSubtitle')&&parts.filter(Boolean).length?`<small class="deadhead-header-subtitle" data-ld-arrange-label="Header subtitle">${parts.filter(Boolean).map(esc).join(' · ')}</small>`:''}</div></header>`;};
   const applyPanelStyle=(panel,d)=>{const accent=d.accentColor||'#e5c782',accent2=d.accentColor2||'#8ed9ca',strength=num(d.accentStrength,0,100,100)/100;panel.style.setProperty('--dead-accent',accent);panel.style.setProperty('--dead-accent2',accent2);panel.style.setProperty('--dead-accent-soft',rgba(accent,.10*strength));panel.style.setProperty('--dead-accent-mid',rgba(accent,.25*strength));panel.style.setProperty('--dead-accent-strong',rgba(accent,.62*strength));panel.style.setProperty('--dead-accent2-soft',rgba(accent2,.12*strength));panel.style.setProperty('--dead-panel',d.panelColor||'#171526');panel.style.setProperty('--dead-text',d.textColor||'#f8f2e7');panel.style.setProperty('--dead-muted',d.mutedColor||'#bdb7c5');panel.style.setProperty('--dead-radius',`${Math.round(num(d.panelRadius,0,48,18))}px`);panel.style.setProperty('--dead-pad',`${Math.round(num(d.panelPadding,6,48,16))}px`);panel.style.setProperty('--dead-gap',`${Math.round(num(d.sectionGap,0,32,9))}px`);panel.style.setProperty('--dead-title-scale',String(num(d.titleScale,70,180,100)/100));panel.style.setProperty('--dead-body-scale',String(num(d.bodyScale,70,160,100)/100));const browserMax=Math.round(num(d.browserMaxHeight,0,400,118));panel.style.setProperty('--dead-browser-max',browserMax===0?'none':`${browserMax}px`);};
-
   const scrollPosition=(el,axis)=>axis==='x'?el.scrollLeft:el.scrollTop;
   const setScrollPosition=(el,axis,value)=>{if(axis==='x')el.scrollLeft=value;else el.scrollTop=value;};
   const scrollMax=(el,axis)=>axis==='x'?Math.max(0,el.scrollWidth-el.clientWidth):Math.max(0,el.scrollHeight-el.clientHeight);
@@ -82,9 +80,6 @@
     el.classList.toggle('deadhead-hide-scrollbar',!options.showScrollbar);
     if(!options.active)return ()=>{};
     if(options.loopMode==='continuous')return startContinuousScroller(el,axis,options,state,key);
-    // Keep a floating-point accumulator independent of scrollTop/scrollLeft. Chromium can
-    // quantize very small per-frame writes on low-power displays; re-reading that rounded
-    // value each frame made slow speed settings appear identical or completely stalled.
     let frame=0,stopped=false,last=0,lastPaint=-Infinity,nextWork=0,phase='start',phaseUntil=performance.now()+options.startDelay,direction=1,position=scrollPosition(el,axis),paintInterval=visualFrameMs();
     const write=(value,force=false,now=performance.now())=>{position=Math.max(0,Math.min(scrollMax(el,axis),value));if(force||now-lastPaint>=paintInterval){lastPaint=now;setScrollPosition(el,axis,position);}};
     const tick=now=>{
@@ -120,7 +115,6 @@
     if(setlist)state.autoScrollers.push(startAutoScroller(setlist,'y',autoScrollOptions(d,'setlist',{speed:14,startDelay:4,loopPause:5,loopMode:'continuous'}),state,'setlist:'+String(state.lastShowKey||'')));
   };
   const scheduleAutoScrollers=(target,d,state)=>{if(state.autoScrollRaf)cancelAnimationFrame(state.autoScrollRaf);state.autoScrollRaf=requestAnimationFrame(()=>{state.autoScrollRaf=requestAnimationFrame(()=>{state.autoScrollRaf=0;if(target.isConnected)setupAutoScrollers(target,d,state);});});};
-
   window.LibreDisplayIntegrationRenderers=window.LibreDisplayIntegrationRenderers||{};
   window.LibreDisplayIntegrationRenderers['grateful-dead']=(target,data,block)=>{
     if(!target)return;

@@ -1,6 +1,4 @@
-// LibreDisplay source section: /js/layout/index.js
 {
-// Layout model, sizing, inspector, and protected Arrange editor core.
 const {saveCfg}=LibreDisplayRuntime.getModule('config');
 const {weatherDetailColumnCount}=LibreDisplayRuntime.getModule('weather');
 const {uiCfg,escHtml,normalizeHexColor}=LibreDisplayRuntime.getModule('shared');
@@ -105,9 +103,6 @@ function normalizeBuiltInPartStyleTree(raw){
   const src=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{},out={};
   for(const [key,defs] of Object.entries(LAYOUT_PART_DEFS)){
     const row=src[key]&&typeof src[key]==='object'&&!Array.isArray(src[key])?src[key]:{},map=normalizePartStyleMap(row,defs),known=new Set(defs.map(def=>def.key));
-    // Preserve unknown safe part keys for forward/backward compatibility. Hourly
-    // temperature/rain/wind are first-class again, so never collapse them into a
-    // single metrics style: an older saved individual override should stay individual.
     for(const [part,value] of Object.entries(row)){
       if(known.has(part)||!/^[a-zA-Z0-9_-]{1,64}$/.test(part)||!value||typeof value!=='object'||Array.isArray(value))continue;
       map[part]=normalizePartStyleValue(value);
@@ -292,9 +287,6 @@ function calendarFitScale(el){
   const items=[...el.querySelectorAll(':scope > .day-col')];if(!items.length)return 1;
   const css=getComputedStyle(el),cols=Math.max(1,String(css.gridTemplateColumns||'').split(/\s+/).filter(Boolean).length),rows=Math.max(1,Math.ceil(items.length/cols)),rowGap=Math.max(0,parseFloat(css.rowGap)||0),padTop=Math.max(0,parseFloat(css.paddingTop)||0),padBottom=Math.max(0,parseFloat(css.paddingBottom)||0);
   const base=Math.max(1,parseFloat(css.getPropertyValue('--ld-layout-calendar-row-base'))||150),usableH=Math.max(1,el.clientHeight-padTop-padBottom-rowGap*(rows-1)),rowHeight=Math.max(22,Math.min(base,usableH/rows));
-  // Calendar typography never auto-shrinks. The computed row is only a minimum:
-  // wrapped events increase the row's max-content height and naturally push
-  // following events (and later calendar rows) down while #top-strip handles overflow.
   el.style.setProperty('--ld-layout-calendar-row',rowHeight.toFixed(2)+'px');
   return 1;
 }
@@ -355,12 +347,6 @@ function ensureWeatherDetailsContentBoundary(el=document.querySelector('.wx-deta
   if(!el||getComputedStyle(el).display==='none'||!document.body.classList.contains('custom-layout'))return null;
   const vp=layoutViewportSize(),r=el.getBoundingClientRect();if(r.width<2||r.height<2)return null;
   const required=Math.min(vp.width,weatherDetailsRequiredWidth(el)||r.width),flowSource=layoutEditorActive?{layoutPartStyle:layoutPartStyleDraft}:cfg,hasFreeParts=builtInPartFreeModeActive('details',flowSource);
-  // Saved Arrange rectangles are authoritative in normal display mode. Earlier
-  // AQI fitting changed the live outer rectangle after weather rendered, so the
-  // kiosk could overlap neighboring blocks even though Arrange still showed the
-  // saved geometry. Only Arrange may grow the draft boundary, where that growth
-  // is visible to the user and can be persisted. Free internal-part layouts are
-  // never auto-resized because their geometry is explicitly user-controlled.
   if(!layoutEditorActive||hasFreeParts)return {left:r.left,width:r.width,right:r.right,required,changed:false,constrained:required>r.width+.5};
   const width=Math.min(vp.width,Math.max(r.width,required)),left=Math.max(0,Math.min(vp.width-width,r.left)),changed=Math.abs(width-r.width)>.5||Math.abs(left-r.left)>.5;
   if(changed){el.style.left=left.toFixed(1)+'px';el.style.width=width.toFixed(1)+'px';if(layoutEditorDraft?.details){layoutEditorDraft.details=normalizedRectFromPx({left,top:r.top,width,height:r.height});renderLayoutEditorBoxes();}}
@@ -783,7 +769,6 @@ async function saveLayoutEditor(){
     if(saveButton){saveButton.disabled=false;saveButton.textContent='Save & Lock';}
   }
 }
-// Preserve the compatibility bridge for legacy bare-identifier callers.
 LibreDisplayRuntime.exposeModule("layout", {customLayoutPartDefs,normalizePartStyleValue,normalizePartStyleMap,normalizeBuiltInPartStyleTree,partStyleHasOverride,partStyleExtras,customPartFontSize,buildCustomLayoutPartCss,applyBuiltInPartFlowOffsets,scheduleBuiltInPartFlowOffsets,withNeutralizedBuiltInPartScale,layoutInspectorPositionKey,layoutInspectorClamp,setLayoutInspectorPosition,restoreLayoutInspectorPosition,resetLayoutInspectorPosition,keepLayoutInspectorOnScreen,toggleLayoutInspectorCollapse,initLayoutInspectorDrag,layoutHistorySnapshot,updateLayoutHistoryButtons,pushLayoutHistory,restoreLayoutHistorySnapshot,undoLayoutEditor,redoLayoutEditor,clamp01,readLayoutViewport,layoutViewportSize,refreshLayoutSessionViewport,normalizedRectFromPx,pxRectFromNormalized,validLayoutRect,validStoredLayoutRect,cloneLayoutRect,sanitizeLayoutRect,layoutRectForDisplay,clearCustomLayoutStyles,applyOneLayoutRect,applyCustomLayout,applyBuiltInElementStyles,clearBuiltInLayoutAutoFit,clampLayoutFit,calendarFitScale,forecastFitScale,currentWeatherFitScale,clockFitScale,syncWeatherDetailsArrangeGrid,weatherDetailsFitScale,weatherDetailsRequiredWidth,ensureWeatherDetailsContentBoundary,resetBuiltInLayoutFitForKey,measureBuiltInLayoutFitForKey,updateBuiltInLayoutAutoFit,scheduleBuiltInLayoutAutoFit,scheduleBuiltInLayoutAutoFitDeferred,bindBuiltInLayoutAutoFitObserver,builtInLayoutAutoFitSnapshot,setBuiltInLayoutAutoFitSuspended,updateLayoutModeStatus,layoutVisualRect,gridTrackPixels,defaultFineBlockFallback,measureDefaultLayoutRects,ensureLayoutDraft,layoutSnapPx,editorSnapPx,renderLayoutEditorBoxes,appendLayoutEditBox,refreshLayoutToolbarBlockOptions,layoutEditorRectForKey,layoutEditorDefForKey,setLayoutEditorRectForKey,selectedPartDefs,selectedPartDefinition,selectedPartStyle,setSelectedPartStyleValue,setSelectedPartFineStyle,finishSelectedPartFineStyleEdit,selectedContentScale,applyLayoutEditorContentScalePreview,setSelectedContentScale,finishSelectedContentScaleEdit,resetSelectedContentScale,selectedLayoutStyle,layoutFrameFitContentEnabled,setSelectedFrameFitContent,applyLayoutInspectorPreview,setSelectedLayoutStyle,finishSelectedLayoutStyleEdit,setSelectedLayoutColorHex,resetSelectedStyleScope,selectLayoutPart,layoutPartSelectionKeys,refreshLayoutPartPicker,placeSelectedLayoutBlock,alignSelectedLayoutBlockAxis,layoutSelectionKeyIsValid,layoutSelectionKeys,layoutSelectionMovableKeys,layoutSelectionBounds,clearLayoutSmartGuides,renderLayoutSmartGuides,layoutSmartGuidesOn,setLayoutSmartGuides,layoutSnapCandidate,bestMagneticAxisSnap,magneticSnapForScreenRect,layoutBlockAlignmentRects,customPartAlignmentRects,builtInPartAlignmentRects,genericPartAlignmentRects,magneticSnapForBounds,applyLayoutSelectionRelationship,selectLayoutBlock,viewportRectHasVisibleArea,selectedLayoutItemNeedsRecovery,updateLayoutSelectedInfo,beginLayoutPointer,moveLayoutPointer,endLayoutPointer,currentWeatherMovablePartDef,currentWeatherPartElement,writeBuiltInPartStyle,captureCurrentWeatherPartLayout,captureCurrentWeatherPartScreenRects,preserveCurrentWeatherPartsAcrossFrameResize,ensureCurrentWeatherFreeLayout,setCurrentWeatherPartGeometry,resetCurrentWeatherPartArrangement,resetCurrentWeatherArrangement,renderCurrentWeatherPartBoxes,beginCurrentWeatherPartPointer,moveCurrentWeatherPartPointer,endCurrentWeatherPartPointer,placeSelectedBuiltInPart,builtInPartDef,builtInPartTargets,captureBuiltInPartGeometry,ensureBuiltInPartFreeLayout,setBuiltInPartMode,setBuiltInPartGeometry,resetBuiltInPartArrangement,resetAllBuiltInPartArrangements,renderBuiltInPartBoxes,beginBuiltInPartPointer,moveBuiltInPartPointer,endBuiltInPartPointer,buildBuiltInPartLayoutCss,builtInPartScaleAnchorX,setLayoutEditorGrid,setLayoutEditorSnap,startLayoutEditor,layoutEditorPreviewState,saveLayoutEditor}, {
   "LAYOUT_BLOCK_DEFS": {configurable:true,get:()=>LAYOUT_BLOCK_DEFS},
   "LAYOUT_PART_DEFS": {configurable:true,get:()=>LAYOUT_PART_DEFS},
@@ -820,11 +805,7 @@ LibreDisplayRuntime.exposeModule("layout", {customLayoutPartDefs,normalizePartSt
   "layoutSaveInFlight": {configurable:true,get:()=>layoutSaveInFlight,set:(value)=>{layoutSaveInFlight=value;}}
 }, {globalFunctions:['customLayoutPartDefs','normalizePartStyleValue','normalizePartStyleMap','normalizeBuiltInPartStyleTree','partStyleExtras','buildCustomLayoutPartCss','restoreLayoutInspectorPosition','resetLayoutInspectorPosition','keepLayoutInspectorOnScreen','toggleLayoutInspectorCollapse','initLayoutInspectorDrag','updateLayoutHistoryButtons','pushLayoutHistory','undoLayoutEditor','redoLayoutEditor','layoutViewportSize','refreshLayoutSessionViewport','normalizedRectFromPx','pxRectFromNormalized','validLayoutRect','validStoredLayoutRect','cloneLayoutRect','applyOneLayoutRect','applyCustomLayout','applyBuiltInElementStyles','scheduleBuiltInLayoutAutoFit','updateLayoutModeStatus','measureDefaultLayoutRects','renderLayoutEditorBoxes','layoutEditorRectForKey','layoutEditorDefForKey','setLayoutEditorRectForKey','setSelectedPartFineStyle','finishSelectedPartFineStyleEdit','setSelectedContentScale','finishSelectedContentScaleEdit','resetSelectedContentScale','setSelectedLayoutStyle','finishSelectedLayoutStyleEdit','setSelectedLayoutColorHex','resetSelectedStyleScope','selectLayoutPart','placeSelectedLayoutBlock','selectLayoutBlock','moveLayoutPointer','endLayoutPointer','setLayoutEditorGrid','setLayoutEditorSnap','startLayoutEditor','saveLayoutEditor'],globalStates:['layoutEditorActive','layoutSelectedKey']});
 }
-// End source section: /js/layout/index.js
-// LibreDisplay source section: /js/layout/integration-layout.js
 {
-// Internal Arrange support for integration blocks.
-// Plugins can expose stable section/subsection selectors through manifest.layoutParts.
 const integrationsApi=LibreDisplayRuntime.getModule('integrations');
 const blocksApi=LibreDisplayRuntime.getModule('blocks');
 const layoutApi=LibreDisplayRuntime.getModule('layout');
@@ -1017,11 +998,8 @@ document.addEventListener('pointermove',moveIntegrationPartPointer,{passive:fals
 document.addEventListener('pointerup',event=>{endIntegrationPartPointer(event);scheduleSelectionAwareRefresh();});
 LibreDisplayRuntime.exposeModule('layout',{integrationPartDefs,applyIntegrationInternalLayout,attachIntegrationLayout,integrationObserverSnapshot,refreshIntegrationMutationWatches,captureIntegrationFreePartScreenRects,preserveIntegrationFreePartScreenRects,setIntegrationInternalScope,setIntegrationInternalPart,setIntegrationInternalMode,setIntegrationInternalGeometry,setIntegrationInternalDirection,setIntegrationInternalContainerLayout,setIntegrationMajorLayout,setIntegrationInternalHidden,setIntegrationInternalGap,setIntegrationInternalAlign,setIntegrationInternalJustify,moveIntegrationInternalOrder,placeIntegrationInternalPart,nudgeIntegrationSelectedParts,integrationInternalPartNeedsRecovery,recoverIntegrationInternalPart,resetIntegrationInternalPart,resetIntegrationInternalLayout,setIntegrationInternalContent,resetIntegrationInternalContent,refreshIntegrationInternalLayoutInspector,renderIntegrationInternalPartBoxes}, {}, {globals:false});
 }
-// End source section: /js/layout/integration-layout.js
-// LibreDisplay source section: /js/layout/remote.js
 {
 const layoutApi=()=>LibreDisplayRuntime.getModule("layout");
-// Remote-display Arrange proxy and preview workspace.
 const bootstrapApi=LibreDisplayRuntime.getModule('bootstrap');
 const {serverPath}=bootstrapApi;
 const {escHtml,resilientFetch}=LibreDisplayRuntime.getModule('shared');
@@ -1029,9 +1007,6 @@ let remoteLayoutProxyActive=false;
 let remoteLayoutProxySyncTimer=null;
 let remoteLayoutLiveSaveInFlight=false;
 let remoteLayoutLiveCancelInFlight=false;
-// Arrange edits the *existing* continuously rendered Owner native-live frame.
-// Never move, reparent, reload, clone or replace that iframe: any such operation
-// can destroy the browser scene and independently reroll media/integrations.
 let remoteLayoutLiveEditing=false;
 function remoteLayoutFrame(){
   return remoteLayoutLiveEditing?document.getElementById('ld-native-live-frame'):document.getElementById('remote-layout-preview-frame');
@@ -1039,9 +1014,6 @@ function remoteLayoutFrame(){
 function remoteLayoutLiveCandidate(target=null){
   const frame=document.getElementById('ld-native-live-frame');
   if(!frame||!frame.isConnected||!(frame.getAttribute('src')||frame.hasAttribute('srcdoc')))return null;
-  // A live Pi-sized frame was already established by the normal Owner view.
-  // Its loaded document is the visual authority; a delayed device heartbeat or
-  // missing savedAt timestamp must not make the Arrange button unresponsive.
   if(target&&(Math.abs(Number(frame.width)-Number(target.width))>2||Math.abs(Number(frame.height)-Number(target.height))>2))return null;
   try{
     const child=frame.contentWindow,doc=frame.contentDocument;
@@ -1052,7 +1024,6 @@ function remoteLayoutLiveCandidate(target=null){
     if(typeof layout?.startLayoutEditor!=='function'||typeof layout?.layoutEditorPreviewState!=='function')return null;
     const saved=Number(runtime.getModule('config')?.cfg?._savedAt)||0;
     const ownerSaved=Number(LibreDisplayRuntime.getModule('config')?.cfg?._savedAt)||0;
-    // Reject clearly mismatched saved revisions, not an absent timestamp.
     if(saved&&ownerSaved&&saved!==ownerSaved)return null;
     return frame;
   }catch(_e){return null;}
@@ -1092,11 +1063,6 @@ function remoteLayoutProxyMirrorElement(dst,src){
   dst.className=src.className;
   if(!src.querySelector('button,input,select,textarea'))dst.textContent=src.textContent;
 }
-// A live-scene reference is *read only*: never cancel a timer, mutate a DOM node,
-// or change layout/font/fit state in the already-working Owner live iframe.
-// The Arrange iframe is a separate JS realm and would otherwise draw unrelated
-// stock photos and independently shuffled integration quotes.  A visual mirror
-// must stay in the editor document, behind the editable dashboard elements.
 let remoteLiveSceneLastSync=0;
 let remoteLiveSceneImageUrl='';
 let remoteLiveSceneImageGeneration=0;
@@ -1154,7 +1120,6 @@ function remoteLiveScenePhoto(editorDoc,source){
   if(url!==remoteLiveSceneImageUrl||photo.src!==url){
     remoteLiveSceneImageUrl=url;
     const generation=++remoteLiveSceneImageGeneration;
-    // Keep the previous scene visible until the replacement has decoded.
     const candidate=new editorDoc.defaultView.Image();candidate.decoding='async';
     candidate.onload=()=>{
       if(generation!==remoteLiveSceneImageGeneration||!layer.isConnected)return;
@@ -1176,16 +1141,12 @@ function remoteLiveSceneQuote(editorDoc,source){
     const savedBlock=(sourceCfg?.customBlocks||[]).find(block=>block?.id===id);
     const draftBlock=(draft?.customBlocks||[]).find(block=>block?.id===id);
     if(!savedBlock||!draftBlock||savedBlock.config?.plugin!=='grateful-dead'||draftBlock.config?.plugin!=='grateful-dead')continue;
-    // Keep editing a changed integration independent. Only content from the
-    // *same saved provider configuration* is suitable to mirror.
     const saved=JSON.stringify(savedBlock.config?.settings||{}),edited=JSON.stringify(draftBlock.config?.settings||{});
     if(saved!==edited)continue;
     const dstBlock=[...editorDoc.querySelectorAll('.custom-block[data-block-id][data-block-type="integration"]')].find(el=>el.dataset.blockId===id);
     if(!dstBlock)continue;
     const from=srcBlock.querySelector('.deadhead-quote'),to=dstBlock.querySelector('.deadhead-quote');
     if(!from||!to)continue;
-    // Do not replace the element: Arrange may attach positioning, selection,
-    // and per-part style to its existing node. Change only its content.
     if(to.innerHTML!==from.innerHTML)to.innerHTML=from.innerHTML;
     mirrored++;
   }
@@ -1208,8 +1169,6 @@ function clearRemoteLiveSceneFits(doc=remoteLayoutInnerDocument()){
 function remoteLiveSceneFit(editorDoc,source){
   const liveStatus=source.win.__ldPhysicalParityStatus;
   const editorStatus=editorDoc.defaultView.__ldPhysicalParityStatus;
-  // Never override the Pi's acknowledged draft-specific fit; the live factor
-  // below is only a first-frame visual reference for an *unchanged* draft.
   if(editorStatus?.previewId===remotePhysicalPreviewId&&Number(editorStatus?.previewRevision)===remotePhysicalPreviewRevision){
     remoteLiveSeededFits.clear();return false;
   }
@@ -1228,7 +1187,6 @@ function remoteLiveSceneFit(editorDoc,source){
     if(!live||!editor)continue;
     const value=live.style.getPropertyValue('--ld-physical-fit-'+key);
     if(!value||!Number.isFinite(Number.parseFloat(value)))continue;
-    // Copy only a fit that was already applied by the working live child.
     if(editor.style.getPropertyValue('--ld-physical-fit-'+key)!==value)editor.style.setProperty('--ld-physical-fit-'+key,value);
     remoteLiveSeededFits.set(key,value);matched++;
   }
@@ -1259,8 +1217,6 @@ function clearRemoteLiveScene(){
 function syncRemoteLayoutProxyUi(){
   if(!remoteLayoutProxyActive)return;
   if(remoteLayoutLiveEditing&&!remoteLayoutLiveEditorActive()){
-    // An asynchronous successful save closes the live child editor. It is never
-    // permitted to switch into a distinct, independently randomized iframe.
     if(remoteLayoutLiveCancelInFlight)void handleEmbeddedLayoutEditorAction('cancelled');
     else if(!remoteLayoutLiveSaveInFlight){closeRemoteLayoutPreview();alert('The Pi editor closed unexpectedly. Check the display before editing again.');}
     return;
@@ -1302,15 +1258,13 @@ function handleRemoteLayoutProxyEvent(e){
   if(e.type==='click'){
     if(t.tagName!=='BUTTON')return;e.preventDefault();e.stopImmediatePropagation();
     if(remoteLayoutLiveEditing&&t.id==='layout-save'){
-      if(!physicalArrangeSaveAllowed()){ 
+      if(!physicalArrangeSaveAllowed()){
         alert('Save & Lock is blocked: the current changes have not been confirmed against the physical Pi screen. Check the Pi preview and wait for Pi confirmed. Nothing was saved.');return;
       }
     }
     if(remoteLayoutLiveEditing&&t.id==='layout-save')remoteLayoutLiveSaveInFlight=true;
     if(remoteLayoutLiveEditing&&t.id==='layout-cancel')remoteLayoutLiveCancelInFlight=true;
     src.click();
-    // A failed save keeps the live editor open. It must never silently close
-    // or assert that the layout was saved.
     if(remoteLayoutLiveEditing&&t.id==='layout-save')setTimeout(()=>{
       if(remoteLayoutLiveEditing&&remoteLayoutLiveEditorActive())remoteLayoutLiveSaveInFlight=false;
       else if(remoteLayoutLiveEditing){closeRemoteLayoutPreview();alert('Save confirmation did not arrive. Check the Pi before editing again.');}
@@ -1338,8 +1292,6 @@ function remoteLayoutDraftState(){try{return remoteLayoutFrame()?.contentWindow?
 function physicalArrangeSaveAllowed(){if(!remoteLayoutLiveEditing||!document.body.classList.contains('remote-layout-physical-edit')||!LibreDisplayRuntime.getModule('remote')?.physicalCaptureMatches?.(remotePhysicalPreviewId,remotePhysicalPreviewRevision)||!remotePhysicalPreviewRevision||remotePhysicalVerifiedRevision!==remotePhysicalPreviewRevision)return false;const signature=JSON.stringify(remoteLayoutDraftState()||{});return remotePhysicalPreviewSignature===signature&&remotePhysicalVerifiedSignature===signature;}
 function stopRemotePhysicalPreviewTimers(){clearTimeout(remotePhysicalPreviewSendTimer);remotePhysicalPreviewSendTimer=null;clearInterval(remotePhysicalPreviewLeaseTimer);remotePhysicalPreviewLeaseTimer=null;}
 function clearRemotePhysicalParityOverlay(){
-  // Remove leftovers from either document, regardless of which frame the
-  // editor currently considers active. This function never creates visuals.
   for(const id of ['ld-native-live-frame','remote-layout-preview-frame']){
     try{document.getElementById(id)?.contentDocument?.getElementById('ld-physical-parity-overlay')?.remove();}catch(_e){}
   }
@@ -1384,9 +1336,6 @@ async function pollRemotePhysicalParity(previewId=remotePhysicalPreviewId,revisi
               setRemotePhysicalParityStatus('Pi capture unavailable. Close and reopen Arrange.','warn');
               return;
             }
-            // Wait until the SAME-ORIGIN preview actually applied this draft's
-            // measurements. postMessage sent does not mean style applied; the
-            // iframe may still be loading its saved config and editor DOM.
             const fit=row.layoutFitMetrics,frame=remoteLayoutFrame();
             for(let tick=0;tick<20;tick++){
               if(previewId!==remotePhysicalPreviewId||revision!==remotePhysicalPreviewRevision)return;
@@ -1406,7 +1355,7 @@ async function pollRemotePhysicalParity(previewId=remotePhysicalPreviewId,revisi
             }
           }
         }
-      }catch(e){/* Do not assert parity without both device and iframe acknowledgement. */}
+      }catch(e){ }
       await new Promise(resolve=>setTimeout(resolve,350));
     }
     if(previewId===remotePhysicalPreviewId&&revision===remotePhysicalPreviewRevision)
@@ -1504,7 +1453,7 @@ function syncRemoteEditorHitTargets(scale){
   const frame=remoteLayoutFrame();
   try{
     const root=frame?.contentDocument?.documentElement;if(!root)return;
-    const inv=Math.max(.25,Math.min(4,1/Math.max(.1,Number(scale)||1)));
+    const inv=Math.max(.7,Math.min(4,1/Math.max(.1,Number(scale)||1)));
     root.style.setProperty('--ld-editor-label-size',(11*inv).toFixed(2)+'px');
     root.style.setProperty('--ld-editor-label-pad-y',(4*inv).toFixed(2)+'px');
     root.style.setProperty('--ld-editor-label-pad-x',(7*inv).toFixed(2)+'px');
@@ -1516,11 +1465,9 @@ function syncRemoteEditorHitTargets(scale){
   }catch(e){}
 }
 function fitRemoteLayoutPreview(){
-  if(remoteLayoutLiveEditing)return; // The live iframe keeps its existing 100%-size viewport and position.
+  if(remoteLayoutLiveEditing){LibreDisplayRuntime.getModule('remote').fitOwnerScreen();return;}
   const shell=document.getElementById('remote-layout-preview-shell'),stage=document.getElementById('remote-layout-preview-stage'),frame=document.getElementById('remote-layout-preview-frame');
   if(!shell?.classList.contains('show')||!stage||!frame||!remoteLayoutPreviewTarget)return;
-  // Physical CSS coordinates are never scaled to fit the remote browser.
-  // A smaller browser scrolls around the full-sized Pi canvas.
   const tw=remoteLayoutPreviewTarget.width,th=remoteLayoutPreviewTarget.height;
   primeRemoteLayoutFrameViewport(frame,remoteLayoutPreviewTarget);frame.style.left='0px';frame.style.top='0px';frame.style.transform='none';syncRemoteEditorHitTargets(1);
   const meta=document.getElementById('remote-layout-preview-meta');if(meta){const state=remoteLayoutPreviewTarget.online?'live physical display':(remoteLayoutPreviewTarget.persisted?'last physical kiosk heartbeat':'last reported physical display'),dpr=remoteLayoutPreviewTarget.dpr&&Math.abs(remoteLayoutPreviewTarget.dpr-1)>.01?` · DPR ${remoteLayoutPreviewTarget.dpr.toFixed(2)}`:'';meta.textContent=`${tw}×${th} physical CSS viewport${dpr} · ${state} · native 100% viewport · scroll to navigate`;}
@@ -1550,7 +1497,6 @@ async function openRemoteLayoutPreview(){
   const initialTarget=remoteLayoutTargetFromLiveFrame(),physical=initialTarget&&await remoteLiveApi?.preparePhysicalArrangeReference?.(shownFrame,initialTarget);
   if(session!==remoteLayoutPreviewSession)return;
   if(!physical?.ok){const detail='Arrange needs a fresh, matching physical Pi screenshot and geometry. '+(physical?.error||'Pi unavailable')+'. No layout was changed.';setRemotePhysicalParityStatus(detail,'warn');alert(detail);return;}
-  // The Pi compositor image is the visible scene; the iframe supplies only edit handles.
   shell.classList.add('show');shell.setAttribute('aria-hidden','false');
   if(meta)meta.textContent='Opening the current live dashboard for editing…';
   setRemotePhysicalParityStatus('Checking live frame','pending');
@@ -1576,10 +1522,9 @@ async function openRemoteLayoutPreview(){
     }
     remotePhysicalPreviewId=newRemotePhysicalPreviewId();remotePhysicalPreviewRevision=0;remotePhysicalVerifiedRevision=0;remotePhysicalVerifiedSignature='';
     remotePhysicalPreviewSignature='';remotePhysicalPreviewSeenSignature=JSON.stringify(remoteLayoutDraftState()||{});
-    if(meta)meta.textContent=`${target.width}×${target.height} · editing this exact live dashboard`;
+    remoteLiveApi.fitOwnerScreen();
     setRemotePhysicalParityStatus('Editing live scene · checking Pi','pending');
     activateRemoteLayoutProxy();syncRemoteLayoutEditorAffordances();scheduleRemoteLayoutProxySync(60);
-    // Verify the target again before starting the preview lease.
     void verifyLiveArrangePhysicalTarget(session,target);
     return true;
   };
@@ -1588,10 +1533,9 @@ async function openRemoteLayoutPreview(){
   alert('Arrange could not align the editor with the Pi. The Owner view has been restored. No changes were saved.');
 }
 async function verifyLiveArrangePhysicalTarget(session,liveTarget){
-  // The physical heartbeat is a verification task, never the Arrange entry gate.
   let authoritative=null;
   try{const rows=await readDisplayDevices();authoritative=targetViewportFromDevice(bestLayoutTargetDevice(rows));}
-  catch(_e){/* Keep the editor responsive during a server/heartbeat outage. */}
+  catch(_e){ }
   if(session!==remoteLayoutPreviewSession||!remoteLayoutLiveEditing)return;
   if(!authoritative||!authoritative.online||!authoritative.deviceId){
     setRemotePhysicalParityStatus('Pi unavailable · visual editing only · unverified','warn');return;
@@ -1611,7 +1555,6 @@ function closeRemoteLayoutPreview({preservePhysical=false}={}){
   remoteLayoutPreviewSession++;
   if(remoteLayoutLiveEditing){
     if(remoteLayoutLiveEditorActive()){
-      // The Close action is Cancel, not a hidden save or a destructive reload.
       try{remoteLayoutFrame()?.contentWindow?.LibreDisplayRuntime?.getModule?.('layout')?.cancelLayoutEditor?.();}catch(_e){}
     }
     remoteLayoutLiveEditing=false;remoteLayoutLiveSaveInFlight=false;remoteLayoutLiveCancelInFlight=false;
@@ -1652,9 +1595,6 @@ async function handleEmbeddedLayoutEditorAction(action){
   if(action==='cancelled'){closeRemoteLayoutPreview();openSetup(false);}
 }
 function notifyLayoutPreviewParent(action){
-  // The native Owner child can report an edit transaction, but only when its
-  // parent has explicitly entered live-scene Arrange. Never interfere with
-  // normal viewing, normal settings, or unrelated embedded dashboards.
   const nativeChild=bootstrapApi.PAGE_PARAMS.get('nativeLive')==='1';
   if(window.parent===window||(!LAYOUT_PREVIEW_MODE&&!nativeChild))return;
   if(nativeChild){
@@ -1679,7 +1619,6 @@ function stopLayoutEditorUi(){
   if(layer)layer.innerHTML='';closeBlockCatalog();document.getElementById('block-config-modal')?.classList.remove('show');layoutCustomBlocksDraft=[];layoutApi().layoutContentScaleDraft={};layoutApi().layoutElementStyleDraft={};layoutApi().layoutPartStyleDraft={};layoutApi().currentWeatherPartLayoutDraft={};layoutApi().currentWeatherLayoutDraft=cfg.currentWeatherLayout||'stacked';layoutApi().currentWeatherPartPointerState=null;layoutApi().layoutSelectedPart='whole';layoutApi().layoutSelectedPartKeys=[];layoutApi().layoutScaleEditActive=false;layoutApi().layoutStyleEditField='';layoutApi().layoutPartFineEditField='';layoutApi().layoutInspectorDragState=null;layoutApi().layoutSessionViewport=null;
   document.removeEventListener('pointermove',moveLayoutPointer);document.removeEventListener('pointerup',endLayoutPointer);
 }
-// Preserve the compatibility bridge for legacy bare-identifier callers.
 LibreDisplayRuntime.exposeModule("layout", {withArrangeEditor,physicalArrangeSaveAllowed,remoteLayoutFrame,remoteLayoutLiveCandidate,remoteLayoutTargetFromLiveFrame,verifyLiveArrangePhysicalTarget,remoteLayoutLiveEditorActive,remoteLayoutInnerDocument,remoteLayoutProxyRoot,remoteLayoutProxyCounterpart,remoteLayoutProxyMirrorElement,syncRemoteLayoutProxyUi,scheduleRemoteLayoutProxySync,activateRemoteLayoutProxy,deactivateRemoteLayoutProxy,handleRemoteLayoutProxyEvent,targetViewportFromDevice,bestLayoutTargetDevice,readDisplayDevices,requestFreshDisplayMetrics,fetchRemoteLayoutTarget,newRemotePhysicalPreviewId,setRemotePhysicalParityStatus,compareLayoutRenderSnapshots,pollRemotePhysicalParity,sendRemotePhysicalLayoutPreview,maybeQueueRemotePhysicalLayoutPreview,clearRemotePhysicalLayoutPreview,remoteLayoutPreviewUrl,primeRemoteLayoutFrameViewport,syncRemoteLayoutEditorAffordances,selectRemoteLayoutElement,syncRemoteEditorHitTargets,fitRemoteLayoutPreview,openRemoteLayoutPreview,closeRemoteLayoutPreview,reloadRemoteLayoutPreview,handleEmbeddedLayoutEditorAction,notifyLayoutPreviewParent,launchLayoutEditorFromSettings,stopLayoutEditorUi}, {
   "remoteLayoutProxyActive": {configurable:true,get:()=>remoteLayoutProxyActive,set:(value)=>{remoteLayoutProxyActive=value;}},
   "remoteLayoutLiveEditing": {configurable:true,get:()=>remoteLayoutLiveEditing},
@@ -1688,11 +1627,8 @@ LibreDisplayRuntime.exposeModule("layout", {withArrangeEditor,physicalArrangeSav
   "remoteLayoutPreviewSession": {configurable:true,get:()=>remoteLayoutPreviewSession,set:(value)=>{remoteLayoutPreviewSession=value;}}
 }, {globalFunctions:['remoteLayoutFrame','remoteLayoutInnerDocument','scheduleRemoteLayoutProxySync','selectRemoteLayoutElement','fitRemoteLayoutPreview','closeRemoteLayoutPreview','reloadRemoteLayoutPreview','notifyLayoutPreviewParent','launchLayoutEditorFromSettings','stopLayoutEditorUi'],globalStates:['remoteLayoutProxyActive']});
 }
-// End source section: /js/layout/remote.js
-// LibreDisplay source section: /js/layout/persistence.js
 {
 const layoutApi=()=>LibreDisplayRuntime.getModule("layout");
-// Arrange save/cancel/reset commands, keyboard nudging, and resize reconciliation.
 const {saveCfg}=LibreDisplayRuntime.getModule('config');
 const bootstrapApi=LibreDisplayRuntime.getModule('bootstrap');
 const {serverPath}=bootstrapApi;
@@ -1793,7 +1729,5 @@ function hexRgb(hex){
   const s=normalizeHexColor(hex,'#ffffff').slice(1);
   return {r:parseInt(s.slice(0,2),16),g:parseInt(s.slice(2,4),16),b:parseInt(s.slice(4,6),16)};
 }
-// Preserve the compatibility bridge for legacy bare-identifier callers.
 LibreDisplayRuntime.exposeModule("layout", {requestSavedLayoutDisplayApply,cancelLayoutEditor,resetLayoutEditorDraft,recoverSelectedLayoutItem,resetSelectedLayoutBlock,resetSavedBlockLayout,nudgeSelectedLayoutBlock,hexRgb}, {}, {globalFunctions:['cancelLayoutEditor','resetLayoutEditorDraft','recoverSelectedLayoutItem','resetSelectedLayoutBlock','resetSavedBlockLayout','nudgeSelectedLayoutBlock','hexRgb']});
 }
-// End source section: /js/layout/persistence.js

@@ -23,8 +23,6 @@ def clamp_float(value, lo, hi, default=0.0):
 def request_json(ctx, url, *, method='GET', headers=None, body=None, ok=(200,), max_bytes=2*1024*1024):
     status, rh, raw, final = ctx.request(url, method=method, headers=headers or {'User-Agent':'LibreDisplay integration'}, body=body, max_bytes=max_bytes)
     if status not in ok:
-        # Provider error bodies are intentionally not reflected into exceptions:
-        # some APIs echo request credentials or account details in error payloads.
         raise RuntimeError(f'HTTP {status}')
     if not raw:
         return {}, rh, final

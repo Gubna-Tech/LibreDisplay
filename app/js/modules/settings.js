@@ -1,7 +1,4 @@
-// LibreDisplay source section: /js/settings/index.js
 {
-// Settings shell, save/apply flow, session mode, and discovery.
-
 const systemApi=LibreDisplayRuntime.getModule('system');
 const {setProfileStatus,renderProfileSelect}=systemApi;
 const {loadDisplayEndpoints,loadRemoteInfo,loadCacheStatus,showSettingsInitializationError,clearSettingsInitializationError}=LibreDisplayRuntime.getModule('remote');
@@ -47,7 +44,6 @@ function bindCalendarAddonCustomization(){
     if(button.matches('[data-addon-item-reset]')){const row=button.closest('[data-addon-item]'),item=def.items.find(x=>x.key===row?.dataset.addonItem),title=row?.querySelector('[data-addon-item-title]'),color=row?.querySelector('[data-addon-item-color]'),categoryColor=editor.querySelector('[data-addon-category-color]')?.value||def.color;if(item&&title)title.value=item.title;if(color){color.value=item?.color||categoryColor;color.dataset.colorMode=item?.color?'custom':'category';}mark();}
   });
 }
-
 function bindMountedSettingsControls(){
   const lightweight=document.getElementById('s-lightweight-mode'),performanceMode=document.getElementById('s-animation-performance-mode'),pi3Refresh=document.getElementById('s-pi3-static-refresh');
   lightweight?.addEventListener('change',event=>LibreDisplayRuntime.getModule('settings').toggleLightweightMode?.(event.currentTarget.checked));
@@ -101,22 +97,15 @@ function requestCloseSetup(){
   if(systemApi.settingsDirty&&!confirm('Discard unsaved changes? Your dashboard will return to the last saved settings.'))return;
   closeSetup(true);
 }
-
 function restoreSavedSettingsPreview(){
   appearanceApi.settingsLayoutPresetKey='current';
   window.__uiPreviewCfg=null;configApi.alertRuntimeState=null;
-  // Always restore the Settings form itself, even when the modal is being closed.
-  // This prevents a discarded preset/template from becoming the starting point
-  // the next time Settings opens.
   setAppearanceForm(cfg);
-  // Restore the saved presentation immediately from in-memory data; do not wait
-  // for a provider/network refresh before rebuilding generated weather/calendar DOM.
   applyUiCustomization(cfg);
   if(configApi.wxData)renderWeather(configApi.wxData);
   renderCalendar(window.__lastCalendarEvents||[]);
   renderWeatherDetailsSettings();
   tick();
-  // Restart normal refresh timers after the synchronous rollback is visible.
   applySettings();
 }
 function closeSetup(revertPreview=true){
@@ -134,10 +123,8 @@ function closeSetup(revertPreview=true){
   setTimeout(()=>restartAlertScroller(),80);
 }
 function skipSetup(){closeSetup();}
-
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){setTimeout(ensureAlertMotionRunning,120);setTimeout(()=>autoDetectSoftwareUpdate('visible'),400);if(settingsPanelOpen()&&bootstrapApi.SESSION_ROLE==='owner')setTimeout(()=>loadSystemHealth(),250);}});
 window.addEventListener('resize',()=>setTimeout(ensureAlertMotionRunning,120));
-
 function openSetup(startWizard=false){
   closeQuickAccessMenu();
   if(settingsPreviewMode){returnToSettingsPreview();return;}
@@ -233,14 +220,12 @@ function openSetup(startWizard=false){
     systemApi.settingsInitializing=false;
   }
 }
-
 function updateBackgroundReserveEstimate(){
   const select=document.getElementById('s-bg-offline-reserve'),cap=Math.max(0,Number(select?.value)||0),out=document.getElementById('s-bg-offline-cache-estimate');
   if(!out)return;if(cap<=0){out.textContent='Offline reserve is off. The normal 10-image recovery cache remains available.';return;}
   const typical=Math.max(1,Math.floor(cap/4)),small=Math.max(1,Math.floor(cap/1.5)),large=Math.max(1,Math.floor(cap/8));
   out.textContent=`${cap} MB is roughly ${typical} typical 4 MB photos (${small} optimized 1.5 MB photos or ${large} high-resolution 8 MB photos). LibreDisplay keeps storage headroom and may stop early if the browser quota is tight.`;
 }
-
 function applySettings(){
   ensureCfgDefaults();
   configApi.staleCacheSources.clear();LibreDisplayRuntime.getModule('remote').updateOfflinePill();
@@ -272,9 +257,6 @@ function applySettings(){
   };
   if(cfg.backgroundSource!=='none'&&cfg.backgroundStartupPriority!==false){
     const backgroundDelay=Math.max(0,Number(cfg.backgroundStartupDelayMs)||0);
-    // Cached restore is a visual head start only. Never make the live source wait on
-    // CacheStorage/image decode: slower Pi 3 browsers can otherwise sit indefinitely
-    // with no background when a cache operation stalls.
     setTimeout(loadBackgroundSource,backgroundDelay);
     void backgrounds.restoreLastBackground(true).catch(()=>false);
   }else{
@@ -289,9 +271,6 @@ function applySettings(){
   configApi.alertTimer=performance.startManagedInterval('alert-refresh',weather.fetchWeatherAlerts,cfg.alertRefreshMin*60*1000,maintenanceOptions);
   try{LibreDisplayRuntime.getModule('settings').updateLightweightModeUi?.();LibreDisplayRuntime.getModule('settings').updateAnimationPerformanceUi?.();LibreDisplayRuntime.getModule('settings').updateDevicePerformanceGuide?.();}catch(_e){}
 }
-
-
-// Browser cursor fallback.
 async function loadSessionInfo(){
   try{
     const res=await resilientFetch(serverPath('/api/session-info'),{cache:'no-store'});
@@ -320,20 +299,12 @@ function revealSettingsCog(){
   setTimeout(()=>cog.classList.remove('cog-discover'),6500);
   try{localStorage.setItem('libredisplay_settings_hint_seen',String(seen+1));}catch(e){}
 }
-
-
-// Preserve the compatibility bridge for legacy bare-identifier callers.
 LibreDisplayRuntime.exposeModule("settings", {settingsDomMounted,mountSettings,unmountSettings,applySettingsSessionRoleVisibility,setSettingsPreviewReturnVisible,previewDashboardFromSettings,returnToSettingsPreview,requestCloseSetup,restoreSavedSettingsPreview,closeSetup,skipSetup,openSetup,applySettings,loadSessionInfo,revealSettingsCog,updateBackgroundReserveEstimate}, {
   "settingsPreviewMode": {configurable:true,get:()=>settingsPreviewMode,set:(value)=>{settingsPreviewMode=value;}}
 }, {globalFunctions:['previewDashboardFromSettings','returnToSettingsPreview','requestCloseSetup','closeSetup','openSetup','applySettings','loadSessionInfo','revealSettingsCog','updateBackgroundReserveEstimate'],globalStates:[]});
 }
-// End source section: /js/settings/index.js
-
-// LibreDisplay source section: /js/settings/navigation.js
 {
-// Settings tabs, section metadata, help registry, search, and navigation.
 const bootstrapApi=LibreDisplayRuntime.getModule('bootstrap');
-
 const SETTINGS_TABS=['overview','device','favorites','layout','look','backgrounds','calendars','holidays','weather','weatherfx','weatheralerts','nature','wildlife','companions','family','integrations','displaycare','displays','system'];
 const SETTINGS_TAB_TITLES={
   overview:'Home',
@@ -619,7 +590,6 @@ const SETTINGS_CONTROL_HELP={
   's-settings-search':'Searches setting names, section summaries, aliases and context-help text across every Settings category.',
   's-pi3-static-refresh':'On Pi 3 Automatic mode, the full weather/NatureScape scene stays still between refreshes so quality can remain high without continuous animation cost. The dog is repositioned with each scene refresh instead of walking between positions. Weather, severe-weather, leaves, grass and companion placement share this cadence; precipitation scenes suppress leaves and grass.'
 };
-
 function settingsControlLabel(control){
   if(!(control instanceof Element))return null;
   const escaped=window.CSS?.escape?CSS.escape(control.id||''):String(control.id||'').replace(/[^a-zA-Z0-9_-]/g,'');
@@ -696,11 +666,9 @@ function enhanceSettingsControlHelp(){
   const mount=document.getElementById('settings-mount');
   if(mount&&!settingsHelpObserver){settingsHelpObserver=new MutationObserver(records=>{if(records.some(r=>r.addedNodes?.length))queueMicrotask(()=>enhanceSettingsControlHelp(mount));});settingsHelpObserver.observe(mount,{childList:true,subtree:true});}
 }
-
 let activeSettingsTab='overview';
 let settingsViewMode='essential';
 let settingsSectionsEnhanced=false;
-
 function loadSettingsViewMode(){
   try{settingsViewMode=localStorage.getItem('libredisplay_settings_view')||'essential';}catch(e){settingsViewMode='essential';}
   if(!['essential','all'].includes(settingsViewMode))settingsViewMode='essential';
@@ -834,7 +802,6 @@ function applySettingsSectionVisibility(){
   buildSettingsSectionJump();
   updateSettingsPageHeader();
 }
-
 function switchSettingsTab(tab,scrollTop=true){
   const legacyTabs={content:'weather',naturescape:'nature'};tab=legacyTabs[tab]||tab;
   tab=SETTINGS_TABS.includes(tab)?tab:'overview';
@@ -859,7 +826,6 @@ function switchSettingsTab(tab,scrollTop=true){
     if(box)box.scrollTo({top:0,behavior:'smooth'});
   }
 }
-
 const SETTINGS_SEARCH_ALIASES={
   'settings-device-guide':'device hardware raspberry pi pi3 pi4 pi5 performance recommendations recommended settings gpu fps display tuning',
   'settings-pi3-static':'pi3 raspberry pi 3 static still scene refresh cadence leaves clouds dog performance quality interval',
@@ -1092,8 +1058,6 @@ function filterSettings(value){
 function clearSettingsSearch(){
   const search=document.getElementById('s-settings-search');if(search)search.value='';resetSettingsSearchUi({restore:true,focus:true});
 }
-
-// Preserve the compatibility bridge for legacy bare-identifier callers.
 LibreDisplayRuntime.exposeModule("settings", {updateSettingsPageHeader,settingsControlLabel,cleanSettingsLabelText,makeSettingsHelpButton,settingsControlTitle,settingsControlContext,settingsFallbackHelp,enhanceSettingsControlHelp,loadSettingsViewMode,setSettingsViewMode,enhanceSettingsNavGroups,setSettingsNavGroupCollapsed,expandActiveSettingsNavGroup,enhanceSettingsRangeGroups,setSettingsRangeGroupExpanded,revealSettingsRangeTarget,enhanceSettingsSections,saveCollapsedSettingsSections,toggleSettingsSection,setAllSettingsSectionsCollapsed,settingsSectionRoleAllowed,visibleSettingsSectionsForTab,buildSettingsMobileCategory,buildSettingsSectionDirectory,buildSettingsSectionJump,jumpToSettingsSection,applySettingsSectionVisibility,switchSettingsTab,settingsSectionSearchText,settingsSearchControlText,openSettingsSearchResult,filterSettings,clearSettingsSearch}, {
   "SETTINGS_TABS": {configurable:true,get:()=>SETTINGS_TABS},
   "SETTINGS_TAB_TITLES": {configurable:true,get:()=>SETTINGS_TAB_TITLES},
@@ -1107,16 +1071,11 @@ LibreDisplayRuntime.exposeModule("settings", {updateSettingsPageHeader,settingsC
   "SETTINGS_SEARCH_ALIASES": {configurable:true,get:()=>SETTINGS_SEARCH_ALIASES}
 }, {globalFunctions:['enhanceSettingsControlHelp','loadSettingsViewMode','setSettingsViewMode','enhanceSettingsSections','setAllSettingsSectionsCollapsed','jumpToSettingsSection','switchSettingsTab','openSettingsSearchResult','filterSettings','clearSettingsSearch'],globalStates:[]});
 }
-// End source section: /js/settings/navigation.js
-
-// LibreDisplay source section: /js/settings/actions.js
 {
 const bootstrapApi=LibreDisplayRuntime.getModule('bootstrap');
 const configApi=LibreDisplayRuntime.getModule('config');
 const settingsApi=()=>LibreDisplayRuntime.getModule("settings");
 const {resilientFetch}=LibreDisplayRuntime.getModule('shared');
-// Settings connection checks, quick access, refresh, and fullscreen controls.
-
 const {readCalendarInputs,syncCalendarEditorRows}=LibreDisplayRuntime.getModule('onboarding');
 const {loadFolderBackgrounds,loadStockBackground,loadPhotos}=LibreDisplayRuntime.getModule('backgrounds');
 const calendarApi=LibreDisplayRuntime.getModule('calendar');
@@ -1133,7 +1092,6 @@ async function testCalendarInputs(){
   updateCalStatusUI();
   await Promise.all(calendars.map((c,i)=>fetchCal(c,i,{preferFormUrl:true})));
 }
-
 async function testSingleCalendarSource(id){
   syncCalendarEditorRows();
   const row=configApi.calendarEditorRows.find(c=>c.id===id);
@@ -1143,7 +1101,6 @@ async function testSingleCalendarSource(id){
   updateCalStatusUI();
   await fetchCal(row,0,{preferFormUrl:true});
 }
-
 let quickAccessMenuOpen=false;
 function positionQuickAccessMenu(){const cog=document.getElementById('cog'),menu=document.getElementById('quick-access-menu');if(!cog||!menu)return;const r=cog.getBoundingClientRect(),gap=9;menu.style.left=menu.style.right=menu.style.top=menu.style.bottom='auto';if(r.left>window.innerWidth/2)menu.style.right=Math.max(10,window.innerWidth-r.right)+'px';else menu.style.left=Math.max(10,r.left)+'px';if(r.top>window.innerHeight/2)menu.style.bottom=Math.max(10,window.innerHeight-r.top+gap)+'px';else menu.style.top=Math.max(10,r.bottom+gap)+'px';}
 function closeQuickAccessMenu(){quickAccessMenuOpen=false;const menu=document.getElementById('quick-access-menu'),cog=document.getElementById('cog');menu?.classList.remove('show');menu?.setAttribute('aria-hidden','true');cog?.setAttribute('aria-expanded','false');}
@@ -1177,7 +1134,6 @@ function quickAccessFullscreen(){closeQuickAccessMenu();requestDeviceDisplayMode
 function toggleLayoutShortcuts(force){const panel=document.getElementById('layout-shortcuts-panel');if(!panel)return;const show=typeof force==='boolean'?force:!panel.classList.contains('show');panel.classList.toggle('show',show);panel.setAttribute('aria-hidden',show?'false':'true');}
 document.addEventListener('pointerdown',e=>{const menu=document.getElementById('quick-access-menu');if(quickAccessMenuOpen&&!menu?.contains(e.target)&&e.target!==document.getElementById('cog'))closeQuickAccessMenu();});
 window.addEventListener('resize',()=>{if(quickAccessMenuOpen)positionQuickAccessMenu();});
-
 function refreshDataNow(){
   fetchWeather();
   fetchWeatherAlerts();
@@ -1186,7 +1142,6 @@ function refreshDataNow(){
   else if(cfg.backgroundSource==='folders'&&cfg.mediaFolders?.length)loadFolderBackgrounds(cfg.mediaFolders,cfg.mediaRecursive);
   else if(cfg.backgroundSource==='google'&&cfg.photosUrl)loadPhotos(cfg.photosUrl);
 }
-
 async function requestDeviceDisplayMode(mode){
   const target=mode==='windowed'?'windowed':'kiosk';
   try{
@@ -1207,7 +1162,6 @@ async function enterFullscreen(){
     if(!document.fullscreenElement&&document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();
   }catch(e){console.warn('fullscreen request failed',e);}
 }
-
 function layoutShortcutTypingTarget(target){const field=target?.closest?.('input,textarea,select,[contenteditable="true"]');if(!field)return false;if(field.matches?.('input[type="checkbox"],input[type="radio"],input[type="button"],input[type="submit"],input[type="reset"]'))return false;return true;}
 function layoutShortcutNativeActivationTarget(target){return !!target?.closest?.('button,a[href],[role="button"],input[type="checkbox"],input[type="radio"],input[type="button"],input[type="submit"],input[type="reset"]');}
 document.addEventListener('keydown',e=>{
@@ -1258,21 +1212,13 @@ document.addEventListener('keydown',e=>{
     e.preventDefault();document.getElementById('s-settings-search')?.focus();return;
   }
 });
-
-
-// Preserve the compatibility bridge for legacy bare-identifier callers.
 LibreDisplayRuntime.exposeModule("settings", {testCalendarInputs,testSingleCalendarSource,positionQuickAccessMenu,closeQuickAccessMenu,toggleQuickAccessMenu,quickAccessArrange,quickAccessAddBlock,quickAccessSettings,quickAccessIntegrations,updateLightweightModeUi,updateAnimationPerformanceUi,updateDevicePerformanceGuide,setPi3StaticSceneRefresh,setAnimationPerformanceMode,setLightweightMode,toggleLightweightMode,quickAccessToggleLightweight,startSettingsAnimationDiagnostics,stopSettingsAnimationDiagnostics,quickAccessRefresh,quickAccessUseDevice,quickAccessFullscreen,toggleLayoutShortcuts,refreshDataNow,requestDeviceDisplayMode,enterFullscreen}, {
   "quickAccessMenuOpen": {configurable:true,get:()=>quickAccessMenuOpen,set:(value)=>{quickAccessMenuOpen=value;}}
 }, {globalFunctions:['testCalendarInputs','testSingleCalendarSource','closeQuickAccessMenu','toggleQuickAccessMenu','quickAccessArrange','quickAccessAddBlock','quickAccessSettings','quickAccessIntegrations','quickAccessRefresh','quickAccessUseDevice','quickAccessFullscreen','toggleLayoutShortcuts','refreshDataNow','requestDeviceDisplayMode','enterFullscreen'],globalStates:[]});
 }
-// End source section: /js/settings/actions.js
-
-// LibreDisplay source section: /js/settings/interactions.js
 {
 const settingsStateApi=()=>LibreDisplayRuntime.getModule('settings');
 const systemApi=LibreDisplayRuntime.getModule('system');
-// Cursor, wheel, unsaved-change, and contextual-help interactions.
-
 const CURSOR_HIDE_DELAY_MS=2000;
 let cursorHideTimer=null;
 function hideDashboardCursor(){
@@ -1291,8 +1237,6 @@ function initCursorAutoHide(){
   window.addEventListener('blur',hideDashboardCursor);
 }
 initCursorAutoHide();
-
-// Keep modified wheel input inside Settings instead of changing page zoom.
 function settingsWheelScrollerFrom(target,deltaY){
   const setup=document.getElementById('setup');
   const box=setup?.querySelector('.setup-box');
@@ -1322,7 +1266,6 @@ function initSettingsWheelGuard(){
   },{passive:false});
 }
 initSettingsWheelGuard();
-
 let activeContextHelpTip=null;
 let contextHelpPinned=false;
 let contextHelpHideTimer=null;
@@ -1426,11 +1369,7 @@ function resetSettingsSection(sectionId){const section=document.getElementById(s
 function enhanceSettingsSectionResets(){document.querySelectorAll('.s-section[data-settings-tab]').forEach(section=>{if(SETTINGS_SECTION_RESET_EXCLUDED.has(section.id)||section.querySelector(':scope > .settings-section-reset'))return;const controls=settingsSectionResetControls(section),special=section.id==='settings-weather-details';if(!controls.length&&!special)return;const btn=document.createElement('button');btn.type='button';btn.className='settings-section-reset';btn.textContent='Reset';btn.setAttribute('aria-label',`Reset ${section.querySelector(':scope > h3')?.childNodes[0]?.textContent?.trim()||'section'} to LibreDisplay defaults`);btn.title='Reset only this section to LibreDisplay defaults';btn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();resetSettingsSection(section.id);});section.appendChild(btn);});}
 function enhanceSettingsHealthHelp(){for(const [valueId,help] of Object.entries(SETTINGS_HEALTH_HELP)){const value=document.getElementById(valueId),card=value?.closest('.health-card'),label=card?.querySelector('.health-label');if(!label||label.querySelector('.help-tip'))continue;const title=String(label.textContent||'Health status').trim();const make=settingsStateApi().makeSettingsHelpButton;label.appendChild(make?make(title,help,true):Object.assign(document.createElement('button'),{type:'button',className:'help-tip settings-auto-help',textContent:'?'}));const tip=label.querySelector('.help-tip:last-child');if(tip&&!tip.dataset.help){tip.dataset.help=help;tip.dataset.helpTitle=title;tip.setAttribute('aria-label',`${title} help`);tip.setAttribute('aria-expanded','false');tip.setAttribute('aria-controls','context-help-popover');}}}
 function enhanceSettingsSectionPolish(){enhanceSettingsSectionResets();enhanceSettingsHealthHelp();}
-
 window.addEventListener('beforeunload',e=>{const setup=document.getElementById('setup');if(systemApi.settingsDirty&&(settingsStateApi().settingsPreviewMode||(setup&&!setup.classList.contains('hidden')))){e.preventDefault();e.returnValue='';}});
-
-
-// Preserve the compatibility bridge for legacy bare-identifier callers.
 LibreDisplayRuntime.exposeModule("settings", {hideDashboardCursor,showDashboardCursorTemporarily,initCursorAutoHide,settingsWheelScrollerFrom,initSettingsWheelGuard,positionContextHelp,showContextHelp,hideContextHelp,scheduleHideContextHelp,initContextHelp,settingsSectionResetControls,restoreSettingsControlDefault,resetSettingsSection,enhanceSettingsSectionResets,enhanceSettingsHealthHelp,enhanceSettingsSectionPolish}, {
   "CURSOR_HIDE_DELAY_MS": {configurable:true,get:()=>CURSOR_HIDE_DELAY_MS},
   "cursorHideTimer": {configurable:true,get:()=>cursorHideTimer,set:(value)=>{cursorHideTimer=value;}},
@@ -1439,30 +1378,17 @@ LibreDisplayRuntime.exposeModule("settings", {hideDashboardCursor,showDashboardC
   "contextHelpHideTimer": {configurable:true,get:()=>contextHelpHideTimer,set:(value)=>{contextHelpHideTimer=value;}}
 }, {globalFunctions:['hideContextHelp'],globalStates:[]});
 }
-// End source section: /js/settings/interactions.js
-
-// LibreDisplay source section: /js/settings/accounts.js
 {
-// Owner-managed local account administration.
 const bootstrapApi=LibreDisplayRuntime.getModule('bootstrap');
 const {serverPath}=bootstrapApi;
 const {escHtml,resilientFetch}=LibreDisplayRuntime.getModule('shared');
-
-
 async function loadLocalAccounts(){const host=document.getElementById('account-list'),status=document.getElementById('account-status');if(!host||bootstrapApi.SESSION_ROLE!=='owner')return;try{const r=await resilientFetch(serverPath('/api/users'),{cache:'no-store'}),d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||('HTTP '+r.status));const rows=Array.isArray(d.users)?d.users:[];host.innerHTML=rows.length?rows.map(u=>`<div class="account-row"><b>${escHtml(u.username)}</b><span>${escHtml(u.role)}</span><span class="account-endpoints">${escHtml(u.role==='owner'?'All displays':(u.endpoints||[]).join(', ')||'No displays')}</span><span><button class="btn-util" type="button" data-ld-action-click="settings.editLocalAccount" data-ld-action-args="${escHtml(JSON.stringify([u.username,u.role,(u.endpoints||[]).join(',')]))}">Edit</button> <button class="btn-util" type="button" data-ld-action-click="settings.deleteLocalAccount" data-ld-action-args="${escHtml(JSON.stringify([u.username]))}">Delete</button></span></div>`).join(''):'<div class="settings-note">No named accounts yet. The local display and authorized Owner devices remain Owner access.</div>';if(status)status.textContent='';}catch(e){if(status)status.textContent='Could not load accounts: '+(e.message||e);}}
 function editLocalAccount(username,role,endpoints){const u=document.getElementById('account-username'),r=document.getElementById('account-role'),e=document.getElementById('account-endpoints'),p=document.getElementById('account-password');if(u)u.value=username;if(r)r.value=role;if(e)e.value=endpoints;if(p)p.value='';}
 async function saveLocalAccount(action){const status=document.getElementById('account-status');try{const username=(document.getElementById('account-username')?.value||'').trim(),role=document.getElementById('account-role')?.value||'viewer',password=document.getElementById('account-password')?.value||'',endpoints=(document.getElementById('account-endpoints')?.value||'').split(',').map(x=>x.trim()).filter(Boolean);const body={action,username,role,endpoints};if(password)body.password=password;const r=await resilientFetch(serverPath('/api/users'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'}),d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw new Error(d.error||('HTTP '+r.status));if(status)status.textContent=action==='create'?'Account created.':'Account updated. Existing sessions for that user are invalidated when the password changes.';document.getElementById('account-password').value='';await loadLocalAccounts();}catch(e){if(status)status.textContent='Could not save account: '+(e.message||e);}}
 async function deleteLocalAccount(username){if(!confirm(`Delete local account “${username}”?`))return;const status=document.getElementById('account-status');try{const r=await resilientFetch(serverPath('/api/users'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',username}),cache:'no-store'}),d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw new Error(d.error||('HTTP '+r.status));if(status)status.textContent='Account deleted and its active sessions invalidated.';await loadLocalAccounts();}catch(e){if(status)status.textContent='Could not delete account: '+(e.message||e);}}
-
-
-// Preserve the compatibility bridge for legacy bare-identifier callers.
 LibreDisplayRuntime.exposeModule("settings", {loadLocalAccounts,editLocalAccount,saveLocalAccount,deleteLocalAccount}, {}, {globalFunctions:['loadLocalAccounts','editLocalAccount','saveLocalAccount','deleteLocalAccount']});
 }
-// End source section: /js/settings/accounts.js
-
-// LibreDisplay source section: /js/settings/delegated-events.js
 {
-// CSP-safe replacement for the legacy dashboard event attributes. The HTML carries inert IDs; executable code lives only in this external script.
 const DASHBOARD_EVENT_HANDLERS=Object.freeze({
   h001:function(event){requestCloseSetup()},
   h002:function(event){filterSettings(this.value)},
@@ -1758,4 +1684,3 @@ bindDelegatedDashboardEvents();
 document.addEventListener('click',handleExpandableSummaryClick);
 LibreDisplayRuntime.exposeModule('settings',{handleDelegatedDashboardEvent,bindDelegatedDashboardEvents,resolveDelegatedAction,handleExpandableSummaryClick}, {}, {globals:false});
 }
-// End source section: /js/settings/delegated-events.js

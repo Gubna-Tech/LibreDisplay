@@ -1,7 +1,4 @@
-// LibreDisplay source section: /js/backgrounds/google-photos.js
 {
-// Google Photos shared-album parsing and pagination.
-
 const {serverPath}=LibreDisplayRuntime.getModule('bootstrap');const {resilientFetch}=LibreDisplayRuntime.getModule('shared');
 function decodeGoogleMarkup(text){
   let out=String(text||'');
@@ -22,11 +19,9 @@ function decodeGoogleMarkup(text){
   }
   return out;
 }
-
 function googlePhotoRequestSize(quality='auto',viewportWidth=0,viewportHeight=0,dpr=1){
   const sizes={1080:[1920,1080],1440:[2560,1440],'4k':[3840,2160],'8k':[7680,4320]};
   if(sizes[quality])return sizes[quality];
-  // Use the physical dashboard browser's viewport density; do not force 8K on a 1080p Pi.
   const pixelWidth=Math.max(0,Number(viewportWidth)||0)*Math.min(4,Math.max(1,Number(dpr)||1));
   const pixelHeight=Math.max(0,Number(viewportHeight)||0)*Math.min(4,Math.max(1,Number(dpr)||1));
   if(pixelWidth>3840||pixelHeight>2160)return sizes['8k'];
@@ -38,7 +33,6 @@ function googlePhotoSizedUrl(raw){
   let u=decodeGoogleMarkup(raw).trim();
   if(!u)return '';
   u=u.replace(/[\\"'`,;]+$/,'');
-
   const cut=u.search(/[?#]/);
   let base=cut>=0?u.slice(0,cut):u;
   const tail=cut>=0?u.slice(cut):'';
@@ -49,24 +43,19 @@ function googlePhotoSizedUrl(raw){
   const [w,h]=googlePhotoRequestSize(cfg?.googlePhotoQuality||'auto',typeof window==='undefined'?1920:window.innerWidth,typeof window==='undefined'?1080:window.innerHeight,typeof devicePixelRatio==='undefined'?1:devicePixelRatio);
   return base+'=w'+w+'-h'+h+'-no'+tail;
 }
-
 const GOOGLE_PHOTOS_MAX_ITEMS=1000;
-
 function extractGooglePhotoUrls(html){
   const decoded=decodeGoogleMarkup(html);
   const candidates=[];
-
   const detailRx=/(https:\/\/(?:lh[3-6]\.googleusercontent\.com|lh3\.ggpht\.com)\/[^\s"'<>\)\]\[,]+)["']?\s*,\s*(\d{2,5})\s*,\s*(\d{2,5})/gi;
   for(const m of decoded.matchAll(detailRx)){
     const w=Number(m[2]), h=Number(m[3]);
     if(w>=500&&h>=300)candidates.push(m[1]);
   }
-
   if(!candidates.length){
     const broadRx=/https:\/\/(?:lh[3-6]\.googleusercontent\.com|lh3\.ggpht\.com)\/[^\s"'<>\)\]]+/gi;
     for(const m of decoded.matchAll(broadRx))candidates.push(m[0]);
   }
-
   const seen=new Set();
   const out=[];
   for(const raw of candidates){
@@ -78,7 +67,6 @@ function extractGooglePhotoUrls(html){
   }
   return out;
 }
-
 function googleBalancedArrayAt(text,start){
   text=String(text||'');
   if(text[start]!=='[')return '';
@@ -100,7 +88,6 @@ function googleBalancedArrayAt(text,start){
   }
   return '';
 }
-
 function googleTopLevelArrayItems(raw){
   raw=String(raw||'').trim();
   if(raw[0]!=='['||raw[raw.length-1]!==']')return [];
@@ -126,14 +113,12 @@ function googleTopLevelArrayItems(raw){
   out.push(raw.slice(start,-1).trim());
   return out;
 }
-
 function googleTokenFromDataArray(raw){
   const parts=googleTopLevelArrayItems(raw);
   if(parts.length<3)return null;
   const m=/^["']([A-Za-z0-9_-]{1,4096})["']$/.exec(parts[2]||'');
   return m?m[1]:null;
 }
-
 function extractGoogleInitialPageToken(html){
   const text=String(html||'');
   const callbackRx=/AF_initDataCallback\(/g;
@@ -164,12 +149,10 @@ function extractGoogleInitialPageToken(html){
   }
   return null;
 }
-
 function extractGooglePageRequest(html){
   const m=/snAcKc[^}]*?request:\s*\[\s*"([A-Za-z0-9_-]+)"\s*,\s*null\s*,\s*null\s*,\s*"([A-Za-z0-9_-]+)"/s.exec(String(html||''));
   return m?{albumKey:m[1],authKey:m[2]}:null;
 }
-
 function extractGooglePhotoUrlsFromData(dataObj){
   const root=dataObj&&Array.isArray(dataObj.data)?dataObj.data:dataObj;
   const out=[],seen=new Set();
@@ -193,7 +176,6 @@ function extractGooglePhotoUrlsFromData(dataObj){
   }
   return out;
 }
-
 function parseGoogleBatchPage(body){
   let text=String(body||'').trimStart();
   if(text.startsWith(")]}'"))text=text.slice(4).trimStart();
@@ -212,7 +194,6 @@ function parseGoogleBatchPage(body){
     return null;
   }
 }
-
 async function fetchGoogleAlbumPage(request,pageToken){
   const q=new URLSearchParams({albumKey:request.albumKey,authKey:request.authKey,pageToken});
   const res=await resilientFetch(serverPath('/gphotos-page?'+q.toString()),{cache:'no-store'},{timeoutMs:35000,retry:false});
@@ -225,7 +206,6 @@ async function fetchGoogleAlbumPage(request,pageToken){
   if(!page)throw new Error('Could not parse a Google Photos continuation page');
   return page;
 }
-
 async function extractAllGooglePhotoUrls(html){
   const merged=[];
   const seen=new Set();
@@ -239,12 +219,10 @@ async function extractAllGooglePhotoUrls(html){
   };
   add(extractGooglePhotoUrls(html));
   if(merged.length>=GOOGLE_PHOTOS_MAX_ITEMS)return {urls:merged,paginated:false,limitReached:true,pages:1};
-
   let token=extractGoogleInitialPageToken(html);
   if(!token)return {urls:merged,paginated:false,limitReached:false,pages:1};
   const request=extractGooglePageRequest(html);
   if(!request)throw new Error('Google Photos provided another page, but LibreDisplay could not read the pagination request. Reload the album or update LibreDisplay.');
-
   let pages=1;
   const seenTokens=new Set();
   while(token&&merged.length<GOOGLE_PHOTOS_MAX_ITEMS){
@@ -257,17 +235,11 @@ async function extractAllGooglePhotoUrls(html){
   }
   return {urls:merged,paginated:pages>1,limitReached:merged.length>=GOOGLE_PHOTOS_MAX_ITEMS,pages};
 }
-
-
 LibreDisplayRuntime.exposeModule("backgrounds", {decodeGoogleMarkup,googlePhotoRequestSize,googlePhotoSizedUrl,extractGooglePhotoUrls,googleBalancedArrayAt,googleTopLevelArrayItems,googleTokenFromDataArray,extractGoogleInitialPageToken,extractGooglePageRequest,extractGooglePhotoUrlsFromData,parseGoogleBatchPage,fetchGoogleAlbumPage,extractAllGooglePhotoUrls}, {
   "GOOGLE_PHOTOS_MAX_ITEMS": {configurable:true,get:()=>GOOGLE_PHOTOS_MAX_ITEMS}
 }, {globals:false});
 }
-// End source section: /js/backgrounds/google-photos.js
-
-// LibreDisplay source section: /js/backgrounds/media.js
 {
-// Background media helpers for still images, HTML5 video, and raw Motion JPEG streams.
 const {serverPath}=LibreDisplayRuntime.getModule('bootstrap');
 const VIDEO_EXTENSIONS=new Set(['.mp4','.webm','.ogv','.m4v','.mov']);
 const MJPEG_EXTENSIONS=new Set(['.mjpg','.mjpeg','.mpjpg']);
@@ -318,12 +290,7 @@ document.addEventListener('click',event=>{if(event.target?.closest?.('#s-bg-diag
 window.addEventListener('resize',()=>{if(document.getElementById('s-bg-resolution-status'))refreshBackgroundResolutionStatus();});
 LibreDisplayRuntime.exposeModule('backgrounds',{VIDEO_EXTENSIONS,MJPEG_EXTENSIONS,MOTION_IMAGE_EXTENSIONS,backgroundMediaPath,backgroundMediaKind,backgroundMediaIsMotion,backgroundMediaAssetUrl,backgroundLayerMedia,backgroundMediaHasVisual,resetBackgroundLayerMedia,activateBackgroundLayerMedia,deactivateBackgroundLayerMedia,backgroundTransitionMask,resetBackgroundTransitionMask,animateBackgroundTransitionMask,loadBackgroundMedia,backgroundDecodedResolution,refreshBackgroundResolutionStatus},{},{globalFunctions:[],globalStates:[]});
 }
-// End source section: /js/backgrounds/media.js
-
-// LibreDisplay source section: /js/backgrounds/startup-recovery.js
 {
-// A transient source or image failure must not require the viewer to press Refresh.
-// Back off only while there is no usable visible photo; never disturb a working display.
 let backgroundRecoveryTimer=null,backgroundRecoveryAttempt=0,recoveryCycle=0,backgroundRecoverySource='';
 function currentBackgroundCfg(){return LibreDisplayRuntime.getModule('config').cfg;}
 const BACKGROUND_RECOVERY_DELAYS_MS=[2500,6000,12000,30000,60000];
@@ -355,11 +322,7 @@ function backgroundRecoveryCycle(){return recoveryCycle;}
 function backgroundRecoveryPending(){return !!backgroundRecoveryTimer;}
 LibreDisplayRuntime.exposeModule('backgrounds',{stopBackgroundRecovery,visibleBackgroundReady,scheduleBackgroundRecovery,backgroundRecoveryCycle,backgroundRecoveryPending},{},{globalFunctions:[],globalStates:[]});
 }
-// End source section: /js/backgrounds/startup-recovery.js
-
-// LibreDisplay source section: /js/backgrounds/index.js
 {
-// Background sources, local folders, preload, transition, and rotation runtime.
 const configApi=LibreDisplayRuntime.getModule('config');
 const performanceApi=LibreDisplayRuntime.getModule('performance');
 const {serverPath}=LibreDisplayRuntime.getModule('bootstrap');
@@ -651,8 +614,6 @@ function prepareUpcomingBackgroundNow(){
     idx=configApi.bgIdx;
     while(idx===configApi.bgIdx)idx=Math.floor(Math.random()*configApi.bgImages.length);
   }else if(cfg.photoOrder==='shuffle'&&configApi.bgIdx>=configApi.bgImages.length-1){
-    // The next shuffle order is intentionally chosen only when rotation occurs.
-    // The current image remains visible while that boundary image loads.
     clearBackgroundPrepared(false);return;
   }else{
     idx=(configApi.bgIdx+1)%configApi.bgImages.length;
@@ -674,8 +635,6 @@ async function revealBackgroundLayer(layer,remoteUrl){
   try{
     const active=activeBackgroundLayer(),hasCurrent=!!(active&&active.classList.contains('show')&&backgroundMediaHasVisual(active)),prewarmed=!!(hasCurrent&&smoothBackgroundRuntime()&&layer!==active&&layer.classList.contains('ld-bg-prewarmed'));await activateBackgroundLayerMedia(layer);
     if(prewarmed){
-      // Keep the next decoded still fully rendered underneath and animate only the outgoing image.
-      // This produces a true visual crossfade without a dark dip or two simultaneous opacity animations.
       const fadeStarted=performance.now();resetBackgroundTransitionMask(active);resetBackgroundTransitionMask(layer);layer.style.opacity='';active.style.opacity='';layer.style.zIndex='0';active.style.zIndex='1';layer.classList.add('ld-bg-prewarmed');
       const revealFramed=await boundedBackgroundFrames();if(!revealFramed){layer.classList.remove('ld-bg-prewarming','ld-bg-prewarmed','ld-bg-transitioning','ld-bg-retiring','ld-bg-retired');layer.classList.add('ld-bg-prepared');layer.style.zIndex='0';active.style.zIndex='1';active.style.willChange='';active.classList.add('show');backgroundRuntime.transitionAborts++;backgroundRuntimeEvent('reveal-frame-timeout',{layer:layer.id||''});return false;}const outgoingAnimation=await fadeOutgoingBackgroundLayer(active);if(!outgoingAnimation){layer.classList.remove('ld-bg-prewarming','ld-bg-prewarmed','ld-bg-transitioning','ld-bg-retiring','ld-bg-retired');layer.classList.add('ld-bg-prepared');layer.style.zIndex='0';active.style.zIndex='1';active.classList.add('show');return false;}
       configApi.bgActiveLayerId=layer.id;layer.style.zIndex='1';active.style.zIndex='0';
@@ -764,14 +723,12 @@ async function loadPhotos(albumUrl){
     if(sourceSerial!==configApi.bgSourceSerial)return;
     const firstPage=extractGooglePhotoUrls(html);let firstReveal=null;
     if(firstPage.length){
-      // Do not hold the first visible image behind slow or failing pagination.
       configApi.bgSourceImages=firstPage;prepareBackgroundOrder(firstPage,false);
       if(!visibleBackgroundReady())configApi.bgIdx=(configApi.bgIdx+backgroundRecoveryCycle()*4)%configApi.bgImages.length;firstReveal=showBg(configApi.bgIdx,0,sourceSerial);
     }
     let album;try{album=await extractAllGooglePhotoUrls(html);}
     catch(error){
       if(!firstPage.length)throw error;
-      // The first page remains usable even if Google's continuation endpoint fails.
       console.warn('Google Photos continuation unavailable; displaying first page',error);album={urls:firstPage,paginated:false,pages:1,limitReached:false,partial:true};
       scheduleGoogleProviderRecovery(albumUrl);
     }
@@ -911,17 +868,12 @@ function updateBackgroundSourceUI(){
   const custom=document.getElementById('stock-custom-row');
   if(custom)custom.style.display=source==='stock'&&document.getElementById('s-stock-category')?.value==='custom'?'':'none';
 }
-// Preserve the compatibility bridge for legacy bare-identifier callers.
 LibreDisplayRuntime.exposeModule("backgrounds", {BACKGROUND_SOURCE_PRIVACY,backgroundSourcePrivacy,backgroundPrivacyText,backgroundSourceFingerprint,rememberLastBackground,persistLastBackgroundAsset,clearLastBackgroundAsset,loadCachedLastBackground,restoreLastBackground,localProxyUrl,backgroundAssetUrl,backgroundCacheIndex,saveBackgroundCacheIndex,cacheableStillBackground,backgroundReserveCandidateLimit,backgroundCacheBudgetBytes,cachedResponseBytes,enforceBackgroundCacheBudget,trimBackgroundCache,backgroundCacheYield,waitForBackgroundCacheQuiet,cacheBackgroundAsset,fillBackgroundCaches,scheduleBackgroundCacheFill,loadBackgroundFromCache,restoreBackgroundsFromOfflineCache,mediaFoldersFromText,mediaFoldersFromForm,loadMediaFolderBrowser,openMediaFolderBrowser,browseMediaParent,addCurrentMediaFolder,loadFolderBackgrounds,scanFolderBackgroundsFromForm,setBackgroundStatus,shuffledCopy,prepareBackgroundOrder,chooseNextBackgroundIndex,nextBackgroundIndex,backgroundLayerById,backgroundLayerImage,activeBackgroundLayer,inactiveBackgroundLayer,backgroundTransitionDurationMs,nextAnimationFrame,waitForBackgroundLayerVisible,clearBackgroundPrepared,clearBackgroundLayers,loadBackgroundIntoLayer,prewarmBackgroundLayer,preloadBackgroundIndex,prepareUpcomingBackgroundNow,prepareUpcomingBackground,revealBackgroundLayer,scheduleBackgroundRotation,stockSearchTerm,loadStockBackground,loadPhotos,formatBackgroundInterval,showBg,nextBackgroundNow,reshuffleBackgroundNow,reloadBackgroundNow,disableBackgroundSource,updateBackgroundSourceUI,backgroundRuntimeSnapshot,backgroundRuntimeEvent,googleProviderCacheStale,scheduleGoogleProviderRecovery,revalidateGooglePhotosProvider,stopGoogleProviderRecovery}, {
   "bgTimer": {configurable:true,get:()=>bgTimer,set:(value)=>{bgTimer=value;}},"backgroundPrewarmTimer": {configurable:true,get:()=>backgroundPrewarmTimer,set:(value)=>{backgroundPrewarmTimer=value;}},
   "mediaBrowsePath": {configurable:true,get:()=>mediaBrowsePath,set:(value)=>{mediaBrowsePath=value;}}
 }, {globalFunctions:['openMediaFolderBrowser','browseMediaParent','addCurrentMediaFolder','scanFolderBackgroundsFromForm','nextBackgroundNow','reshuffleBackgroundNow','reloadBackgroundNow','updateBackgroundSourceUI'],globalStates:[]});
 }
-// End source section: /js/backgrounds/index.js
-
-// LibreDisplay source section: /js/backgrounds/portable.js
 {
-// Portable still-background migration for cross-device settings/backup restore.
 const portableConfigApi=LibreDisplayRuntime.getModule('config');
 const portableBackgroundsApi=LibreDisplayRuntime.getModule('backgrounds');
 const {resilientFetch:portableResilientFetch}=LibreDisplayRuntime.getModule('shared');
@@ -958,4 +910,3 @@ async function restorePortableBackgroundSnapshot(snapshot,sourceCfg=portableConf
 }
 LibreDisplayRuntime.exposeModule('backgrounds',{PORTABLE_BACKGROUND_MAX_BYTES,createPortableBackgroundSnapshot,restorePortableBackgroundSnapshot},{},{globalFunctions:[],globalStates:[]});
 }
-// End source section: /js/backgrounds/portable.js

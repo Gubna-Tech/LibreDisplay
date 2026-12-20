@@ -83,10 +83,6 @@ def strict_json_loads(value):
 
 
 ROOT = Path(__file__).resolve().parent
-# LibreDisplay launches the server with Python isolated mode (-I). Keep the
-# bundled pure-Python QR dependency consolidated in one deterministic archive so
-# the bundled dependency stays compact without depending on site-packages. Python's
-# standard zip importer can load the package directly from this trusted file.
 QR_VENDOR_ARCHIVE = ROOT / "qrcode_vendor.zip"
 if QR_VENDOR_ARCHIVE.is_file() and str(QR_VENDOR_ARCHIVE) not in sys.path:
     sys.path.insert(0, str(QR_VENDOR_ARCHIVE))
@@ -104,8 +100,6 @@ except OSError:
     APP_VERSION = "dev"
 DATA_ROOT = Path(os.environ.get("DASHBOARD_DATA_DIR", str(PROJECT_ROOT / "data"))).expanduser().resolve()
 MAX_BYTES = 25 * 1024 * 1024
-# Image-only background proxy: 4K/8K originals can exceed the normal data-feed cap.
-# Keep ordinary calendars, weather and integration broker requests at 25 MiB.
 MAX_BACKGROUND_IMAGE_BYTES = _env_int("DASHBOARD_MAX_BACKGROUND_IMAGE_BYTES", 128 * 1024 * 1024, minimum=1, maximum=256 * 1024 * 1024)
 MAX_STATE_BYTES = 2 * 1024 * 1024
 MAX_MEDIA_FILE_BYTES = _env_int("DASHBOARD_MAX_MEDIA_FILE_BYTES", 100 * 1024 * 1024, minimum=1)
@@ -137,9 +131,6 @@ REMOTE_DEFAULT_ENABLED = str(os.environ.get("DASHBOARD_REMOTE_ENABLED", "0")).st
 ALLOWED_HOSTS_RAW = str(os.environ.get("DASHBOARD_ALLOWED_HOSTS", "")).strip()
 REMOTE_ACCESS_PATH = DATA_ROOT / "remote_access.json"
 REMOTE_SESSIONS_PATH = DATA_ROOT / "remote_sessions.json"
-# Only the opt-in NAS Compose recipe prints a short-lived first-use Owner code.
-# No codes are written to disk. Once an Owner connects, the marker prevents
-# future startup logs from offering an unintended Owner enrollment path.
 CONTAINER_AUTO_OWNER_SETUP = str(os.environ.get("DASHBOARD_CONTAINER_AUTO_OWNER_SETUP", "0")).strip().lower() in {"1", "true", "yes", "on"}
 CONTAINER_OWNER_SETUP_PATH = DATA_ROOT / "container_owner_setup_complete.json"
 USERS_PATH = DATA_ROOT / "dashboard_users.json"
@@ -246,8 +237,6 @@ def _valid_json_object_file(path):
 
 def atomic_write_json_file(path, payload, backup_path=None):
     path.parent.mkdir(parents=True, exist_ok=True)
-    # Config backups must stay known-good. Never replace a valid previous copy
-    # with a malformed/truncated primary file during a recovery save.
     if backup_path and path.exists() and _valid_json_object_file(path):
         try:
             shutil.copy2(path, backup_path)
@@ -351,8 +340,6 @@ def load_endpoint_config_resilient(endpoint_id):
             os.chmod(quarantined, 0o600)
         except Exception:
             pass
-        # Do not pass backup_path here: the existing previous copy is the source
-        # of truth being restored and must not be overwritten by the corrupt file.
         atomic_write_json_file(path, previous)
         _write_config_recovery_state(endpoint_id, backup, quarantined)
         publish_event(endpoint_id, "config", {"reason": "automatic-config-recovery"})
@@ -441,7 +428,6 @@ def apply_restore_point(point_id, expected_endpoint=""):
     config = raw.get("config") if isinstance(raw.get("config"), dict) else {}
     profiles = raw.get("profiles") if isinstance(raw.get("profiles"), dict) else {}
     scenes = normalize_scene_store(raw.get("scenes") if isinstance(raw.get("scenes"), dict) else {})
-    # Keep a last-chance point before replacing live settings.
     create_restore_point(endpoint_id, "Before restore")
     atomic_write_json_file(endpoint_config_path(endpoint_id), config, endpoint_backup_path(endpoint_id))
     atomic_write_json_file(PROFILES_PATH, profiles)
@@ -1104,11 +1090,6 @@ def broker_fetch(key, ttl_seconds, fetcher, source="", force=False, max_bytes=MA
             return cached[0], cached[1], "stale", age
         raise RuntimeError(f"Provider temporarily unavailable; automatic retry in {retry_at-now}s")
 
-    # Stale-while-revalidate keeps wall displays responsive: cached data is returned
-    # immediately while one background refresh updates the broker. A routine TTL
-    # refresh is not a provider failure and must not be exposed as stale fallback.
-    # If this source is already recovering from a confirmed provider failure, keep
-    # the stale state visible until a live refresh actually succeeds.
     if not force and cached:
         age = max(0, now - cached[2])
         recovering = max(0, int(status.get("consecutiveFailures") or 0)) > 0 or bool(status.get("error"))
@@ -1185,9 +1166,6 @@ def take_device_command(endpoint_id, observed_saved_at=0):
             if int(observed_saved_at or 0) >= target_saved_at:
                 DEVICE_PENDING_COMMANDS.pop(endpoint_id, None)
                 return None
-            # Keep config-sync commands durable until the kiosk reports that it
-            # actually loaded the saved configuration. The browser reload itself
-            # ends the current heartbeat, so this does not create a reload loop.
             return dict(command)
         DEVICE_PENDING_COMMANDS.pop(endpoint_id, None)
         return dict(command)
@@ -1252,8 +1230,6 @@ def plugin_slug(value):
 
 
 def plugin_setting_key(value):
-    # Setting keys are an API contract between a plugin manifest, saved config,
-    # and plugin code. Keep their case instead of applying the plugin-id slugger.
     value = re.sub(r"[^A-Za-z0-9_-]+", "-", str(value or "").strip()).strip("-")
     return value[:64]
 
@@ -1265,8 +1241,6 @@ def clean_plugin_layout_part(part):
     if not key:
         return None
     selector = str(part.get("selector") or part.get("selectors") or "").strip()[:320]
-    # Layout selectors come from installed server-side plugins, but keep the
-    # display contract deliberately small and reject CSS declaration syntax.
     if not selector or any(ch in selector for ch in "{};"):
         return None
     parent = plugin_setting_key(part.get("parent")) if part.get("parent") else ""
@@ -1307,8 +1281,6 @@ def clean_plugin_field(field):
         "sectionHelp": str(field.get("sectionHelp") or "").strip()[:240],
         "sectionOpen": bool(field.get("sectionOpen", False)),
         "placeholder": str(field.get("placeholder") or "").strip()[:160],
-        # Provider-data cache identity is explicit. Presentation-only fields can
-        # opt out as long as their response paths are reapplied after a cache hit.
         "cacheKey": bool(field.get("cacheKey", True)),
         "presentationOmitEmpty": bool(field.get("presentationOmitEmpty", False)),
     }
@@ -1824,8 +1796,6 @@ def mark_container_owner_setup_complete():
     try:
         atomic_write_json_file(CONTAINER_OWNER_SETUP_PATH, {"completed": True})
     except OSError:
-        # A device session has already been persisted independently. Avoid
-        # rejecting an otherwise successful enrollment due to a marker failure.
         print("LibreDisplay: could not persist NAS Owner setup completion marker.", flush=True)
 
 
@@ -2671,9 +2641,6 @@ def start_device_reboot():
     requested_at = int(time.time())
     with DEVICE_REBOOT_STATE_LOCK:
         DEVICE_REBOOT_STATE.update({"state": "scheduled", "requestedAt": requested_at, "startedAt": 0, "error": "", "returnCode": None})
-    # Leave enough time for remote HTTP clients to receive the 202 response before
-    # systemd tears down networking. This avoids a successful reboot being presented
-    # as a generic browser network failure on slower LAN/VPN paths.
     threading.Thread(target=_reboot_device_after_delay, kwargs={"delay_seconds": 3.0}, daemon=True).start()
     return {"ok": True, "state": "scheduled", "requestedAt": requested_at}
 
@@ -2801,8 +2768,6 @@ def _watch_update_process(proc):
             detail = update_log_failure_detail()
             error = detail or f"Updater exited with status {return_code}."
     with UPDATE_RUN_LOCK:
-        # A successful native update normally stops/restarts this server before this
-        # state is observed. This branch mainly reports download/setup failures.
         UPDATE_RUN_STATE.update({
             "state": "completed" if return_code == 0 else "failed",
             "finishedAt": int(time.time()),
@@ -2957,9 +2922,6 @@ def start_release_rollback(snapshot_id):
     ROLLBACK_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
     log = ROLLBACK_LOG_PATH.open("w", encoding="utf-8")
     try:
-        # The restore command verifies the selected snapshot before it stops the live
-        # runtime or changes files. Keep that potentially expensive integrity pass in
-        # the detached worker so the HTTP request can acknowledge the rollback at once.
         proc = subprocess.Popen([sys.executable, str(script), "restore", snapshot_id, "--start-delay", "1"], cwd=str(PROJECT_ROOT), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, close_fds=True)
     except Exception:
         log.close()
@@ -3609,8 +3571,6 @@ def broker_request_headers(target):
 def broker_remote_url(target, ttl_seconds=300, *, background_image=False):
     target = str(target or "").replace("\\&", "&").replace("&amp;", "&").replace("&#38;", "&").replace("&#x26;", "&")
     target = re.sub(r"[\u200B-\u200D\uFEFF]", "", target).strip()
-    # Separate photo caching from data feeds: never return a large cached photo
-    # to ordinary API consumers that still enforce the smaller response limit.
     cache_scope = "background-image\n" if background_image else "remote\n"
     limit = MAX_BACKGROUND_IMAGE_BYTES if background_image else MAX_BYTES
     key = hashlib.sha256((cache_scope + target).encode("utf-8", "replace")).hexdigest()
@@ -3666,7 +3626,6 @@ def integration_clean_settings(block, plugin):
     clean_settings = {}
     for field in manifest.get("settings") or []:
         key = field["key"]
-        # Accept normalized setting keys while returning the canonical manifest key.
         if key in settings:
             value = settings[key]
         else:
@@ -4078,7 +4037,6 @@ def local_ipv4_addresses():
             return
         found.insert(0, text) if first else found.append(text)
 
-    # Prefer the source address the host would actually use for outbound traffic.
     try:
         route = subprocess.run(["ip", "-4", "route", "get", "1.1.1.1"], capture_output=True, text=True, timeout=3, check=False)
         parts = route.stdout.split()
@@ -4089,7 +4047,6 @@ def local_ipv4_addresses():
     except Exception:
         pass
 
-    # Add real LAN/VPN interfaces, skipping container/bridge addresses that remote devices cannot reach.
     try:
         result = subprocess.run(["ip", "-o", "-4", "addr", "show", "scope", "global"], capture_output=True, text=True, timeout=3, check=False)
         if result.returncode == 0:
@@ -4146,13 +4103,36 @@ except Exception:
     pass
 
 
-# A screenshot is captured from the actual compositor, never re-rendered in an
-# administrator browser. It is owner-only and transient; nothing is written to disk.
 PHYSICAL_SCREEN_LOCK = threading.Lock()
-# The remote wall mirror and Arrange may request the same compositor frame at
-# once. Serialize grim and let overlapping requests reuse a genuinely captured
-# recent frame; never synthesize pixels in the server or discard the last image.
 PHYSICAL_SCREEN_LAST = [0.0, b'', '']
+
+
+def physical_capture_environment():
+    env = os.environ.copy()
+    runtime = Path(env.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}')
+    if not runtime.is_dir() or runtime.stat().st_uid != os.getuid():
+        raise RuntimeError('Physical Wayland session unavailable')
+    wayland = env.get('WAYLAND_DISPLAY') or ''
+    candidates = [wayland] if wayland else [p.name for p in sorted(runtime.glob('wayland-*')) if p.is_socket()]
+    candidate = next((name for name in candidates if re.fullmatch(r'wayland-[0-9]+', name) and (runtime/name).is_socket()), '')
+    if not candidate:
+        raise RuntimeError('Physical Wayland socket unavailable')
+    env['XDG_RUNTIME_DIR'] = str(runtime)
+    env['WAYLAND_DISPLAY'] = candidate
+    return env
+
+
+def remote_arrange_warning():
+    mode = server_mode_state()
+    if not mode["nativeKioskManaged"] or mode["effectiveServerOnly"]:
+        return ""
+    if not shutil.which("grim"):
+        return "Remote Arrange needs screen capture. Run sudo apt-get install -y grim on the Pi, then select Check now."
+    try:
+        physical_capture_environment()
+    except (OSError, RuntimeError):
+        return "Remote Arrange cannot reach Wayland. Start the Pi desktop and kiosk, then select Check now."
+    return ""
 
 
 def capture_physical_screen_png(cache_identity='', force_fresh=False):
@@ -4162,17 +4142,7 @@ def capture_physical_screen_png(cache_identity='', force_fresh=False):
         now = time.monotonic()
         if not force_fresh and PHYSICAL_SCREEN_LAST[1] and PHYSICAL_SCREEN_LAST[2] == cache_identity and now - PHYSICAL_SCREEN_LAST[0] <= 1.25:
             return PHYSICAL_SCREEN_LAST[1]
-        env = os.environ.copy()
-        runtime = Path(env.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}')
-        if not runtime.is_dir() or runtime.stat().st_uid != os.getuid():
-            raise RuntimeError('Physical Wayland session unavailable')
-        wayland = env.get('WAYLAND_DISPLAY') or ''
-        candidates = [wayland] if wayland else [p.name for p in sorted(runtime.glob('wayland-*')) if p.is_socket()]
-        candidate = next((name for name in candidates if re.fullmatch(r'wayland-[0-9]+', name) and (runtime/name).is_socket()), '')
-        if not candidate:
-            raise RuntimeError('Physical Wayland socket unavailable')
-        env['XDG_RUNTIME_DIR'] = str(runtime)
-        env['WAYLAND_DISPLAY'] = candidate
+        env = physical_capture_environment()
         result = subprocess.run(['grim', '-l', '1', '-'], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=12, check=False, env=env)
         data = result.stdout
         if result.returncode != 0 or not data.startswith(b'\x89PNG\r\n\x1a\n') or len(data)>16000000:
@@ -4204,9 +4174,6 @@ class DashboardHandler(BaseHTTPRequestHandler):
         sys.stderr.write(f"{self.address_string()} - - [{self.log_date_time_string()}] {message}\n")
 
     def same_origin_layout_preview(self):
-        # Only these two first-party dashboard frames can be embedded. The
-        # nativeLive child is the existing live dashboard at the Pi viewport;
-        # do not relax framing protection for normal pages or API responses.
         try:
             parsed = urlparse(self.path)
             if parsed.path == "/layout-preview":
@@ -4603,8 +4570,6 @@ class DashboardHandler(BaseHTTPRequestHandler):
                         try:
                             if not item.is_file() or item.suffix.lower() not in BACKGROUND_MEDIA_EXTENSIONS:
                                 continue
-                            # A zero-byte photo can be a failed or in-progress NAS copy.
-                            # Never advertise it as a background the browser can load.
                             if item.stat().st_size <= 0:
                                 continue
                             resolved = item.resolve()
@@ -5017,9 +4982,6 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 item["online"] = age < 75
                 item["ageSeconds"] = int(age)
                 rows.append(item)
-        # The physical kiosk heartbeat is also persisted so a remote Arrange session
-        # can target the real wall coordinate space after a server/browser restart.
-        # Never synthesize a viewer row as the physical target.
         kiosk = load_json_path(KIOSK_HEARTBEAT_PATH, {})
         if isinstance(kiosk, dict) and float(kiosk.get("lastSeen") or 0) > 0:
             endpoint_id = endpoint_slug(kiosk.get("endpoint") or "main")
@@ -5741,9 +5703,6 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self.send_response(302); self.send_header("Location", "/connect"); self.end_headers(); return
             if not self.require_authorized(parsed):
                 return
-            # Keep the wall/local display in local Settings mode. Remote Settings mode is
-            # reserved for authenticated network clients; Owner enrollment itself
-            # is available to any authorized Owner session.
             settings_flag = "openSettings" if self.client_is_loopback() else "settings"
             self.send_response(302)
             self.send_header("Location", f"/dashboard.html?{settings_flag}=1&endpoint={quote(requested_endpoint(parsed) or 'main')}")
@@ -5804,7 +5763,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
             force = str((query.get("force") or [""])[0]).lower() in {"1", "true", "yes"}
             if force and not self.owner_authorized():
                 force = False
-            return self.json_response(200, github_update_status(force=force))
+            status = dict(github_update_status(force=force))
+            if self.owner_authorized():
+                status["remoteArrangeWarning"] = remote_arrange_warning()
+            return self.json_response(200, status)
         if parsed.path == "/api/update-run-status":
             if not self.require_owner():
                 return
@@ -5862,10 +5824,6 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if not requested_device or len(requested_device)>160:
                 return self.json_response(400, {'ok': False, 'error': 'A physical kiosk device identity is required'})
             def matching_kiosk():
-                # The loopback kiosk heartbeat is the authoritative identity of
-                # the compositor we're about to capture. /api/devices can hold
-                # old browser registrations; those must not make a real Pi
-                # capture unavailable or relabel a different display's pixels.
                 row = load_json_path(KIOSK_HEARTBEAT_PATH, {})
                 if not isinstance(row, dict):
                     return False
@@ -5874,8 +5832,6 @@ class DashboardHandler(BaseHTTPRequestHandler):
                         str(row.get('deviceId') or '') != requested_device or
                         not 0 <= time.time() - float(row.get('lastSeen') or 0) < 75):
                     return False
-                # If another local kiosk is actively registered for this
-                # endpoint, a host-level grim capture cannot disambiguate it.
                 with DEVICE_LOCK:
                     others = [r for r in DEVICE_STATE.values()
                               if str(r.get('mode') or '') == 'local'
@@ -5896,7 +5852,6 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     force_fresh=self.headers.get('X-LibreDisplay-Capture-Fresh') == '1')
             except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
                 return self.json_response(503, {'ok': False, 'error': str(error)[:180]})
-            # Prevent re-labeling a valid compositor PNG as a vanished/different kiosk.
             if not matching_kiosk():
                 return self.json_response(503, {'ok': False, 'error': 'Target physical kiosk changed during capture'})
             geometry_row = load_json_path(KIOSK_HEARTBEAT_PATH, {})

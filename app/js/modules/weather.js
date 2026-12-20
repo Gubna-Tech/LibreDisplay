@@ -1,23 +1,17 @@
-// LibreDisplay source section: /js/weather/index.js
 {
-// Weather clock, forecast, and detail rendering.
 const configApi=LibreDisplayRuntime.getModule('config');
 const bootstrapApi=LibreDisplayRuntime.getModule('bootstrap');
-
 const {uiCfg,fetchRemoteText,escHtml}=LibreDisplayRuntime.getModule('shared');
-
 const DN=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const MN=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const MNS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const DNS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-
 function activeLocale(){return uiCfg().locale&&uiCfg().locale!=='auto'?uiCfg().locale:(navigator.language||'en-US');}
 function formatClockDate(n){
   const f=uiCfg().dateFormat||'long',locale=activeLocale();
   const opts=f==='short'?{weekday:'short',month:'short',day:'numeric'}:f==='dayFirst'?{weekday:'long',day:'numeric',month:'long'}:f==='numeric'?{year:'numeric',month:'2-digit',day:'2-digit'}:{weekday:'long',month:'long',day:'numeric'};
   try{return new Intl.DateTimeFormat(locale,opts).format(n);}catch(e){return new Intl.DateTimeFormat('en-US',opts).format(n);}
 }
-
 let clockTimer=null,clockLastHm='',clockLastExtras='',clockLastExtraLayout='',clockLastDateKey='',clockLastWide=null;
 let clockSecondAnimations=[],clockSecondMode='',clockSecondLastSyncAt=0,clockHmMode='',clockHmLastVisual='',clockVisualCache=null;
 const clockRuntimeStats={ticks:0,minuteWrites:0,hmCompositorWrites:0,fallbackSecondWrites:0,compositorSyncs:0,lastTickMs:0,maxTickMs:0,lastTickAt:0};
@@ -87,7 +81,6 @@ function startClock(){if(clockTimer)clearTimeout(clockTimer);tick();clockTimer=s
 function clockRuntimeSnapshot(){const sec=document.getElementById('clock-sec'),parts=sec?ensureClockSecondStructure(sec):{},hm=document.getElementById('clock-hm'),hmParts=hm?ensureClockHmStructure(hm):{},ui=uiCfg();return {...clockRuntimeStats,mode:clockSecondMode||'unknown',hmMode:clockHmMode||'unknown',compositorAnimations:clockSecondAnimations.filter(a=>a?.playState==='running').length,hmCompositorActive:!!(hmParts.compositor&&!hmParts.compositor.hidden),lastCompositorSyncAt:clockSecondLastSyncAt,secondsVisible:parts.digits?!parts.digits.hidden:false,periodVisible:parts.period?!parts.period.hidden:false,timeFormat:ui.timeFormat||'12',clockVisual:clockVisualCache?{...clockVisualCache}:null};}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&clockUseCompositorSeconds())startClock();});
 startClock();
-
 const WI={0:'☀️',1:'🌤️',2:'⛅',3:'☁️',45:'🌫️',48:'🌫️',
   51:'🌦️',53:'🌦️',55:'🌧️',56:'🌧️',57:'🌧️',61:'🌧️',63:'🌧️',65:'🌧️',66:'🌧️',67:'🌧️',
   71:'🌨️',73:'❄️',75:'❄️',77:'🌨️',80:'🌦️',81:'🌧️',82:'🌧️',
@@ -102,9 +95,6 @@ const MOON_PHASE_NORTH=['🌑','🌒','🌓','🌔','🌕','🌖','🌗','🌘']
 const MOON_PHASE_SOUTH=['🌑','🌘','🌗','🌖','🌕','🌔','🌓','🌒'];
 function weatherLocalDateParts(time){if(time instanceof Date&&Number.isFinite(time.getTime()))return {year:time.getFullYear(),month:time.getMonth()+1,day:time.getDate(),hour:time.getHours(),minute:time.getMinutes()};const m=String(time||'').match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/);return m?{year:Number(m[1]),month:Number(m[2]),day:Number(m[3]),hour:Number(m[4]||12),minute:Number(m[5]||0)}:null;}
 function lunarPhaseDetails(time,latitude=cfg.lat,utcOffsetSeconds=0){
-  // Low-cost astronomical illumination model (Sun/Moon ecliptic coordinates)
-  // rather than a fixed synodic-month clock. The latter can drift by hours over
-  // many years and makes thin crescents especially misleading.
   const p=weatherLocalDateParts(time),offset=Number(utcOffsetSeconds)||0,date=p?new Date(Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute)-offset*1000):new Date(),rad=Math.PI/180,obliquity=23.4397*rad,d=date.getTime()/86400000-10957.5;
   const rightAscension=(l,b)=>Math.atan2(Math.sin(l)*Math.cos(obliquity)-Math.tan(b)*Math.sin(obliquity),Math.cos(l)),declination=(l,b)=>Math.asin(Math.sin(b)*Math.cos(obliquity)+Math.cos(b)*Math.sin(obliquity)*Math.sin(l));
   const solarM=rad*(357.5291+.98560028*d),solarC=rad*(1.9148*Math.sin(solarM)+.02*Math.sin(2*solarM)+.0003*Math.sin(3*solarM)),solarL=solarM+solarC+rad*102.9372+Math.PI,sunRa=rightAscension(solarL,0),sunDec=declination(solarL,0);
@@ -160,7 +150,6 @@ function renderMoonDailySummary(el,data,source=cfg){
   if(summary.nextLabel){const next=document.createElement('span');next.className='wx-moon-next';next.textContent=summary.nextPct===null?summary.nextLabel:`${summary.nextLabel} · ${summary.nextPct}%`;copy.append(next);}
   el.replaceChildren(icon,copy);el.dataset.moonSummarySignature=signature;el.classList.add('show');el.setAttribute('aria-label',summary.text);return summary.text;
 }
-
 function wi(c,isDay=true,time='',latitude=cfg.lat,utcOffsetSeconds=0){if(isDay!==false)return WI[c]||'🌡️';const moon=moonPhaseEmoji(time,latitude,utcOffsetSeconds);if(Number(c)===0)return moon;if([1,2].includes(Number(c)))return moon+'☁️';return WIN[c]||WI[c]||'🌡️';}
 function wd(c){return WD[c]||'';}
 function weatherTimeIsDay(time,daily){
@@ -171,7 +160,6 @@ function weatherTimeIsDay(time,daily){
 }
 function C(v){return cfg.useFahrenheit?Math.round(v*9/5+32):Math.round(v);}
 function u(){return cfg.useFahrenheit?'°F':'°C';}
-
 let weatherLastError='';
 let weatherLastSource='';
 let weatherLastGridPoint=null;
@@ -179,7 +167,6 @@ let weatherLastAttemptAt=0;
 let weatherLastSuccessAt=0;
 let weatherDataLocationKey='';
 let weatherFetchSerial=0;
-
 function weatherLocationKey(source=cfg){
   const lat=Number(source?.lat),lon=Number(source?.lon);if(!Number.isFinite(lat)||!Number.isFinite(lon))return '';
   return `${lat.toFixed(5)}|${lon.toFixed(5)}|${String(source?.locationGeocodeId??'')}|${String(source?.locationTimezone||'')}`;
@@ -225,7 +212,6 @@ function validateWeatherPayload(d,source=cfg){
   if(!weatherWindUnitMatches(cu.wind_speed_10m,source))throw new Error('Weather service returned an unexpected wind-speed unit');
   return d;
 }
-
 async function fetchWeather(){
   weatherLastAttemptAt=Date.now();
   if(!cfg.lat||!cfg.lon){
@@ -248,7 +234,6 @@ async function fetchWeather(){
     +`&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max,wind_speed_10m_max`
     +`&temperature_unit=celsius&precipitation_unit=mm&wind_speed_unit=${weatherWindUnitParam(source)}`
     +`&timezone=auto&forecast_days=14`;
-
   try{
     const d=validateWeatherPayload(JSON.parse(await fetchRemoteText(url,(source.weatherRefreshMin||10)*60)),source);
     if(requestSerial!==weatherFetchSerial||requestKey!==weatherLocationKey(cfg))return;
@@ -268,7 +253,6 @@ async function fetchWeather(){
     setTimeout(updateSettingsOverview,0);
   }
 }
-
 const forecastRenderState={daily:{signature:'',calls:0,renders:0,skips:0,totalMs:0,maxMs:0,lastMs:0,lastAt:0,cells:0},hourly:{signature:'',calls:0,renders:0,skips:0,totalMs:0,maxMs:0,lastMs:0,lastAt:0,cells:0}};
 function forecastRenderSnapshot(){return Object.fromEntries(Object.entries(forecastRenderState).map(([key,row])=>[key,{calls:row.calls,renders:row.renders,skips:row.skips,totalMs:Number(row.totalMs.toFixed(1)),maxMs:Number(row.maxMs.toFixed(1)),lastMs:Number(row.lastMs.toFixed(1)),lastAt:row.lastAt,cells:row.cells}]));}
 function updateForecastRegion(key,host,signature,build){
@@ -284,7 +268,6 @@ function hourlyForecastRows(d,dl,hr,ui){
   for(let i=0;i<hr.time.length&&rows.length<limit;i++){const t=new Date(hr.time[i]);if(t<nowH)continue;rows.push({i,t,isDay:weatherTimeIsDay(hr.time[i],dl)});}return rows;
 }
 function hourlyForecastSignature(d,dl,hr,ui,rows){return JSON.stringify([rows.map(row=>row.i),ui.hourlyCardStyle||'compact',ui.hourlyCardBackgroundTheme||'mountain',ui.hourlyCompactCardColor||'',ui.hourlyCompactCardOpacity??52,ui.hourlyCompactCardBorderOpacity??18,ui.hourlyCompactCardRadiusPx??11,ui.hourlyCompactCardBlurPx??6,ui.hourlyShowcaseCardOpacity??96,ui.hourlyShowcaseSceneOpacity??100,ui.hourlyShowcaseOverlayOpacity??36,ui.hourlyShowcaseDetailOpacity??82,ui.hourlyShowcaseCardRadiusPx??16,ui.hourlyShowcaseTextShadowPct??72,!!ui.showPrecip,ui.showHourlyWind!==false,!!ui.weatherAnimationsEnabled,!!ui.weatherWidgetAnimations,Number(d.latitude)||0,Number(d.utc_offset_seconds)||0,...(dl.sunrise||[]),...(dl.sunset||[]),...rows.flatMap(row=>[hr.time[row.i],hr.weather_code[row.i],hr.temperature_2m[row.i],(hr.precipitation_probability||[])[row.i],(hr.wind_speed_10m||[])[row.i],(hr.wind_direction_10m||[])[row.i]])]);}
-
 function renderWeather(d){
   setTimeout(updateSettingsOverview,0);
   const ui=uiCfg();
@@ -302,7 +285,6 @@ function renderWeather(d){
   setCurrentText('wx-cond',effects.weatherResolvedCurrentLabel(d)||wd(c.weather_code));
   renderMoonDailySummary(document.getElementById('wx-moon-info'),d,ui);
   renderBuiltInWeatherDetails(d,ui);
-
   const fc=document.getElementById('wx-forecast'),fcDays=Math.min(Math.max(3,Number(ui.dailyForecastDays)||12),14,dl.time.length);
   updateForecastRegion('daily',fc,dailyForecastSignature(dl,ui,fcDays),frag=>{
     for(let i=0;i<fcDays;i++){
@@ -310,7 +292,6 @@ function renderWeather(d){
       el.innerHTML=`<div class="fc-day-name">${i===0?'Today':DNS[dt.getDay()]}</div><div class="fc-icon" data-weather-code="${dl.weather_code[i]}">${effects.weatherIconMarkup(dl.weather_code[i],wi(dl.weather_code[i]),ui,true,{windSpeed:(dl.wind_speed_10m_max||[])[i],precipitationProbability:pp,time:dl.time[i]+'T12:00',latitude:d.latitude??ui.lat,utcOffsetSeconds:d.utc_offset_seconds??0})}</div>${ui.showPrecip?`<div class="fc-rain">💧${pp}%</div>`:''}<div class="fc-temps"><span class="fc-hi">${C(dl.temperature_2m_max[i])}°</span> <span class="fc-lo">${C(dl.temperature_2m_min[i])}°</span></div>`;frag.appendChild(el);
     }return fcDays;
   });
-
   const hrDiv=document.getElementById('wx-hourly'),hourlyRows=hourlyForecastRows(d,dl,hr,ui);
   updateForecastRegion('hourly',hrDiv,hourlyForecastSignature(d,dl,hr,ui,hourlyRows),frag=>{
     for(const row of hourlyRows){const i=row.i,t=row.t,h12=t.getHours()%12||12,ampm=t.getHours()<12?'am':'pm',pp=hr.precipitation_probability[i]||0,windSpeed=Number((hr.wind_speed_10m||[])[i]),windDegrees=Number((hr.wind_direction_10m||[])[i]),windDir=weatherWindDirectionLabel(windDegrees),windVisual=hourlyWindVisual(windSpeed,windDegrees,ui),windClass=`wind-${windVisual.level}`,windArrow=`<span class="hr-wind-arrow" aria-hidden="true">➜</span>`,windText=`${Math.round(windSpeed)} ${weatherWindUnitLabel(ui)}${windDir?' '+windDir:''}`,descriptor=effects.weatherVisualDescriptor?.(hr.weather_code[i],windSpeed,ui,pp)||{condition:'clear'},condition=String(descriptor.condition||'clear'),cardStyle=ui.hourlyCardStyle==='showcase'?'showcase':(ui.hourlyCardStyle==='cardless'?'cardless':'compact'),theme=String(ui.hourlyCardBackgroundTheme||'mountain'),sceneIntensity=(pp>=70||[65,67,75,77,82,85,86,95,96,99].includes(Number(hr.weather_code[i])))?'heavy':'normal',conditionLabel=({clear:'Clear',partly:'Partly cloudy',cloud:'Cloudy',rain:'Rain',snow:'Snow',storm:'Storm',fog:'Fog',windy:'Windy'}[condition]||condition.replace(/-/g,' ')),metrics=[`<span class="hr-metric hr-temp">${C(hr.temperature_2m[i])}°</span>`,ui.showPrecip?`<span class="hr-metric hr-rain">💧${pp}%</span>`:'',ui.showHourlyWind!==false&&Number.isFinite(windSpeed)?`<span class="hr-metric hr-wind ${windClass}" style="--wind-angle:${windVisual.degrees}deg;--wind-gradient-color:${windVisual.color}" title="${windVisual.label}: ${windText}"><span class="hr-wind-arrows">${windArrow}</span><span class="hr-wind-value">${windText}</span></span>`:''].filter(Boolean).join(''),el=document.createElement('div');el.className=`hr-col hr-card-${cardStyle} hr-cond-${condition} ${row.isDay?'hr-day':'hr-night'}`;el.dataset.cardTheme=theme;el.dataset.sceneIntensity=sceneIntensity;
@@ -320,8 +301,6 @@ function renderWeather(d){
   refreshCustomDataBlocks(['weatherview','suntimes']);
   try{effects.applyWeatherEffects(d,ui);requestAnimationFrame(()=>effects.ensureWeatherOverlayLive(d,ui));}catch(_e){}
 }
-
-
 const WEATHER_DETAIL_META={
   sunrise:{label:'Sunrise',icon:'🌄'},sunset:{label:'Sunset',icon:'🌅'},airquality:{label:'Air Quality',icon:'🌿'},uvindex:{label:'UV Index',icon:'☀️'},
   feelslike:{label:'Feels Like',icon:'🌡️'},humidity:{label:'Humidity',icon:'💧'},wind:{label:'Wind',icon:'💨'},pressure:{label:'Pressure',icon:'🧭'},
@@ -372,9 +351,6 @@ function weatherDetailDrop(e,target){e.preventDefault();const source=weatherDeta
 function enableRecommendedWeatherDetails(){mutateWeatherDetails(s=>{for(const k of s.order)s.enabled[k]=['sunrise','sunset','airquality','feelslike','humidity','wind'].includes(k);});}
 function enableAllWeatherDetails(){mutateWeatherDetails(s=>{for(const k of s.order)s.enabled[k]=true;});}
 function resetWeatherDetails(){mutateWeatherDetails(s=>{s.order=['sunset','wind','humidity',...Object.keys(WEATHER_DETAIL_META).filter(k=>!['sunset','wind','humidity'].includes(k))];for(const k of s.order)s.enabled[k]=['sunset','wind','humidity'].includes(k);});}
-
-
-// Preserve the compatibility bridge for legacy bare-identifier callers.
 LibreDisplayRuntime.exposeModule("weather", {activeLocale,formatClockDate,tick,clockTickDelay,startClock,clockRuntimeSnapshot,lunarPhaseDetails,lunarPhaseName,moonIlluminatedPath,moonGlyphIlluminationPercent,moonGlyphIlluminatedPath,moonGlyphMarkup,moonDailySummaryDetails,moonDailySummary,renderMoonDailySummary,wi,wd,C,u,weatherLocationKey,weatherPayloadMatchesRequest,showWeatherWaitingState,invalidateWeatherIfLocationChanged,weatherWindUnitParam,weatherWindUnitLabel,weatherWindUnitMatches,validateWeatherPayload,fetchWeather,renderWeather,forecastRenderSnapshot,weatherDetailsConfig,weatherDetailColumnCount,weatherDetailValue,renderBuiltInWeatherDetails,weatherDetailsFromForm,setWeatherDetailsForm,renderWeatherDetailsSettings,mutateWeatherDetails,toggleWeatherDetailSetting,moveWeatherDetailSetting,weatherDetailDragStart,weatherDetailDrop,enableRecommendedWeatherDetails,enableAllWeatherDetails,resetWeatherDetails}, {
   "DN": {configurable:true,get:()=>DN},
   "MN": {configurable:true,get:()=>MN},
@@ -393,11 +369,7 @@ LibreDisplayRuntime.exposeModule("weather", {activeLocale,formatClockDate,tick,c
   "weatherDetailDragKey": {configurable:true,get:()=>weatherDetailDragKey,set:(value)=>{weatherDetailDragKey=value;}}
 }, {globalFunctions:['toggleWeatherDetailSetting','moveWeatherDetailSetting','weatherDetailDragStart','weatherDetailDrop','enableRecommendedWeatherDetails','enableAllWeatherDetails','resetWeatherDetails'],globalStates:[]});
 }
-// End source section: /js/weather/index.js
-
-// LibreDisplay source section: /js/weather/scenery.js
 {
-// NatureScape companion character and holiday-overlay runtime.
 const performanceApi=LibreDisplayRuntime.getModule('performance');
 const DOG_BREEDS=new Set(['labrador','golden','german-shepherd','white-swiss-shepherd','great-pyrenees','nova-scotia-duck-tolling-retriever','border-collie','australian-shepherd','beagle','corgi','dachshund','french-bulldog','poodle','husky','shiba','boxer','great-dane','chihuahua']);
 const LABRADOR_COATS=new Set(['black','yellow','fox-red','chocolate']);
@@ -466,7 +438,6 @@ const HOLIDAY_NATURE_POLICIES={
   christmas:{leaves:0,grass:0,petals:0,insects:0,birds:.1,owls:.2,snowmen:.8}
 };
 function holidayNaturePolicy(keys=[]){const out={leaves:1,grass:1,petals:1,crystals:1,snowmen:1,insects:1,birds:1,owls:1};for(const key of keys||[]){const p=HOLIDAY_NATURE_POLICIES[key];if(!p)continue;for(const k of Object.keys(out))if(p[k]!=null)out[k]=Math.min(out[k],p[k]);}return out;}
-
 let dogRuntime={timer:0,frame:0,watchdog:0,motionAnimation:null,motionCreates:0,motionReuses:0,node:null,serial:0,lastState:'rest',x:0,bottom:0,moving:false,lastMotionAt:0,idleStreak:0,reducedMotion:false,source:null,birdsPresent:false,hazardKeys:[],hazardMode:'normal',shelterTarget:null,recovering:false,staticSceneMode:false,sceneBucket:0,placementMode:'animated'};
 let dogObstacleCache={key:'',rects:[]};
 const dogContinuity={x:null,bottom:null,lastState:'rest',interruptedState:null,lastHazardMode:'normal',shelterTarget:null,lastWorldChange:0};
@@ -558,8 +529,6 @@ function dogOpenGroundX(preferred,minX=null,maxX=null){const vh=window.innerHeig
 function dogApplyPosition(node,x,bottom){const bounds=dogViewportBounds(),safeX=sceneryClamp(x,bounds.minX,bounds.maxX,bounds.minX),safeBottom=Math.max(0,Number(bottom)||0);dogRuntime.x=safeX;dogRuntime.bottom=safeBottom;dogContinuity.x=safeX;dogContinuity.bottom=safeBottom;const ix=Math.round(safeX),iy=Math.round(safeBottom);if(node.dataset.dogX!==String(ix))node.dataset.dogX=String(ix);if(node.dataset.dogBottom!==String(iy))node.dataset.dogBottom=String(iy);node.style.transform=`translate3d(${safeX.toFixed(1)}px,${(-safeBottom).toFixed(1)}px,0)`;}
 function dogSetShelterFacing(node,right){node.classList.toggle('dog-shelter-facing-right',!!right);node.classList.toggle('dog-shelter-facing-left',!right);}
 function dogFace(node,dx){if(Math.abs(dx)<1)return;const right=dx>0;node.dataset.direction=right?'right':'left';node.classList.toggle('dog-facing-right',right);node.classList.toggle('dog-facing-left',!right);dogSetShelterFacing(node,right);if(node.classList.contains('dog-state-sleep'))dogScheduleSleepMuzzleAnchor(node);}
-// Read the rendered muzzle once on entering sleep (or changing facing), not in the frame loop.
-// SVG pose, breed-specific nose, scale and left/right mirroring are all reflected in the rect.
 function dogScheduleSleepMuzzleAnchor(node){
   if(!node?.isConnected)return;
   node.classList.remove('dog-zzz-ready');
@@ -576,9 +545,6 @@ function dogScheduleSleepMuzzleAnchor(node){
   });
 }
 function dogMoveTo(node,target,speed=78,serial=dogRuntime.serial){if(!node?.isConnected)return 0;if(dogRuntime.timer){clearTimeout(dogRuntime.timer);dogRuntime.timer=0;}if(dogRuntime.frame)cancelAnimationFrame(dogRuntime.frame);const reusableMotion=dogRuntime.motionAnimation&&dogRuntime.motionAnimation.effect?.target===node&&typeof dogRuntime.motionAnimation.effect?.setKeyframes==='function'?dogRuntime.motionAnimation:null;if(dogRuntime.motionAnimation&&!reusableMotion){try{dogRuntime.motionAnimation.cancel();}catch(_e){}dogRuntime.motionAnimation=null;}const x0=dogRuntime.x||Number(node.dataset.dogX)||0,y0=dogRuntime.bottom||Number(node.dataset.dogBottom)||0,x1=Number(target.x),y1=Number(target.bottom),dx=x1-x0,dy=y1-y0;if(dogRuntime.staticSceneMode){dogFace(node,dx);dogRuntime.moving=false;node.classList.remove('dog-moving');dogApplyPosition(node,x1,y1);dogRuntime.lastMotionAt=Date.now();return 0;}const distance=Math.max(1,Math.hypot(dx,dy)),duration=sceneryClamp(distance/Math.max(28,speed),1.15,10,4),bend=Math.abs(dy)>22?sceneryClamp(distance*.07,8,32,16)*(Math.random()<.5?-1:1):rand(-5,5),cx=(x0+x1)/2+rand(-Math.min(26,distance*.08),Math.min(26,distance*.08)),cy=(y0+y1)/2+bend,budget=performanceApi.visualPerformanceBudget(),caps=performanceApi.frontendCapabilities(),frameInterval=caps.pi3Class?(budget.motionAllowed===false?50:Math.max(28,Number(budget.targetFrameMs)||33)):(caps.pi4Class?Math.max(14,Number(performanceApi.compositorMotionFrameMs?.())||16):14);dogFace(node,dx);node.classList.add('dog-moving');const step=sceneryClamp(34/speed,.30,.78,.48);node.style.setProperty('--dog-step-duration',`${step.toFixed(2)}s`);node.style.setProperty('--dog-step-delay',`${(-step*.5).toFixed(2)}s`);node.style.setProperty('--dog-stride',sceneryClamp(distance/(duration*85),.72,1.22,.92).toFixed(2));dogRuntime.moving=true;dogRuntime.lastMotionAt=Date.now();dogRuntime.idleStreak=0;
-  // Pi 4 / Pi 5 travel is compositor-owned. The previous requestAnimationFrame loop
-  // stopped visibly whenever unrelated main-thread work ran, which produced the
-  // smooth -> freeze -> smooth field symptom even when average FPS was healthy.
   if((caps.pi4Class||caps.pi5Class)&&typeof node.animate==='function'){
     const frameAt=t=>{const e=t*t*(3-2*t),omt=1-e,x=omt*omt*x0+2*omt*e*cx+e*e*x1,y=omt*omt*y0+2*omt*e*cy+e*e*y1;return {offset:t,transform:`translate3d(${x.toFixed(1)}px,${(-y).toFixed(1)}px,0)`};};
     const keyframes=[frameAt(0),frameAt(.25),frameAt(.5),frameAt(.75),frameAt(1)],timing={duration:Math.round(duration*1000),easing:'linear',fill:'forwards',iterations:1};let animation=reusableMotion;
@@ -606,8 +572,7 @@ function dogNextState(node,source,birdsPresent,serial,hazardKeys=[]){if(serial!=
  else if(state==='fetch'){dogPlayFetch(node,source,birdsPresent,serial,hazardKeys,activity);return;}
  else if(state==='bird'&&birdTarget){const live=birdTarget.element?.isConnected?birdTarget.element.getBoundingClientRect():null,screenX=live?.width?live.left+live.width*.5:birdTarget.screenX,dogCenter=(dogRuntime.x||0)+bounds.visualWidth*.5;dogFace(node,screenX-dogCenter);if(birdTarget.chaseable&&Math.abs(screenX-dogCenter)>78){dogSetState(node,'chase-bird');const duration=dogMoveTo(node,{x:dogOpenGroundX(sceneryClamp(screenX-bounds.visualWidth*.5,bounds.minX,bounds.maxX,bounds.minX)),bottom:ground+rand(-1,6)},76+activity*24,serial);delay=duration+rand(1.3,3.0);}else{dogSetState(node,'watch-bird');delay=rand(3.5,7.5);}}
  else if(state==='sleep')delay=dogSleepDelay(activity);else if(state==='sit'||state==='rest'||state==='watch')delay=rand(9,21)/Math.max(.8,activity*.78);else if(state==='stretch')delay=rand(4.5,7.5);else if(state==='scratch')delay=rand(4,6.5);else if(state==='dig'||state==='roll')delay=rand(6,11)/Math.max(.8,activity);dogRuntime.timer=setTimeout(()=>dogNextState(node,source,birdsPresent,serial,hazardKeys),Math.round(delay*1000));}
-
-function previewDogBehavior(key){const node=dogRuntime.node;if(!node?.isConnected)return {ok:false,error:'Enable the dog companion and preview the dashboard first.'};if(dogRuntime.timer)clearTimeout(dogRuntime.timer);if(key==='fetch'){dogPlayFetch(node,configApi.cfg,true,dogRuntime.serial,dogRuntime.hazardKeys||[],1);return {ok:true};}if(key==='bird')dogSetState(node,'watch-bird');else dogSetState(node,key);dogRuntime.timer=setTimeout(()=>{if(node?.isConnected)dogNextState(node,configApi.cfg,true,dogRuntime.serial,dogRuntime.hazardKeys||[]);},3200);return {ok:true};}
+function previewDogBehavior(key){const configApi=LibreDisplayRuntime.getModule('config'),node=dogRuntime.node;if(!node?.isConnected)return {ok:false,error:'Enable the dog companion and preview the dashboard first.'};if(dogRuntime.timer)clearTimeout(dogRuntime.timer);if(key==='fetch'){dogPlayFetch(node,configApi.cfg,true,dogRuntime.serial,dogRuntime.hazardKeys||[],1);return {ok:true};}if(key==='bird')dogSetState(node,'watch-bird');else dogSetState(node,key);dogRuntime.timer=setTimeout(()=>{if(node?.isConnected)dogNextState(node,configApi.cfg,true,dogRuntime.serial,dogRuntime.hazardKeys||[]);},3200);return {ok:true};}
 function dogForceVisibleWalk(node,source,birdsPresent,serial,hazardKeys=[]){if(serial!==dogRuntime.serial||!node?.isConnected||dogRuntime.reducedMotion)return;const mode=dogHazardMode(hazardKeys);if(mode==='flood'||mode==='shelter')return dogNextState(node,source,false,serial,hazardKeys);const vw=window.innerWidth||1280,vh=window.innerHeight||720,ground=sceneryClamp(vh*.035,18,54,28),edge=Math.max(190,240*sceneryClamp(source.weatherDogSize,60,160,100)/100),span=Math.max(120,vw-edge-28),minTravel=Math.min(220,Math.max(90,vw*.12));let targetX=dogOpenGroundX(rand(18,span));if(Math.abs(targetX-dogRuntime.x)<minTravel)targetX=dogOpenGroundX(dogRuntime.x<span*.52?Math.min(span,dogRuntime.x+minTravel):Math.max(18,dogRuntime.x-minTravel));dogSetState(node,'wander');const duration=dogMoveTo(node,{x:targetX,bottom:ground+rand(-1,12)},62+sceneryClamp(source.weatherDogActivity,40,160,100)/100*22,serial);dogRuntime.timer=setTimeout(()=>dogNextState(node,source,birdsPresent,serial,hazardKeys),Math.round((duration+rand(2.2,4.8))*1000));}
 function dogStartWatchdog(node,source,birdsPresent,serial,hazardKeys=[]){performanceApi.stopManagedInterval('dog-watchdog');dogRuntime.watchdog=performanceApi.startManagedInterval('dog-watchdog',()=>{if(serial!==dogRuntime.serial||!node?.isConnected||dogRuntime.reducedMotion)return;const state=dogRuntime.lastState,stale=Date.now()-(dogRuntime.lastMotionAt||0)>15000;if(stale&&!dogRuntime.moving&&!['sleep','shelter'].includes(state)){if(dogRuntime.timer)clearTimeout(dogRuntime.timer);dogForceVisibleWalk(node,source,birdsPresent,serial,hazardKeys);}},7000,{skipWhenHidden:true,resumeOnVisible:true,initialDelayMs:4300,idle:true,idleTimeoutMs:900});}
 function dogStaticSceneUnit(bucket,salt=0){const x=Math.sin((Math.abs(Number(bucket)||0)+1)*12.9898+(Number(salt)||0)*78.233)*43758.5453;return x-Math.floor(x);}
@@ -615,7 +580,6 @@ function dogApplyPi3StaticScene(node,source,hazardKeys=[]){const bucket=Math.abs
 function dogRuntimeSnapshot(){const bounds=dogViewportBounds();return {x:dogRuntime.x,bottom:dogRuntime.bottom,moving:dogRuntime.moving,lastState:dogRuntime.lastState,lastMotionAt:dogRuntime.lastMotionAt,serial:dogRuntime.serial,nodeConnected:!!dogRuntime.node?.isConnected,reducedMotion:!!dogRuntime.reducedMotion,hazardMode:dogRuntime.hazardMode||'normal',idleStreak:Number(dogRuntime.idleStreak)||0,staticSceneMode:!!dogRuntime.staticSceneMode,sceneBucket:Number(dogRuntime.sceneBucket)||0,placementMode:dogRuntime.placementMode||'animated',singleTimeline:!!dogRuntime.node?.classList?.contains('dog-pi-single-motion'),motionTrackPersistent:!!dogRuntime.motionAnimation,motionCreates:Number(dogRuntime.motionCreates)||0,motionReuses:Number(dogRuntime.motionReuses)||0,viewportMinX:bounds.minX,viewportMaxX:bounds.maxX,atLeftEdge:Math.abs((Number(dogRuntime.x)||0)-bounds.minX)<2,atRightEdge:Math.abs((Number(dogRuntime.x)||0)-bounds.maxX)<2};}
 function startDogRuntime(node,source,birdsPresent=false,reducedMotion=false,hazardKeys=[]){dogObstacleCache={key:'',rects:[]};const previousHazard=dogContinuity.lastHazardMode,previousX=dogContinuity.x,previousBottom=dogContinuity.bottom,previousInterrupted=dogContinuity.interruptedState;stopDogRuntime();dogContinuity.lastHazardMode=previousHazard;dogContinuity.x=previousX;dogContinuity.bottom=previousBottom;dogContinuity.interruptedState=previousInterrupted;dogRuntime.node=node;dogRuntime.reducedMotion=!!reducedMotion;dogRuntime.source=source;const runtimeCaps=performanceApi.frontendCapabilities();node.classList.toggle('dog-pi-single-motion',!!((runtimeCaps.pi4Class||runtimeCaps.pi5Class)&&!reducedMotion));dogRuntime.birdsPresent=birdsPresent;dogRuntime.hazardKeys=[...(hazardKeys||[])];dogRuntime.hazardMode=dogHazardMode(hazardKeys);const serial=dogRuntime.serial,vw=window.innerWidth||1280,vh=window.innerHeight||720,ground=sceneryClamp(vh*.035,18,54,28),resumeFromHazard=['flood','shelter'].includes(previousHazard)&&['normal','cautious'].includes(dogRuntime.hazardMode),bounds=dogViewportBounds(source),startX=Number.isFinite(previousX)?sceneryClamp(previousX,bounds.minX,bounds.maxX,vw*.12):sceneryClamp(rand(vw*.05,vw*.22),bounds.minX,bounds.maxX,bounds.minX),startBottom=Number.isFinite(previousBottom)?sceneryClamp(previousBottom,ground,vh-120,ground):ground;dogApplyPosition(node,startX,startBottom);dogRuntime.lastMotionAt=Date.now();node.dataset.direction='right';node.classList.add('dog-facing-right');node.classList.remove('dog-facing-left');dogSetShelterFacing(node,true);if(source?._pi3StaticScene===true){dogApplyPi3StaticScene(node,source,hazardKeys);return;}if(reducedMotion){if(dogRuntime.hazardMode==='shelter'||dogRuntime.hazardMode==='flood'){const safe=dogShelterTarget(node,dogRuntime.hazardMode);dogApplyPosition(node,safe.x,safe.bottom);node.classList.toggle('dog-shelter-flood',dogRuntime.hazardMode==='flood');node.classList.toggle('dog-shelter-house',dogRuntime.hazardMode==='shelter');{const focus=dogHazardFocusX(hazardKeys),faceRight=focus>safe.x;node.dataset.direction=faceRight?'right':'left';node.classList.toggle('dog-facing-right',faceRight);node.classList.toggle('dog-facing-left',!faceRight);dogSetShelterFacing(node,faceRight);}dogContinuity.lastHazardMode=dogRuntime.hazardMode;dogSetState(node,'shelter');}else{node.classList.remove('dog-shelter-flood','dog-shelter-house');const bucket=Math.abs(Number(source?._pi3StaticSceneBucket)||0),states=['sit','rest','sleep','rest'];dogSetState(node,states[bucket%states.length]);}return;}dogStartWatchdog(node,source,birdsPresent,serial,hazardKeys);if(dogRuntime.hazardMode==='shelter'||dogRuntime.hazardMode==='flood'){dogNextState(node,source,birdsPresent,serial,hazardKeys);return;}if(resumeFromHazard){dogRecoverFromHazard(node,source,birdsPresent,serial,hazardKeys);return;}dogContinuity.lastHazardMode=dogRuntime.hazardMode;dogSetState(node,'sniff');dogRuntime.timer=setTimeout(()=>dogForceVisibleWalk(node,source,birdsPresent,serial,hazardKeys),Math.round(rand(700,1300)));}
 function appendDogCompanion(frag,source,counts=null,reducedMotion=false,hazardKeys=[]){if(source.weatherDogCompanion!==true){stopDogRuntime();return false;}const breed=DOG_BREEDS.has(source.weatherDogBreed)?source.weatherDogBreed:'labrador',coat=dogVariantKey(breed,source.weatherDogVariant||source.weatherDogLabradorCoat),accessory=dogAccessorySettings(source),size=sceneryClamp(source.weatherDogSize,60,160,100)/100,opacity=sceneryClamp(source.weatherDogOpacity,20,100,100)/100,birds=Number(counts?.birds||0)+Number(counts?.owls||0),dog=document.createElement('span');dog.className=`weather-fx-dog weather-fx-dog-v2 weather-fx-dog-${breed}${breed==='labrador'?` weather-fx-dog-lab-${coat}`:''} dog-accessory-${accessory.type}`;dog.dataset.breed=breed;dog.dataset.family=dogBreedProfile(breed).family;dog.dataset.breedSignature=dogBreedSignature(breed,coat);dog.dataset.coat=coat;dog.dataset.variant=coat;dog.dataset.accessory=accessory.type;dog.dataset.accessoryColor=accessory.color;dog.dataset.collar=accessory.type==='none'?'none':(accessory.type==='bandana'?'bandana':'custom');dog.style.setProperty('--dog-size',size.toFixed(2));dog.style.setProperty('--dog-opacity',opacity.toFixed(2));dog.innerHTML=dogSvgMarkup(breed,coat,accessory.type,accessory.color);const hazardMode=dogHazardMode(hazardKeys);if(hazardMode==='shelter'){const house=document.createElement('span');house.className='dogv2-doghouse';house.innerHTML=`<i class="dogv2-doghouse-back"></i><span class="dogv2-house-head">${dogShelterHeadSvg(breed,coat,accessory.type,accessory.color)}</span><i class="dogv2-doghouse-front"></i>`;dog.appendChild(house);}if(hazardMode==='flood'){const floaty=document.createElement('span');floaty.className='dogv2-floaty';dog.appendChild(floaty);}const bed=document.createElement('span');bed.className='dogv2-bed';bed.innerHTML='<i class="dogv2-bed-cushion"></i><i class="dogv2-bed-rim"></i>';dog.appendChild(bed);const ball=document.createElement('b');ball.className='dogv2-ball';dog.appendChild(ball);const sleep=document.createElement('em');sleep.className='dogv2-sleep';sleep.innerHTML='<i class="dogv2-z dogv2-z-a">z</i><i class="dogv2-z dogv2-z-b">z</i><i class="dogv2-z dogv2-z-c">z</i>';dog.appendChild(sleep);const dirt=document.createElement('span');dirt.className='dogv2-dirt';dog.appendChild(dirt);frag.appendChild(dog);requestAnimationFrame(()=>startDogRuntime(dog,source,birds>0,reducedMotion||dogReducedMotion(source),hazardKeys));return true;}
-// Holiday dates follow the viewer's local calendar, not the last weather API observation (which may be stale overnight).
 function holidayLocalDate(now=new Date()){return new Date(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate(),12));}
 function nthWeekday(year,month,weekday,n){const d=new Date(Date.UTC(year,month-1,1,12)),delta=(weekday-d.getUTCDay()+7)%7;return 1+delta+(n-1)*7;}
 function lastWeekday(year,month,weekday){const d=new Date(Date.UTC(year,month,0,12));return d.getUTCDate()-((d.getUTCDay()-weekday+7)%7);}
@@ -658,7 +622,6 @@ function holidayPoppyNode(x,delay){const p=holidayNode('i','holiday-poppy');p.st
 function holidayDreidelNode(x,delay){const d=holidayNode('i','holiday-dreidel');d.style.setProperty('--holiday-x',`${x}vw`);d.style.setProperty('--holiday-delay',`${delay}s`);return d;}
 function holidaySceneTitle(scene,label,cls){scene.appendChild(holidayBannerNode(label,cls));}
 function holidayHalloweenBuntingNode(){const bunting=holidayNode('span','holiday-halloween-bunting');for(let i=0;i<28;i++){const pennant=holidayNode('i',`holiday-halloween-pennant holiday-halloween-pennant-${i%4}`);const t=i/27,drop=Math.round(2+Math.sin(t*Math.PI)*12);pennant.style.setProperty('--pennant-left',`${(t*100).toFixed(2)}%`);pennant.style.setProperty('--pennant-drop',`${drop}px`);pennant.style.setProperty('--pennant-tilt',`${(-4+(i%7)*1.35).toFixed(1)}deg`);bunting.appendChild(pennant);}return bunting;}
-
 function holidayGrandWebNode(){
  const web=holidayNode('span','holiday-web holiday-web-grand'),hub=[92,78],outer=[[12,12],[86,4],[168,8],[250,24],[326,62],[356,126],[346,202],[310,268],[240,306],[164,314],[92,296],[38,258],[10,198],[4,128],[8,66]],ringFractions=[.18,.29,.41,.54,.68,.82];
  const ringPath=f=>{const pts=outer.map(([x,y])=>[hub[0]+(x-hub[0])*f,hub[1]+(y-hub[1])*f]);let d=`M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2,vx=mx-hub[0],vy=my-hub[1],cx=hub[0]+vx*1.10,cy=hub[1]+vy*1.10;d+=` Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${b[0].toFixed(1)} ${b[1].toFixed(1)}`;}return d;};
@@ -667,7 +630,6 @@ function holidayGrandWebNode(){
  const broken=`<path class="web-thread web-thread-ring web-broken" d="M 139 58 Q 167 54 196 58"/><path class="web-thread web-thread-ring web-broken" d="M 57 177 Q 70 202 92 220"/>`;
  web.innerHTML=`<svg viewBox="0 0 370 320" preserveAspectRatio="xMinYMin meet" aria-hidden="true"><path class="web-anchor" d="M 12 12 Q 82 3 168 8"/><path class="web-anchor" d="M 12 12 Q 3 74 10 198"/><g class="web-spokes">${spokes}</g><g class="web-rings">${rings}${broken}</g><circle class="web-hub" cx="${hub[0]}" cy="${hub[1]}" r="2.3"/></svg>`;return web;
 }
-
 function halloweenBatRootY(variant=0){const v=Math.abs(Number(variant)||0)%6,bodyY=[51,53,50,52,55,51][v];return {near:bodyY-3,far:bodyY-1};}
 function halloweenBatSvgMarkup(variant=0){
  const v=Math.abs(Number(variant)||0)%6,profiles=[
@@ -715,7 +677,6 @@ function syncHalloweenGhostReposition(root=document){
 }
 function holidayPumpkinNode(x,scale=1,variant=0){const v=Math.abs(Number(variant)||0)%5,p=holidayNode('i',`holiday-pumpkin holiday-pumpkin-v${v}`);p.style.setProperty('--holiday-x',`${x}vw`);p.style.setProperty('--pumpkin-scale',scale.toFixed(2));p.style.setProperty('--pumpkin-tilt',`${[-3,2,-1,4,-4][v]}deg`);const faces=[['M22 25 l7 -7 l7 7 Z','M42 25 l7 -7 l7 7 Z','M21 34 Q35 45 56 34 L52 43 L45 40 L38 45 L31 40 L25 43 Z'],['M23 23 q6 -7 12 0 q-6 7 -12 0','M43 23 q6 -7 12 0 q-6 7 -12 0','M25 35 Q39 46 53 35 Q47 47 39 48 Q31 47 25 35'],['M21 22 L35 18 L31 29 Z','M57 22 L43 18 L47 29 Z','M22 38 L31 34 L39 40 L47 34 L56 38 L51 45 L43 41 L36 47 L29 41 Z'],['M24 23 l6 -5 l6 5 l-6 5 Z','M44 23 l6 -5 l6 5 l-6 5 Z','M24 37 Q40 31 55 37 L52 43 Q39 39 27 44 Z'],['M22 24 Q28 15 35 23 Q29 30 22 24','M44 24 Q51 15 57 24 Q50 30 44 24','M23 38 Q31 31 39 38 Q47 31 56 38 Q47 46 39 42 Q31 46 23 38']][v];p.innerHTML=`<svg viewBox="0 0 78 60" aria-hidden="true"><path class="pumpkin-stem" d="M37 13 Q35 5 43 2 L47 7 Q42 10 43 15 Z"/><path class="pumpkin-body" d="M39 13 C22 8 8 18 10 36 C12 52 26 57 39 54 C52 57 68 51 69 35 C70 18 56 8 39 13 Z"/><path class="pumpkin-rib rib-a" d="M28 14 Q20 31 28 52"/><path class="pumpkin-rib rib-b" d="M50 14 Q59 31 50 52"/><path class="pumpkin-rib rib-c" d="M39 13 Q34 32 39 54"/><g class="pumpkin-face"><path d="${faces[0]}"/><path d="${faces[1]}"/><path d="${faces[2]}"/></g></svg>`;return p;}
 function holidayHalloweenGroundNode(){const ground=holidayNode('span','holiday-halloween-ground');ground.innerHTML='<svg viewBox="0 0 1600 240" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="halloween-ground-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#221826" stop-opacity=".35"/><stop offset="1" stop-color="#08070a" stop-opacity=".95"/></linearGradient></defs><path class="hground-earth" d="M0 186 Q150 154 310 181 T620 172 T930 188 T1250 170 T1600 184 L1600 240 L0 240 Z"/><g class="hground-fence"><path d="M0 176 L410 162 M0 201 L425 183 M1180 166 L1600 178 M1170 191 L1600 204"/><path d="M42 143 L42 232 M110 149 L110 232 M180 146 L180 232 M251 141 L251 232 M326 146 L326 232 M394 141 L394 232 M1210 146 L1210 232 M1282 142 L1282 232 M1354 149 L1354 232 M1428 142 L1428 232 M1500 147 L1500 232 M1570 143 L1570 232"/></g><g class="hground-graves"><path class="grave grave-a" d="M480 224 L480 138 Q480 114 507 107 Q534 114 534 138 L534 224 Z"/><path class="grave-cross" d="M650 224 L650 127 L628 127 L628 106 L650 106 L650 80 L671 80 L671 106 L694 106 L694 127 L671 127 L671 224 Z"/><path class="grave grave-b" d="M786 224 L786 151 Q786 120 824 120 Q862 120 862 151 L862 224 Z"/><path class="grave grave-c" d="M1002 224 L1002 134 Q1002 109 1028 109 Q1054 109 1054 134 L1054 224 Z"/></g><g class="hground-house"><path class="house-body" d="M1055 224 L1055 151 L1103 118 L1149 151 L1149 224 Z M1098 224 L1098 105 L1127 82 L1158 105 L1158 224 Z"/><path class="house-roof" d="M1038 151 L1104 102 L1168 151 L1153 154 L1104 122 L1053 156 Z M1085 106 L1127 67 L1171 106 L1157 111 L1127 88 L1098 112 Z"/><rect class="house-window window-a" x="1071" y="162" width="18" height="24" rx="2"/><rect class="house-window window-b" x="1113" y="132" width="19" height="25" rx="2"/><rect class="house-window window-c" x="1121" y="176" width="17" height="21" rx="2"/><path class="house-chimney" d="M1077 112 L1077 80 L1091 80 L1091 101 Z"/></g><g class="hground-tree hground-tree-left"><path d="M92 198 Q108 140 101 92 Q94 54 74 20 M101 92 Q67 68 42 41 M99 77 Q128 49 150 25 M78 62 Q55 52 28 57 M124 54 Q148 43 169 49"/></g><g class="hground-tree hground-tree-right"><path d="M1490 200 Q1472 143 1481 95 Q1489 54 1511 23 M1481 98 Q1519 74 1547 44 M1480 80 Q1453 53 1432 28 M1512 65 Q1538 56 1565 62 M1455 56 Q1435 45 1412 50"/></g><path class="hground-mound" d="M420 232 Q510 187 601 231 M902 232 Q1018 184 1138 232"/></svg>';return ground;}
-
 function addHolidayParticles(scene,kind,total,count){for(let i=0;i<count(total);i++){const n=holidayNode('i',kind);n.style.setProperty('--holiday-x',`${rand(2,98)}vw`);n.style.setProperty('--holiday-y',`${rand(4,82)}vh`);n.style.setProperty('--holiday-delay',`${-rand(0,10)}s`);n.style.setProperty('--holiday-hue',String(Math.round(rand(0,360))));scene.appendChild(n);}}
 function appendHolidayOverlays(frag,source,data,constrained=false,world=null){
  const keys=activeHolidayKeys(data,source);if(!keys.length)return keys;
@@ -764,15 +725,11 @@ function initHolidayControls(){const select=document.getElementById('s-holiday-o
 queueMicrotask(initHolidayControls);
 LibreDisplayRuntime.exposeModule('weatherScenery',{DOG_BREEDS,DOG_PROFILES,DOG_VARIANTS,LABRADOR_COATS,DOG_COLLARS,DOG_ACCESSORIES,DOG_ACCESSORY_DEFAULT_COLOR,dogBreedProfile,dogVariantCatalog,dogVariantKey,dogVariantOptions,dogResolvedProfile,dogBreedSignature,dogAccessoryColor,dogAccessorySettings,dogBodySvg,dogNeckSvg,dogHeadSvg,dogMuzzleSvg,dogLegSvg,dogRestLegSvg,dogCollarSvg,dogBandanaSvg,dogAccessorySvg,dogSvgMarkup,dogShelterHeadSvg,dogOpenGroundX,dogMoveTo,dogStaticSceneUnit,dogApplyPi3StaticScene,dogRuntimeSnapshot,HOLIDAY_KEYS,HOLIDAY_NATURE_POLICIES,holidayNaturePolicy,HOLIDAY_CONFIG,HOLIDAY_LABELS,holidayWebGeometry,halloweenBatRootY,halloweenBatSvgMarkup,repositionHalloweenGhosts,syncHalloweenGhostReposition,stopHalloweenGhostReposition,appendDogCompanion,stopDogRuntime,previewDogBehavior,holidayLocalDate,activeHolidayKeys,holidayOverlayActive,appendHolidayOverlays,holidayOverlayTestState,setHolidayOverlayTestProfile,syncHolidayTestToLiveFrame,registerHolidayRefresh,initHolidayControls},{},{globalFunctions:[],globalStates:[]});
 }
-// End source section: /js/weather/scenery.js
-
-// LibreDisplay source section: /js/weather/canvas.js
 {
 const performanceApi=LibreDisplayRuntime.getModule('performance');
 let canvasState={canvas:null,ctx:null,host:null,raf:0,lastFrame:0,lastPaint:0,width:0,height:0,pixelWidth:0,pixelHeight:0,renderScale:1,sceneKey:'',particles:[],running:false,frames:0,resizeObserver:null,visible:true,paintTimes:new Array(120),paintIndex:0,paintCount:0,skippedCadence:0,skippedHidden:0};
 let cloudCanvasState={canvas:null,ctx:null,host:null,raf:0,lastFrame:0,lastPaint:0,width:0,height:0,hostHeight:0,pixelWidth:0,pixelHeight:0,renderScale:1,sceneKey:'',particles:[],running:false,frames:0,paintTimes:new Array(120),paintIndex:0,paintCount:0,skippedCadence:0,skippedHidden:0};
 let spriteActorState={host:null,layer:null,raf:0,lastFrame:0,sceneKey:'',leaves:[],clouds:[],running:false,frames:0,skippedCadence:0,skippedHidden:0,width:0,height:0,lastUpdate:0,renderer:'none',activeAnimations:0};
-
 function canvasClamp(value,lo,hi,fallback=lo){value=Number(value);return Math.min(hi,Math.max(lo,Number.isFinite(value)?value:fallback));}
 function canvasSeed(index,salt=0){const x=Math.sin((index+1)*12.9898+(salt+1)*78.233)*43758.5453;return x-Math.floor(x);}
 function piCanvasSupported(source={}){const caps=performanceApi.frontendCapabilities(),budget=performanceApi.visualPerformanceBudget();return !!(caps.piClass&&budget.motionAllowed!==false&&source.lightweightModeEnabled!==true&&!document.documentElement.classList.contains('ld-reduce-motion'));}
@@ -804,7 +761,6 @@ function updateSpriteActorTransform(actor,now){const p=actor.p;if(p.kind==='clou
 function advancePiSpriteActors(now,dt){const w=spriteActorState.width||innerWidth||1280,h=spriteActorState.height||innerHeight||720;for(const actor of spriteActorState.leaves){const p=actor.p,wave=Math.sin(now*.0016+p.phase);p.x+=(p.vx+wave*2)*dt;p.y+=p.vy*dt;p.angle+=p.spin*dt;resetParticle(p,w,h);updateSpriteActorTransform(actor,now);}for(const actor of spriteActorState.clouds){const p=actor.p;p.x+=p.vx*dt;if(p.vx>=0&&p.x>w+p.width*.40)p.x=-p.width*1.20;else if(p.vx<0&&p.x<-p.width*1.20)p.x=w+p.width*.40;updateSpriteActorTransform(actor,now);}spriteActorState.frames++;spriteActorState.lastUpdate=Date.now();}
 function piSpriteActorLoop(now){if(!spriteActorState.running||spriteActorState.renderer==='compositor')return;spriteActorState.raf=requestAnimationFrame(piSpriteActorLoop);if(!piCanvasHostVisible()){spriteActorState.skippedHidden++;return;}const target=Math.max(30,Number(performanceApi.animationPerformanceFrameMs?.())||33),elapsed=spriteActorState.lastFrame?Math.max(0,now-spriteActorState.lastFrame):target,tolerance=target*.10;if(spriteActorState.lastFrame&&elapsed+tolerance<target){spriteActorState.skippedCadence++;return;}const dt=Math.min(.075,Math.max(.008,elapsed/1000));spriteActorState.lastFrame=now;advancePiSpriteActors(now,dt);}
 function updatePiSpriteScene(host,scene){if(!piSpriteActorsSupported(scene)){destroyPiSpriteActors();return;}const caps=performanceApi.frontendCapabilities();if(!caps.pi4Class){destroyPiSpriteActors();return;}const key=JSON.stringify([scene.condition,scene.season,Number(scene?.seasonalCounts?.leaves)||0,scene?.forceDomClouds===true,Math.round(Number(scene.wind?.strength||0)*10),Math.round(Number(scene.wind?.direction||0)*10),scene.source?.weatherSeasonLeavesSize,scene.source?.weatherSeasonLeavesOpacity,scene.source?.weatherEffectClouds,scene.source?.weatherCloudDensity,scene.source?.weatherCloudOpacity,scene.source?.weatherCloudSpeed,scene.source?.weatherCloudScale,performanceApi.visualPerformanceBudget().maxClouds]);if(key!==spriteActorState.sceneKey||spriteActorState.host!==host){destroyPiSpriteActors();spriteActorState.sceneKey=key;buildPiSpriteActors(host,scene);spriteActorState.sceneKey=key;}if(spriteActorState.renderer==='compositor'){spriteActorState.running=!!(spriteActorState.leaves.length||spriteActorState.clouds.length);spriteActorState.lastUpdate=Date.now();return;}if((spriteActorState.leaves.length||spriteActorState.clouds.length)&&!spriteActorState.raf){spriteActorState.running=true;spriteActorState.raf=requestAnimationFrame(piSpriteActorLoop);}else if(!spriteActorState.leaves.length&&!spriteActorState.clouds.length){destroyPiSpriteActors();}}
-
 function drawRain(ctx,p){ctx.globalAlpha=p.alpha;ctx.strokeStyle='rgba(205,229,245,.92)';ctx.lineWidth=Math.max(.6,p.size*.075);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-p.vx*.012,p.y-p.size);ctx.stroke();}
 function drawSnow(ctx,p){ctx.globalAlpha=p.alpha;ctx.fillStyle='#f5fbff';ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();}
 const cloudSpriteCache=new Map();
@@ -836,16 +792,11 @@ function stopPiCanvasScene(){if(canvasState.raf)cancelAnimationFrame(canvasState
 function canvasPaintSummary(state){const paints=state.paintTimes.filter((_,i)=>i<state.paintCount).map(Number).filter(Number.isFinite).sort((a,b)=>a-b),pct=p=>paints.length?paints[Math.min(paints.length-1,Math.floor((paints.length-1)*p))]:0,avg=paints.length?paints.reduce((sum,value)=>sum+value,0)/paints.length:0;return {samples:paints.length,avg:Number(avg.toFixed(2)),p90:Number(pct(.90).toFixed(2)),p99:Number(pct(.99).toFixed(2)),max:Number((paints.at(-1)||0).toFixed(2))};}
 function piCanvasHealth(){const kinds={},sizes={};for(const p of [...canvasState.particles,...cloudCanvasState.particles,...spriteActorState.leaves.map(a=>a.p),...spriteActorState.clouds.map(a=>a.p)]){kinds[p.kind]=(kinds[p.kind]||0)+1;const row=sizes[p.kind]||(sizes[p.kind]={min:Infinity,max:0});row.min=Math.min(row.min,p.size||0);row.max=Math.max(row.max,p.size||0);}for(const row of Object.values(sizes)){row.min=Number((Number.isFinite(row.min)?row.min:0).toFixed(1));row.max=Number(row.max.toFixed(1));}const main=canvasPaintSummary(canvasState),cloud=canvasPaintSummary(cloudCanvasState),activeSpriteAnimations=[...spriteActorState.leaves,...spriteActorState.clouds].filter(actor=>actor.animation?.playState==='running').length,actorRunning=spriteActorState.running&&!!spriteActorState.layer?.isConnected&&(spriteActorState.renderer!=='compositor'||activeSpriteAnimations>0),running=(canvasState.running&&!!canvasState.canvas?.isConnected)||(cloudCanvasState.running&&!!cloudCanvasState.canvas?.isConnected)||actorRunning,lastPaint=Math.max(canvasState.lastPaint||0,cloudCanvasState.lastPaint||0,actorRunning&&spriteActorState.renderer==='compositor'?Date.now():spriteActorState.lastUpdate||0),cloudActors=spriteActorState.clouds,cloudMinTop=cloudActors.length?Math.min(...cloudActors.map(a=>a.p.y-a.p.height*.21)):0,cloudMaxBottom=cloudActors.length?Math.max(...cloudActors.map(a=>a.p.y+a.p.height*1.235)):0,cloudClippedVertical=cloudActors.length?cloudMinTop<0||cloudMaxBottom>(spriteActorState.height||canvasState.height||0):false;return {running,lastPaint,frames:canvasState.frames+cloudCanvasState.frames,particles:canvasState.particles.length+cloudCanvasState.particles.length+spriteActorState.leaves.length+spriteActorState.clouds.length,kinds,sizes,renderScale:Number(canvasState.renderScale.toFixed(2)),pixelWidth:canvasState.pixelWidth,pixelHeight:canvasState.pixelHeight,paintSamples:main.samples,paintAvgMs:main.avg,paintP90Ms:main.p90,paintP99Ms:main.p99,paintMaxMs:main.max,cloudCanvas:{running:cloudCanvasState.running&&!!cloudCanvasState.canvas?.isConnected,frames:cloudCanvasState.frames,particles:cloudCanvasState.particles.length,renderScale:Number(cloudCanvasState.renderScale.toFixed(2)),pixelWidth:cloudCanvasState.pixelWidth,pixelHeight:cloudCanvasState.pixelHeight,logicalWidth:cloudCanvasState.width,logicalHeight:cloudCanvasState.height,paintSamples:cloud.samples,paintAvgMs:cloud.avg,paintP90Ms:cloud.p90,paintP99Ms:cloud.p99,paintMaxMs:cloud.max,skippedCadence:cloudCanvasState.skippedCadence},spriteActors:{running:actorRunning,renderer:spriteActorState.renderer,frames:spriteActorState.frames,mainThreadFrames:spriteActorState.frames,activeAnimations:activeSpriteAnimations,leafActors:spriteActorState.leaves.length,cloudActors:spriteActorState.clouds.length,total:spriteActorState.leaves.length+spriteActorState.clouds.length,targetFrameMs:spriteActorState.renderer==='compositor'?0:Number(Math.max(30,Number(performanceApi.animationPerformanceFrameMs?.())||33).toFixed(1)),cloudMinDrawTop:Number(cloudMinTop.toFixed(1)),cloudMaxDrawBottom:Number(cloudMaxBottom.toFixed(1)),cloudClippedVertical,skippedCadence:spriteActorState.skippedCadence},skippedCadence:canvasState.skippedCadence+spriteActorState.skippedCadence,skippedHidden:canvasState.skippedHidden+cloudCanvasState.skippedHidden+spriteActorState.skippedHidden,healthy:running&&Date.now()-lastPaint<18000};}
 function piCanvasDomSelectors(){return ['.weather-fx-primary','.weather-fx-splash','.weather-fx-leaf','.weather-fx-grass','.weather-fx-petal','.weather-fx-crystal','.weather-fx-firefly'];}
-
 globalThis.addEventListener?.('resize',()=>{if(canvasState.running)resizePiCanvas();if(cloudCanvasState.running)resizePiCloudCanvas();if(spriteActorState.layer?.isConnected){const rect=spriteActorState.host?.getBoundingClientRect?.();spriteActorState.width=Math.max(1,Math.round(rect?.width||innerWidth||1280));spriteActorState.height=Math.max(1,Math.round(rect?.height||innerHeight||720));if(spriteActorState.renderer==='compositor'){cancelPiSpriteActorAnimations();if(!startPiSpriteCompositorTimelines(spriteActorState.width,spriteActorState.height))spriteActorState.renderer='main-thread-fallback';}}},{passive:true});
 globalThis.addEventListener?.('beforeunload',stopPiCanvasScene);
 LibreDisplayRuntime.exposeModule('weatherCanvas',{piCanvasSupported,piCanvasRenderScale,updatePiCanvasScene,stopPiCanvasScene,piCanvasHealth,piCanvasDomSelectors,createPiStaticLeafElement},{},{globals:false});
 }
-// End source section: /js/weather/canvas.js
-
-// LibreDisplay source section: /js/weather/effects.js
 {
-// Vector weather motion, full-screen atmosphere, seasonal accents, and preview lab.
 const configApi=LibreDisplayRuntime.getModule('config');
 const performanceApi=LibreDisplayRuntime.getModule('performance');
 const sceneryApi=LibreDisplayRuntime.getModule('weatherScenery');
@@ -853,7 +804,6 @@ const canvasApi=LibreDisplayRuntime.getModule('weatherCanvas');
 const {DOG_BREEDS,appendDogCompanion}=sceneryApi;
 const {uiCfg}=LibreDisplayRuntime.getModule('shared');const {lunarPhaseDetails,moonGlyphMarkup}=LibreDisplayRuntime.getModule('weather');
 const WEATHER_MOON_PHASES=['🌑','🌒','🌓','🌔','🌕','🌖','🌗','🌘'];
-
 let lastSignature='';
 let weatherTestProfile='live';
 let precipitationHealth={signature:'',sample:-1,progressAt:0,builtAt:0};
@@ -881,7 +831,6 @@ const WEATHER_TEST_PROFILES={
   clear:{label:'Clear day',weather_code:0,precipitation:0,cloud_cover:8,wind_speed_10m:5,wind_direction_10m:180,is_day:1},
   night:{label:'Clear night',weather_code:0,precipitation:0,cloud_cover:8,wind_speed_10m:4,wind_direction_10m:180,is_day:0}
 };
-
 function wxClamp(n,lo,hi,fallback=lo){n=Number(n);return Math.min(hi,Math.max(lo,Number.isFinite(n)?n:fallback));}
 function weatherVisualCondition(code){
   const c=Number(code);
@@ -963,7 +912,6 @@ function syncWeatherGlyphVisibility(source,widgetOn){
     if(fallback?.classList?.contains('ld-weather-emoji-fallback'))fallback.classList.toggle('ld-weather-emoji-hidden',active);
   }
 }
-
 function liveIntensityMultiplier(condition,data){
   const current=data?.current||{},code=Number(current.weather_code),precip=Number(current.precipitation),cloud=Number(current.cloud_cover),wind=Number(current.wind_speed_10m);
   const severity={51:.62,53:.76,55:.92,56:.70,57:.94,61:.76,63:1,65:1.15,66:.82,67:1.16,80:.82,81:1.04,82:1.20,71:.72,73:1,75:1.18,77:.8,85:.88,86:1.16,95:1.08,96:1.18,99:1.28}[code]||1;
@@ -1024,7 +972,6 @@ function weatherWindProfile(data,source){
   const current=data?.current||{},configured=wxClamp(source.weatherEffectWindStrength,0,180,100)/100,live=Number(current.wind_speed_10m),degrees=Number(current.wind_direction_10m),liveBoost=source.weatherEffectAutoIntensity===false||!Number.isFinite(live)?1:wxClamp(.65+live/38,.65,1.7,1),direction=Number.isFinite(degrees)&&Math.sin(degrees*Math.PI/180)<-.05?-1:1;
   return {strength:wxClamp(configured*liveBoost,0,2.4,configured),direction};
 }
-
 function weatherSeasonContextForData(data,source,date=null){
   const mode=source.weatherSeasonMode||'auto',forced=['spring','summer','fall','winter'].includes(mode)?mode:'',lat=Number(data?.latitude??source.lat??configApi.cfg?.lat);
   if(source.weatherSeasonalEffects===false||mode==='off')return {season:'none',hemisphere:'none',climateBand:'off',latitude:Number.isFinite(lat)?lat:null,automatic:false,scale:0};
@@ -1364,7 +1311,6 @@ function handleWeatherEffectTestModeChange(control){const select=document.getEle
 function weatherEffectTestProfileChanged(control){const enabled=document.getElementById('s-weather-effect-test-mode');if(enabled?.checked)setWeatherEffectTestProfile(control?.value||'rain');}
 function stopWeatherEffectTest(){setWeatherEffectTestProfile('live');}
 function previewWeatherTestFullScreen(){const enabled=document.getElementById('s-weather-effect-test-mode'),select=document.getElementById('s-weather-effect-test-condition');if(enabled)enabled.checked=true;setWeatherEffectTestProfile(select?.value||'rain');if(typeof globalThis.previewAppearance==='function')globalThis.previewAppearance();applyWeatherEffects(configApi.wxData,window.__uiPreviewCfg||null);}
-
 function weatherEffectRuntimeState(data=configApi.wxData,source=null){
   source=weatherEffectSource(source);data=weatherTestData(data);const hazards=source.weatherHazardEffects===false?[]:weatherHazardAlerts(source),hazardOn=hazards.length>0;if(hazardOn&&!data?.current)data={...(data||{}),latitude:Number(source.lat),longitude:Number(source.lon),current:{weather_code:3,precipitation:0,cloud_cover:92,wind_speed_10m:24,wind_direction_10m:240,is_day:1,time:new Date().toISOString().slice(0,19)}};
   const condition=weatherOverlayCondition(data,source),widgetPauseReason=effectPauseReason(source),pauseReason=fullscreenPauseReason(source),allowed=effectAllowed(condition,source),effectiveIntensity=weatherEffectIntensityForData(condition,data,source),reducedMotion=weatherReducedMotionActive(source),seasonContext=weatherSeasonContextForData(data,source),season=seasonContext.season,world=weatherWorldState(data,source,hazards,condition);
@@ -1410,8 +1356,6 @@ function precipitationAnimationHealthy(host,state){if(!['rain','snow','storm'].i
 function weatherOverlayCompositionHealthy(host,state){const source=state.source,condition=state.condition,canvasClouds=performanceApi.frontendCapabilities().piClass&&canvasApi.piCanvasSupported(source)&&Number(canvasApi.piCanvasHealth()?.kinds?.cloud||0)>0;if(source.weatherEffectClouds!==false&&['partly','cloud','rain','snow','storm'].includes(condition)&&!host.querySelector('.weather-fx-cloud-mass')&&!canvasClouds)return false;if(condition==='fog'&&source.weatherEffectFog!==false&&source.weatherFogRollingBanks!==false&&!host.querySelector('.weather-fx-fog-bank'))return false;if(condition==='cloud'&&Number(state.data?.current?.cloud_cover)>=80&&!host.querySelector('.weather-fx-overcast-deck'))return false;return true;}
 function weatherOverlayNeedsRepair(data=configApi.wxData,source=null){const host=document.getElementById('weather-effects-overlay');if(!host)return false;const state=weatherEffectRuntimeState(data,source);if(!state.fullOn)return false;const expectedClass='weather-fx-'+state.condition,constrained=performanceApi.frontendCapabilities().constrained,seasonal=seasonalEffectCounts(state.season,state.source,constrained,state.data,state.world),seasonalCount=Object.values(seasonal).reduce((a,b)=>a+b,0),count=particleCount(state.condition,state.effectiveIntensity,constrained,state.source)+seasonalCount;return !host.classList.contains('show')||!host.classList.contains(expectedClass)||(count>0&&host.children.length===0)||!weatherOverlayCompositionHealthy(host,state)||!precipitationAnimationHealthy(host,state);}
 let lastWeatherOverlayRepairAt=0;
-// The overlay health cadence also guards local midnight, including when weather data never refreshes.
-// Calendar transitions bypass the Pi animation repair cooldown so an expired holiday is dismissed.
 let lastHolidayCalendarDay=sceneryApi.holidayLocalDate().toISOString().slice(0,10);
 function ensureWeatherOverlayLive(data=configApi.wxData,source=null){
   const today=sceneryApi.holidayLocalDate().toISOString().slice(0,10);
@@ -1426,20 +1370,13 @@ document.getElementById('weather-effects-overlay')?.addEventListener('animationi
 const observer=new MutationObserver(records=>{if(!configApi.wxData&&weatherTestProfile==='live')return;const current=weatherPauseClassSignature();if(records.some(record=>weatherPauseClassSignature(record.oldValue)!==current))refreshWeatherEffects();});
 let weatherOverlayHealthCadenceMs=0;function syncWeatherOverlayHealthSchedule(){const pi=performanceApi.frontendCapabilities().piClass,interval=pi?30000:8000;if(weatherOverlayHealthCadenceMs===interval)return;weatherOverlayHealthCadenceMs=interval;performanceApi.startManagedInterval('weather-overlay-health',()=>ensureWeatherOverlayLive(),interval,{skipWhenHidden:true,resumeOnVisible:true,initialDelayMs:pi?15000:5000,idle:pi,idleTimeoutMs:1800});}
 observer.observe(document.body,{attributes:true,attributeFilter:['class'],attributeOldValue:true});document.addEventListener('visibilitychange',()=>{if(!document.hidden){refreshWeatherEffects();ensureWeatherOverlayLive();}});syncWeatherOverlayHealthSchedule();
-
 sceneryApi.registerHolidayRefresh(()=>{lastSignature='';applyWeatherEffects(configApi.wxData,window.__uiPreviewCfg||null);});
 window.addEventListener('libredisplay:performancechange',()=>{syncWeatherOverlayHealthSchedule();lastSignature='';applyWeatherEffects(configApi.wxData);});
 LibreDisplayRuntime.exposeModule('weatherEffects',{WEATHER_TEST_PROFILES,weatherVisualCondition,weatherVisualDescriptor,weatherCurrentPrecipitationEvidence,weatherResolvedCurrentCondition,weatherResolvedCurrentLabel,weatherDryOverlayCondition,weatherOverlayCondition,resetWeatherPrecipitationDominance,lunarPhaseDetails,moonGlyphMarkup,weatherEffectCondition,weatherEffectSource,effectAllowed,weatherGlyphEnabled,syncWeatherGlyphVisibility,liveIntensityMultiplier,weatherEffectIntensityForData,weatherPhenomenonProfile,particleCount,DOG_BREEDS,appendDogCompanion,weatherHazardAlerts,weatherReducedMotionActive,fullscreenPauseReason,effectPauseReason,weatherIconMarkup,decorateWeatherIcon,weatherWindProfile,weatherSeasonContextForData,weatherSeasonForData,weatherIsDay,weatherEcologyRegion,birdSpeciesPool,birdSpeciesForIndex,owlSpeciesPool,owlSpeciesForIndex,owlBehavior,butterflySpeciesPool,butterflySpeciesForIndex,birdMorphology,weatherWildlifeWeatherFactors,visibleWildlifeCount,weatherWildlifeProfile,weatherWorldState,weatherWorldAdjustedCounts,weatherWorldClassList,seasonalEffectCounts,seasonalParticleCount,weatherTestData,weatherEffectTestState,weatherHazardTestState,setWeatherHazardTestProfile,weatherHazardTestProfileChanged,stopWeatherHazardTest,previewWeatherHazardTestFullScreen,setWeatherEffectTestProfile,handleWeatherEffectTestModeChange,weatherEffectTestProfileChanged,stopWeatherEffectTest,previewWeatherTestFullScreen,weatherEffectRuntimeState,weatherWildlifeStatusText,weatherEffectStatusText,applyWeatherEffects,refreshWeatherEffects,precipitationAnimationHealthy,weatherOverlayCompositionHealthy,weatherOverlayNeedsRepair,ensureWeatherOverlayLive,weatherPauseClassSignature,refreshPi3StaticScene,pi3StaticSceneSnapshot,syncPi3StaticSceneRefresh,weatherStaticSceneBucket},{},{globalFunctions:['handleWeatherEffectTestModeChange','weatherEffectTestProfileChanged','stopWeatherEffectTest','previewWeatherTestFullScreen','weatherHazardTestProfileChanged','stopWeatherHazardTest','previewWeatherHazardTestFullScreen'],globalStates:[]});
 }
-// End source section: /js/weather/effects.js
-
-// LibreDisplay source section: /js/weather/alerts.js
 {
-// Weather-alert runtime, rendering, and motion controls.
 const configApi=LibreDisplayRuntime.getModule('config');
-
 const {fetchRemoteText,esc}=LibreDisplayRuntime.getModule('shared');
-
 const TEST_ALERT_TEMPLATES=[
   ['Tornado Warning','Extreme','A tornado warning is in effect for the test area. Take shelter in a sturdy interior room away from windows.'],
   ['Severe Thunderstorm Warning','Severe','Severe thunderstorms capable of damaging winds and large hail are moving through the test area.'],
@@ -1454,7 +1391,6 @@ const TEST_ALERT_TEMPLATES=[
   ['Freeze Warning','Severe','Sub-freezing temperatures may damage sensitive vegetation and outdoor plumbing.'],
   ['Red Flag Warning','Severe','Critical fire-weather conditions are possible due to dry air and strong winds.']
 ];
-
 function previewAlertSize(value){
   const pct=Math.min(33,Math.max(25,Number(value)||29));
   document.documentElement.style.setProperty('--alert-card-height',pct+'%');
@@ -1462,7 +1398,6 @@ function previewAlertSize(value){
   if(out)out.textContent=pct+'%';
   requestAnimationFrame(()=>restartAlertScroller());
 }
-
 function savedAlertRuntimeState(){
   return {
     enabled:!!cfg.alertsEnabled,
@@ -1472,19 +1407,14 @@ function savedAlertRuntimeState(){
     delay:Math.min(60,Math.max(3,Number(cfg.alertScrollSec)||8))
   };
 }
-
 function settingsOverlayOpen(){
   const setup=document.getElementById('setup');
   return !!setup&&!setup.classList.contains('hidden');
 }
-
 function effectiveAlertRuntimeState(){
-  // Form-preview state is valid only while Settings is visible or the explicit
-  // full-screen preview is active. The normal dashboard always follows saved cfg.
   if(settingsOverlayOpen()||LibreDisplayRuntime.getModule('settings').settingsPreviewMode)return configApi.alertRuntimeState||savedAlertRuntimeState();
   return savedAlertRuntimeState();
 }
-
 function syncAlertRuntimeStateFromForm(){
   const enabledEl=document.getElementById('s-alerts-enabled');
   const testEl=document.getElementById('s-alert-test');
@@ -1500,29 +1430,24 @@ function syncAlertRuntimeStateFromForm(){
   };
   return configApi.alertRuntimeState;
 }
-
 function currentAlertMotionSpeed(){
   return effectiveAlertRuntimeState().speed;
 }
-
 function previewAlertMotionSpeed(value){
   const speed=Math.min(120,Math.max(4,Number(value)||36));
   const out=document.getElementById('s-alert-motion-speed-value');
   if(out)out.textContent=speed+' px/s';
   if(configApi.alertRuntimeState)configApi.alertRuntimeState.speed=speed;
 }
-
 function handleAlertMotionChange(){
   syncAlertRuntimeStateFromForm();
   restartAlertScroller();
 }
-
 function previewAlertTestFullScreen(){
   const test=document.getElementById('s-alert-test');
   if(test&&!test.checked)test.checked=true;
   previewDashboardFromSettings();
 }
-
 function ensureAlertMotionRunning(){
   if(!configApi.activeWeatherAlerts.length)return;
   const state=effectiveAlertRuntimeState();
@@ -1530,7 +1455,6 @@ function ensureAlertMotionRunning(){
   if(state.mode==='continuous'){if(!configApi.alertScrollRaf)restartAlertScroller();return;}
   if(!configApi.alertScrollTimer)restartAlertScroller();
 }
-
 function setAlertStatus(text,error=false){
   configApi.lastAlertStatus={text:String(text||''),error:!!error,updatedAt:Date.now()};
   const el=document.getElementById('alert-status');
@@ -1540,7 +1464,6 @@ function setAlertStatus(text,error=false){
   el.style.color=error?'#fca5a5':'rgba(255,255,255,0.42)';
   el.textContent=configApi.lastAlertStatus.text;
 }
-
 function formatAlertTime(iso){
   if(!iso)return '';
   const d=new Date(iso);
@@ -1550,7 +1473,6 @@ function formatAlertTime(iso){
   const now=new Date(),sameDay=d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth()&&d.getDate()===now.getDate();
   return `${sameDay?'':d.toLocaleDateString('en-US',{month:'short',day:'numeric'})+' · '}${h}:${m} ${ap}`;
 }
-
 function randomTestAlerts(count=10){
   const pool=[...TEST_ALERT_TEMPLATES];
   for(let i=pool.length-1;i>0;i--){
@@ -1571,7 +1493,6 @@ function randomTestAlerts(count=10){
     test:true
   }));
 }
-
 function normalizeNwsAlerts(data){
   const rank={Extreme:0,Severe:1,Moderate:2,Minor:3,Unknown:4};
   return (Array.isArray(data?.features)?data.features:[]).map((feature,i)=>{
@@ -1593,7 +1514,6 @@ function normalizeNwsAlerts(data){
     return (rank[a.severity]??4)<=maxRank;
   }).filter((a,i,all)=>all.findIndex(b=>b.id===a.id)===i).sort((a,b)=>(rank[a.severity]??4)-(rank[b.severity]??4)).slice(0,10);
 }
-
 function alertDisplayCopy(a){ const event=String(a.event||'Weather Alert').trim()||'Weather Alert'; const headline=String(a.headline||'').replace(/\s+/g,' ').trim(); const description=String(a.description||''); if(!/^(?:special weather (?:statement|alert)|weather alert)$/i.test(event))return {title:event,detail:headline&&headline!==event?headline:(description||event)}; const lines=description.split(/\n+/).map(line=>line.replace(/^\s*(?:\*\s*)?(?:\.\.\.)?/,'').replace(/\s+/g,' ').trim()).filter(Boolean); const useful=line=>!/^\s*(?:special weather statement|issued at |national weather service|\.\.\.)/i.test(line)&&line.length>14; const specific=lines.find(line=>useful(line)&&/[a-z]/.test(line))||lines.find(useful)||''; const details=specific||(!/^(?:special weather (?:statement|alert)|weather alert) issued\b/i.test(headline)?headline:'')||'No further hazard details were included in the alert feed.'; const evidence=(description+' '+headline).toLowerCase(); const hazard=[ [/dense fog|patchy fog|locally dense fog/i,'Dense fog'], [/black ice|icy roads|slick roads|freezing drizzle/i,'Icy conditions'], [/snow squall|heavy snow|snow showers/i,'Snow'], [/tornado|funnel cloud/i,'Tornado threat'], [/thunderstorms?|lightning/i,'Thunderstorms'], [/flash flood|flooding|flood waters/i,'Flooding'], [/heavy rain|torrential rain|downpours?/i,'Heavy rain'], [/strong winds?|gusty winds?|wind gusts?/i,'Strong winds'], [/frost|freezing temperatures|subfreezing/i,'Freezing temperatures'], [/smoke|air quality/i,'Smoke / air quality'], [/fire weather|red flag/i,'Fire weather'], [/extreme heat|dangerous heat|heat index/i,'Heat'] ].find(([pattern])=>pattern.test(evidence))?.[1]||''; return {title:hazard?`${event} · ${hazard}`:event,detail:details}; }
 function alertCardHtml(a){
   const sev=String(a.severity||'Unknown').toLowerCase();
@@ -1612,7 +1532,6 @@ function alertCardHtml(a){
     </div>
   </section>`;
 }
-
 function stopAlertScroller(){
   if(configApi.alertScrollTimer){clearInterval(configApi.alertScrollTimer);configApi.alertScrollTimer=null;}
   if(configApi.alertScrollRaf){cancelAnimationFrame(configApi.alertScrollRaf);configApi.alertScrollRaf=null;}
@@ -1626,7 +1545,6 @@ function stopAlertScroller(){
   const viewport=document.getElementById('alert-viewport');
   if(viewport){viewport.style.scrollBehavior='auto';viewport.scrollTop=0;}
 }
-
 function getAlertScrollPositions(){
   const viewport=document.getElementById('alert-viewport');
   const cards=[...document.querySelectorAll('#alert-track .alert-card:not(.alert-clone)')];
@@ -1640,7 +1558,6 @@ function getAlertScrollPositions(){
   }
   return positions.length?positions:[0];
 }
-
 function startContinuousAlertScroll(){
   const viewport=document.getElementById('alert-viewport');
   const track=document.getElementById('alert-track');
@@ -1665,7 +1582,7 @@ function startContinuousAlertScroll(){
   track.style.willChange='transform';
   track.style.transform='translate3d(0,0,0)';
   let scrollPos=0,lastPaint=-Infinity;
-  const frameInterval=Math.max(28,Number(performanceApi.visualPerformanceBudget()?.targetFrameMs)||33);
+  const frameInterval=Math.max(28,Number(LibreDisplayRuntime.getModule("performance").visualPerformanceBudget()?.targetFrameMs)||33);
   const frame=ts=>{
     if(!configApi.alertScrollRaf)return;
     if(!configApi.alertLastFrame)configApi.alertLastFrame=ts;
@@ -1678,7 +1595,6 @@ function startContinuousAlertScroll(){
   };
   configApi.alertScrollRaf=requestAnimationFrame(frame);
 }
-
 function restartAlertScroller(){
   stopAlertScroller();
   const viewport=document.getElementById('alert-viewport');
@@ -1700,7 +1616,6 @@ function restartAlertScroller(){
     },Math.max(3,state.delay||8)*1000);
   });
 }
-
 function renderWeatherAlerts(alerts){
   configApi.activeWeatherAlerts=(Array.isArray(alerts)?alerts:[]).slice(0,10);
   try{LibreDisplayRuntime.getModule('weatherEffects').refreshWeatherEffects();}catch(_e){}
@@ -1718,20 +1633,14 @@ function renderWeatherAlerts(alerts){
   }
   track.innerHTML=displayAlerts.map(alertCardHtml).join('');
   zone.classList.add('show');
-  // Alert cards are dynamic DOM. A remote/physical reload can apply appearance
-  // before NWS alerts exist, so re-apply saved part offsets after the cards are
-  // actually created. This keeps alert icon/title/expiry/body/details geometry
-  // identical to the Arrange preview, including preserved-flow overlap offsets.
   const reapplyAlertPartGeometry=()=>{try{LibreDisplayRuntime.getModule('layout').applyBuiltInPartFlowOffsets?.(cfg);}catch(_e){}};
   reapplyAlertPartGeometry();requestAnimationFrame(reapplyAlertPartGeometry);
   restartAlertScroller();
 }
-
 function currentAlertFormState(){
   const state=effectiveAlertRuntimeState();
   return {enabled:state.enabled,testMode:state.testMode};
 }
-
 function handleAlertTestModeChange(){
   syncAlertRuntimeStateFromForm();
   configApi.alertFetchSerial++;
@@ -1739,7 +1648,6 @@ function handleAlertTestModeChange(){
   if(!state.testMode&&configApi.activeWeatherAlerts.some(a=>a?.test))renderWeatherAlerts([]);
   fetchWeatherAlerts();
 }
-
 function handleAlertsEnabledChange(){
   syncAlertRuntimeStateFromForm();
   configApi.alertFetchSerial++;
@@ -1751,7 +1659,6 @@ function handleAlertsEnabledChange(){
   }
   fetchWeatherAlerts();
 }
-
 async function fetchWeatherAlerts(forceTest=false){
   const requestId=++configApi.alertFetchSerial;
   const state=currentAlertFormState();
@@ -1790,11 +1697,7 @@ async function fetchWeatherAlerts(forceTest=false){
     console.warn('weather alert error',e);
   }
 }
-
-
-// Preserve the compatibility bridge for legacy bare-identifier callers.
 LibreDisplayRuntime.exposeModule("weather", {previewAlertSize,savedAlertRuntimeState,settingsOverlayOpen,effectiveAlertRuntimeState,syncAlertRuntimeStateFromForm,currentAlertMotionSpeed,previewAlertMotionSpeed,handleAlertMotionChange,previewAlertTestFullScreen,ensureAlertMotionRunning,setAlertStatus,formatAlertTime,randomTestAlerts,normalizeNwsAlerts,alertDisplayCopy,alertCardHtml,stopAlertScroller,getAlertScrollPositions,startContinuousAlertScroll,restartAlertScroller,renderWeatherAlerts,currentAlertFormState,handleAlertTestModeChange,handleAlertsEnabledChange,fetchWeatherAlerts}, {
   "TEST_ALERT_TEMPLATES": {configurable:true,get:()=>TEST_ALERT_TEMPLATES}
 }, {globalFunctions:['previewAlertSize','previewAlertMotionSpeed','handleAlertMotionChange','previewAlertTestFullScreen','handleAlertTestModeChange','handleAlertsEnabledChange'],globalStates:[]});
 }
-// End source section: /js/weather/alerts.js

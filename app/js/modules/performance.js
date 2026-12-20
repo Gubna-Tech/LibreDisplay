@@ -1,9 +1,4 @@
-// LibreDisplay source section: /js/core/performance.js
 {
-// Lightweight frontend scheduling and capability hints for lower-powered displays.
-// Pi-class budgeting is keyed to four-core ARM/Linux displays. The separate low-memory
-// fallback covers other four-core-or-smaller devices without assuming Raspberry Pi hardware.
-
 const {resilientFetch}=LibreDisplayRuntime.getModule('shared');
 const managedIntervals=new Map();
 const managedRuns=new Map();
@@ -15,7 +10,6 @@ let animationGovernor={running:false,raf:0,lastSample:0,samples:[],sampleTotal:0
 let runtimeHardware={loaded:false,tier:'',model:'',cpuCount:0,memoryTotalBytes:0,memoryAvailableBytes:0};
 let graphicsProbeCache=null,frontendCapabilitiesCache=null,frontendPixelLoadCache=null;
 let frontendCacheStats={capabilityHits:0,capabilityMisses:0,pixelHits:0,pixelMisses:0};
-
 function browserGraphicsSnapshot(){
   if(graphicsProbeCache)return graphicsProbeCache;
   const result={webgl:false,webgl2:false,renderer:'',vendor:'',software:false,probeError:''};
@@ -29,7 +23,6 @@ function browserGraphicsSnapshot(){
   }catch(error){result.probeError=String(error?.message||error||'WebGL probe failed').slice(0,240);}
   graphicsProbeCache=result;return graphicsProbeCache;
 }
-
 function hardwareTierFromModel(model=''){const value=String(model||'').toLowerCase();if(value.includes('raspberry pi 3')||value.includes('raspberry pi zero'))return 'pi3';if(value.includes('raspberry pi 4'))return 'pi4';if(value.includes('raspberry pi 5'))return 'pi5';if(value.includes('raspberry pi'))return 'pi-constrained';return '';}
 async function hydrateRuntimeHardware(){try{const bootstrap=LibreDisplayRuntime.getModule('bootstrap'),path=bootstrap?.serverPath?.('/api/runtime-capabilities')||'/api/runtime-capabilities',response=await resilientFetch(path,{cache:'no-store'});if(!response.ok)return runtimeHardware;const payload=await response.json(),hardware=payload?.hardware||{},tier=String(payload?.hardwareTier||hardwareTierFromModel(hardware.model)||'');runtimeHardware={loaded:true,tier,model:String(hardware.model||''),cpuCount:Math.max(0,Number(hardware.cpuCount)||0),memoryTotalBytes:Math.max(0,Number(hardware.memoryTotalBytes)||0),memoryAvailableBytes:Math.max(0,Number(hardware.memoryAvailableBytes)||0)};frontendCapabilitiesCache=null;resetAnimationGovernor();applyFrontendPerformanceClass();return runtimeHardware;}catch{return runtimeHardware;}}
 function frontendCapabilities(){
@@ -51,11 +44,9 @@ function frontendCapabilities(){
   const tier=pi3Class?'pi3':pi4Class?'pi4':pi5Class?'pi5':constrained?'constrained':'standard';
   frontendCapabilitiesCache={cores,memoryGB,platform,armLinux,piClass,pi3Class,pi4Class,pi5Class,constrained,tier,hostModel:runtimeHardware.model,hostHardwareLoaded:runtimeHardware.loaded,hostMemoryAvailableBytes:runtimeHardware.memoryAvailableBytes,reason:pi3Class?'Raspberry Pi 3-class hardware detected; Auto keeps the full scene static between synchronized refreshes and relocates the dog with each scene refresh instead of animating continuous travel. Explicit animation modes remain available.':pi4Class?'Raspberry Pi 4-class hardware detected; adaptive frame pacing prefers smooth motion without reducing visual detail.':pi5Class?'Raspberry Pi 5-class hardware detected; higher animation headroom is available.':fallbackPi?'Four-core ARM/Linux display detected; conservative Pi-class budgeting is active.':constrained?'Browser reports a four-core low-memory device.':'Standard frontend behavior.'};return frontendCapabilitiesCache;
 }
-
 function frontendPixelLoad(){
   const dpr=Math.max(.5,Number(globalThis.devicePixelRatio)||1),screenW=Math.max(Number(globalThis.innerWidth)||0,Number(globalThis.screen?.width)||0),screenH=Math.max(Number(globalThis.innerHeight)||0,Number(globalThis.screen?.height)||0),key=`${screenW}x${screenH}@${dpr}`;if(frontendPixelLoadCache?.key===key){frontendCacheStats.pixelHits++;return frontendPixelLoadCache.value;}frontendCacheStats.pixelMisses++;const physicalWidth=Math.round(screenW*dpr),physicalHeight=Math.round(screenH*dpr),megapixels=physicalWidth*physicalHeight/1e6,value={physicalWidth,physicalHeight,megapixels,tier:megapixels>=7?'4k':megapixels>=3.2?'highres':'standard'};frontendPixelLoadCache={key,value};return value;
 }
-
 function baseVisualPerformanceBudget(){
   const caps=frontendCapabilities(),pixels=frontendPixelLoad();
   if(caps.pi3Class)return {tier:'pi3',resolutionTier:pixels.tier,particleScale:.95,wildlifeScale:.78,holidayScale:.20,hazardScale:.24,cloudScale:.24,targetFrameMs:33,blurScale:0,maxParticles:96,maxFogBanks:1,maxClouds:3,secondaryScale:.34,motionAllowed:true};
@@ -66,7 +57,6 @@ function baseVisualPerformanceBudget(){
   if(caps.constrained)return {tier:'constrained',resolutionTier:pixels.tier,particleScale:.40,wildlifeScale:.48,holidayScale:.56,hazardScale:.66,cloudScale:.70,targetFrameMs:33,blurScale:.20,maxParticles:46,maxFogBanks:2,maxClouds:8,secondaryScale:.64,motionAllowed:true};
   return {tier:'standard',resolutionTier:pixels.tier,particleScale:1,wildlifeScale:1,holidayScale:1,hazardScale:1,cloudScale:1,targetFrameMs:16,blurScale:1,maxParticles:240,maxFogBanks:8,maxClouds:20,secondaryScale:1,motionAllowed:true};
 }
-
 function currentAnimationPerformanceMode(){try{const value=String(LibreDisplayRuntime.getModule('config')?.cfg?.animationPerformanceMode||'auto').toLowerCase();return ANIMATION_MODES.has(value)?value:'auto';}catch{return 'auto';}}
 function animationModeProfile(){const caps=frontendCapabilities(),pixels=frontendPixelLoad(),mode=currentAnimationPerformanceMode();if(caps.pi3Class){if(mode==='fidelity')return {mode,targetFps:30,quality:.78};if(mode==='balanced')return {mode,targetFps:30,quality:.68};if(mode==='smooth')return {mode,targetFps:30,quality:.58};return {mode,targetFps:30,quality:animationGovernor.quality||.62};}if(caps.pi4Class){if(mode==='smooth')return {mode,targetFps:30,quality:.78};if(mode==='balanced')return {mode,targetFps:30,quality:.90};if(mode==='fidelity')return {mode,targetFps:30,quality:1};return {mode,targetFps:animationGovernor.targetFps||30,quality:animationGovernor.quality||.88};}if(caps.pi5Class){if(mode==='smooth')return {mode,targetFps:30,quality:.72};if(mode==='balanced')return {mode,targetFps:45,quality:.88};if(mode==='fidelity')return {mode,targetFps:60,quality:1};return {mode,targetFps:animationGovernor.targetFps||45,quality:animationGovernor.quality||.90};}if(!caps.piClass)return {mode,targetFps:60,quality:1};if(mode==='smooth')return {mode,targetFps:30,quality:.58};if(mode==='balanced')return {mode,targetFps:45,quality:.76};if(mode==='fidelity')return {mode,targetFps:60,quality:1};return {mode,targetFps:pixels.tier==='4k'?30:animationGovernor.targetFps||30,quality:animationGovernor.quality||.68};}
 function visualPerformanceBudget(){const base=baseVisualPerformanceBudget(),caps=frontendCapabilities();if(!caps.piClass)return {...base,wildlifeDetail:'full',maxFlyingWildlife:99,maxDetailedFlyingWildlife:99};const profile=animationModeProfile(),factor=Math.max(caps.pi3Class?.52:.38,Math.min(1,profile.quality)),densityFactor=caps.pi3Class?Math.max(.72,factor):factor,frameMs=Math.round(1000/Math.max(30,profile.targetFps)),pi3AutoStatic=caps.pi3Class&&profile.mode==='auto',pi3Detail=caps.pi3Class?(pi3AutoStatic||profile.mode==='fidelity'?'full':'lite'):'',pi4Rescue=caps.pi4Class&&animationGovernor.rescue,wildlifeDetail=caps.pi3Class?pi3Detail:pi4Rescue?'rescue':'full',maxFlyingWildlife=caps.pi3Class?(profile.mode==='fidelity'?6:profile.mode==='balanced'?5:4):caps.pi4Class?(profile.mode==='fidelity'?4:3):99,maxDetailedFlyingWildlife=caps.pi3Class?(pi3AutoStatic?maxFlyingWildlife:profile.mode==='fidelity'?2:1):maxFlyingWildlife;return {...base,particleScale:base.particleScale*densityFactor,wildlifeScale:base.wildlifeScale*Math.max(caps.pi3Class?.78:.72,densityFactor),holidayScale:base.holidayScale*Math.max(caps.pi3Class?.50:.54,factor),hazardScale:base.hazardScale*Math.max(caps.pi3Class?.52:.58,factor),cloudScale:base.cloudScale*Math.max(caps.pi3Class?.58:.56,factor),secondaryScale:base.secondaryScale*Math.max(caps.pi3Class?.58:.50,factor),targetFrameMs:frameMs,maxParticles:Math.max(caps.pi3Class?48:8,Math.round(base.maxParticles*densityFactor)),maxClouds:Math.max(caps.pi3Class?2:3,Math.round(base.maxClouds*Math.max(.66,densityFactor))),animationMode:profile.mode,targetFps:Math.max(caps.pi3Class?30:20,profile.targetFps),adaptiveQuality:factor,wildlifeDetail,maxFlyingWildlife,maxDetailedFlyingWildlife,motionAllowed:!pi3AutoStatic,rescueMode:pi4Rescue};}
@@ -103,7 +93,7 @@ function animationGovernorTick(now){
   if((caps.pi4Class||caps.pi5Class)&&mode==='auto'&&!settingsOpen&&stamp-animationGovernor.lastProbe>=5000&&animationGovernor.samples.length>=120){
     animationGovernor.lastProbe=stamp;animationGovernor.probes++;const sorted=[...animationGovernor.samples].sort((a,b)=>a-b),p90=sorted[Math.floor(sorted.length*.90)]||16.7,fps=governorFps,target=animationGovernor.targetFps,drop=animationGovernor.droppedPct;
     if((target>=45&&(p90>31||fps<36||drop>7))||(target===30&&(p90>38||fps<28||drop>8))){const nextTarget=30,qualityFloor=caps.pi4Class?.78:caps.pi5Class?.60:.42,nextQuality=target>=45?animationGovernor.quality:Math.max(qualityFloor,animationGovernor.quality-.12),changed=nextTarget!==animationGovernor.targetFps||Math.abs(nextQuality-animationGovernor.quality)>.001;animationGovernor.targetFps=nextTarget;animationGovernor.quality=nextQuality;animationGovernor.samples=[];animationGovernor.sampleTotal=0;animationGovernor.frames=animationGovernor.dropped=0;animationGovernor.lastAdjust=stamp;if(changed){applyFrontendPerformanceClass();window.dispatchEvent(new CustomEvent('libredisplay:performancechange',{detail:animationPerformanceSnapshot()}));}}
-    else if(caps.pi4Class&&target===30){/* Pi 4 Automatic intentionally remains cadence-locked at 30 FPS. 30 divides a 60 Hz display evenly; 45 FPS creates visible 2-1-1 presentation judder even when average FPS is higher. */}
+    else if(caps.pi4Class&&target===30){ }
     else if(caps.pi5Class&&target===30&&pixels.tier!=='4k'&&p90<25&&fps>37&&drop<1&&stamp-animationGovernor.lastAdjust>=30000){animationGovernor.targetFps=45;animationGovernor.quality=Math.min(.78,animationGovernor.quality+.06);animationGovernor.samples=[];animationGovernor.sampleTotal=0;animationGovernor.frames=animationGovernor.dropped=0;animationGovernor.lastAdjust=stamp;applyFrontendPerformanceClass();window.dispatchEvent(new CustomEvent('libredisplay:performancechange',{detail:animationPerformanceSnapshot()}));}
     else if(caps.pi5Class&&target===45&&pixels.tier==='standard'&&p90<19&&fps>50&&drop<1&&stamp-animationGovernor.lastAdjust>=45000){animationGovernor.targetFps=60;animationGovernor.quality=Math.min(.86,animationGovernor.quality+.05);animationGovernor.samples=[];animationGovernor.sampleTotal=0;animationGovernor.frames=animationGovernor.dropped=0;animationGovernor.lastAdjust=stamp;applyFrontendPerformanceClass();window.dispatchEvent(new CustomEvent('libredisplay:performancechange',{detail:animationPerformanceSnapshot()}));}
   }
@@ -111,18 +101,15 @@ function animationGovernorTick(now){
 }
 function startAnimationGovernor(){if(animationGovernor.running)return;animationGovernor.running=true;resetAnimationGovernor();animationGovernor.raf=requestAnimationFrame(animationGovernorTick);}
 function refreshAnimationPerformanceMode(){frontendCapabilitiesCache=null;frontendPixelLoadCache=null;resetAnimationGovernor();applyFrontendPerformanceClass();return animationPerformanceSnapshot();}
-
 function effectiveVisualConfig(source){
   if(!source)return source;const caps=frontendCapabilities(),pi3AutoStatic=caps.pi3Class&&currentAnimationPerformanceMode()==='auto';
   if(source.lightweightModeEnabled===true)return {...source,weatherAnimationsEnabled:false,weatherWidgetAnimations:false,weatherFullscreenEffects:false,weatherSeasonalEffects:false,weatherHazardEffects:false,backgroundMotionEnabled:false,photoPreload:false,bgBlurPx:0,bgTransitionSec:Math.min(.35,Math.max(0,Number(source.bgTransitionSec)||0))};
   if(pi3AutoStatic)return {...source,backgroundMotionEnabled:false,bgTransitionSec:0};
   return source;
 }
-
 function lightweightModeSummary(source){
   return source?.lightweightModeEnabled===true?'Lightweight mode is ON — expensive visuals are paused without changing your saved visual settings.':'Lightweight mode is OFF — your saved visual settings run normally.';
 }
-
 function applyFrontendPerformanceClass(){
   const caps=frontendCapabilities(),budget=visualPerformanceBudget(),root=document.documentElement;
   root.dataset.performanceTier=caps.tier;
@@ -141,7 +128,6 @@ function applyFrontendPerformanceClass(){
   root.classList.toggle('ld-pi-steady',caps.piClass&&(budget.targetFps||60)<=45);
   return caps;
 }
-
 function runExclusiveTask(key,task){
   const name=String(key||'task');
   if(managedRuns.has(name))return managedRuns.get(name);
@@ -150,7 +136,6 @@ function runExclusiveTask(key,task){
   run.finally(()=>{if(managedRuns.get(name)===run)managedRuns.delete(name);}).catch(()=>{});
   return run;
 }
-
 function stopManagedInterval(key){
   const name=String(key||'');
   const entry=managedIntervals.get(name);
@@ -159,9 +144,7 @@ function stopManagedInterval(key){
   if(entry?.visibilityHandler)document.removeEventListener('visibilitychange',entry.visibilityHandler);
   managedIntervals.delete(name);
 }
-
 const managedIntervalSnapshot=()=>[...managedIntervals.entries()].map(([key,entry])=>{const stats=managedIntervalStats.get(key)||{};return {key,intervalMs:entry.intervalMs||0,nextInMs:entry.nextAt?Math.max(0,Math.round(entry.nextAt-Date.now())):0,runs:stats.runs||0,totalMs:Number((stats.totalMs||0).toFixed(1)),maxMs:Number((stats.maxMs||0).toFixed(1)),lastMs:Number((stats.lastMs||0).toFixed(1)),coalesced:stats.coalesced||0,hiddenSkips:stats.hiddenSkips||0,idle:!!entry.idle};});
-
 function startManagedInterval(key,task,intervalMs,options={}){
   const name=String(key||'task');
   stopManagedInterval(name);
@@ -186,12 +169,10 @@ function startManagedInterval(key,task,intervalMs,options={}){
   if(options.immediate)dispatch();else schedule(initialDelay);
   return entry.timer;
 }
-
 function runWhenIdle(task,timeout=1200){
   if(typeof requestIdleCallback==='function')return requestIdleCallback(()=>task(),{timeout:Math.max(100,Number(timeout)||1200)});
   return setTimeout(task,16);
 }
-
 let animationWorkloadCache={sampledAt:0,totalAnimations:0,birds:0,dog:0,weather:0,deadhead:0,other:0,weatherNodes:0,playingVideos:0,singleTimelineActors:0,nestedActorAnimations:0,promotedBirdWingParts:0,actorLayerPolicy:'consolidated-subparts'};
 function animationWorkloadSnapshot(force=false){
   const now=Number(performance?.now?.())||Date.now();
@@ -219,7 +200,6 @@ function animationWorkloadSnapshot(force=false){
   }catch{}
   animationWorkloadCache=out;return out;
 }
-
 function animationCostSnapshot(){
   const out={running:0,uniqueTargets:0,forecast:0,currentWeather:0,overlay:0,wildlife:0,dog:0,custom:0,deadhead:0,other:0,filterTargets:0,backdropFilterTargets:0,textShadowTargets:0,boxShadowTargets:0};
   try{
@@ -248,7 +228,6 @@ function domWorkloadSnapshot(){
 function integrationObserverTelemetrySnapshot(){try{return LibreDisplayRuntime.getModule('layout')?.integrationObserverSnapshot?.()||{};}catch{return {};}}
 function weatherCanvasTelemetrySnapshot(){try{return LibreDisplayRuntime.getModule('weatherCanvas')?.piCanvasHealth?.()||{};}catch{return {};}}
 function clockRuntimeTelemetrySnapshot(){try{return LibreDisplayRuntime.getModule('weather')?.clockRuntimeSnapshot?.()||{};}catch{return {};}}
-
 let displayBenchmarkRunning=false;
 const DISPLAY_BENCHMARK_CLASSES=['ld-bench-pause-css-motion','ld-bench-pause-glyph-motion','ld-bench-pause-forecast-motion','ld-bench-no-weather-glyphs','ld-bench-no-canvas','ld-bench-no-wildlife','ld-bench-no-dog','ld-bench-no-calendar','ld-bench-no-current','ld-bench-no-clock','ld-bench-no-details','ld-bench-no-daily','ld-bench-no-hourly','ld-bench-no-forecast','ld-bench-no-custom-blocks','ld-bench-no-alerts-custom','ld-bench-no-overlay','ld-bench-no-background','ld-bench-no-text-shadow','ld-bench-no-surface-effects','ld-bench-no-dashboard-ui','ld-bench-minimal'];
 const DISPLAY_BENCHMARK_STAGES=[
@@ -333,7 +312,6 @@ async function runDisplayPerformanceBenchmark(options={}){
     layout?.setBuiltInLayoutAutoFitSuspended?.(false,{reschedule:false});DISPLAY_BENCHMARK_CLASSES.forEach(name=>root.classList.remove(name));for(const name of initialClasses)root.classList.add(name);if(!wasActive)root.classList.remove('ld-performance-benchmark-active');restoreVideos();displayBenchmarkRunning=false;resetAnimationGovernor();
   }
 }
-
 function forecastRenderTelemetrySnapshot(){try{return LibreDisplayRuntime.getModule('weather')?.forecastRenderSnapshot?.()||{};}catch{return {};}}
 function backgroundRuntimeTelemetrySnapshot(){try{return LibreDisplayRuntime.getModule('backgrounds')?.backgroundRuntimeSnapshot?.()||{};}catch{return {};}}
 function calendarRuntimeTelemetrySnapshot(){try{return LibreDisplayRuntime.getModule('calendar')?.calendarRuntimeSnapshot?.()||{};}catch{return {};}}
@@ -368,7 +346,6 @@ function frontendPerformanceSnapshot(){
     ...(heap?{heap}: {})
   };
 }
-
 function observeFrontendLongTasks(){
   if(typeof PerformanceObserver!=='function')return false;
   try{
@@ -383,12 +360,9 @@ function observeFrontendLongTasks(){
     return true;
   }catch{return false;}
 }
-
 applyFrontendPerformanceClass();
 queueMicrotask(hydrateRuntimeHardware);
 observeFrontendLongTasks();
 startAnimationGovernor();
-
 LibreDisplayRuntime.exposeModule('performance',{hardwareTierFromModel,hydrateRuntimeHardware,frontendCapabilities,frontendPixelLoad,baseVisualPerformanceBudget,visualPerformanceBudget,animationPerformanceMode:currentAnimationPerformanceMode,animationModeProfile,animationPerformanceFrameMs,compositorMotionFrameMs,animationPerformanceSnapshot,browserGraphicsSnapshot,startAnimationGovernor,refreshAnimationPerformanceMode,effectiveVisualConfig,lightweightModeSummary,applyFrontendPerformanceClass,runExclusiveTask,startManagedInterval,stopManagedInterval,managedIntervalSnapshot,runWhenIdle,sampleDisplayFrameRate,displayBenchmarkStageCount,runDisplayPerformanceBenchmark,diagnoseDisplayBenchmark,frontendPerformanceSnapshot,animationWorkloadSnapshot,animationCostSnapshot,domWorkloadSnapshot,integrationObserverTelemetrySnapshot,weatherCanvasTelemetrySnapshot,clockRuntimeTelemetrySnapshot,observeFrontendLongTasks,recentLongTaskSnapshot,backgroundRuntimeTelemetrySnapshot,calendarRuntimeTelemetrySnapshot},{displayBenchmarkRunning:{configurable:true,get:()=>displayBenchmarkRunning}},{globals:false});
 }
-// End source section: /js/core/performance.js

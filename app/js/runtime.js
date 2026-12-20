@@ -1,7 +1,3 @@
-// LibreDisplay frontend module runtime.
-// A logical module can be assembled from several native ES-module source files.
-// The compatibility bridge supports legacy bare-identifier call sites while feature modules
-// expose explicit APIs; dashboard events are delegated from external module code.
 const registry = new Map();
 const exportOwners = new Map();
 const exportKinds = new Map();

@@ -21,7 +21,6 @@ def provision(release:Path,home:Path,require_autostart=False):
         if not file.is_file() or file.is_symlink():raise RuntimeError(f'Missing recovery component: {file}')
     compile(guardian.read_text(),str(guardian),'exec')
     if not bridge.read_text().startswith('#!/bin/sh'):raise RuntimeError('Invalid recovery launcher')
-    # Make a previous guardian recoverable independently of the live code update.
     prior=root/'release-rollback.py'
     if prior.exists() and prior.read_bytes()!=guardian.read_bytes():
         atomic_install(prior,root/'release-rollback.previous.py',0o600)

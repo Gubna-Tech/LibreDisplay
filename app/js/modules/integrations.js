@@ -1,8 +1,6 @@
-// LibreDisplay source section: /js/integrations/index.js
 {
 const {serverPath}=LibreDisplayRuntime.getModule('bootstrap');
 const {escHtml,resilientFetch}=LibreDisplayRuntime.getModule('shared');
-
 const DEFAULT_CAL_COLORS=['#4ade80','#38bdf8','#f472b6','#a78bfa','#fb923c','#22d3ee','#facc15','#fb7185','#c084fc','#86efac','#60a5fa','#f97316'];
 let integrationManifests=[];
 let integrationManifestMap=new Map();
@@ -167,8 +165,6 @@ function launchCustomBlockFromSettings(blockId,configure=false){const block=(cfg
 function editCustomBlockFromSettings(blockId){launchCustomBlockFromSettings(blockId,true);}
 function arrangeCustomBlockFromSettings(blockId){launchCustomBlockFromSettings(blockId,false);}
 function addIntegrationFromSettings(pluginId){if(LibreDisplayRuntime.getModule('system').settingsDirty&&!confirm('You have unsaved Settings changes. The layout editor uses the currently saved dashboard settings. Continue without saving those other changes?'))return;closeSetup(true);setTimeout(()=>LibreDisplayRuntime.getModule('layout').withArrangeEditor(editor=>editor.beginAddIntegration(pluginId)),80);}
-
-// Preserve the compatibility bridge for legacy bare-identifier callers.
 LibreDisplayRuntime.exposeModule("integrations", {loadIntegrations,ensureIntegrationClientScript,integrationManifest,integrationLayoutParts,configuredIntegrationBlocks,integrationDirectoryCategories,integrationAccessKind,integrationAccessLabel,integrationDataFlowKind,integrationDataLabel,integrationFreedomRank,integrationMatchesAccess,healthAgeText,healthTimeText,integrationStateLabel,integrationErrorKindLabel,integrationStatusRank,integrationRowsForPlugin,integrationAggregateForPlugin,loadIntegrationHealth,renderConfiguredIntegrationBlocks,renderIntegrationDirectory,renderIntegrationHealth,forceIntegrationCheck,checkIntegrationNow,checkAllIntegrationsNow,launchCustomBlockFromSettings,editCustomBlockFromSettings,arrangeCustomBlockFromSettings,addIntegrationFromSettings}, {
   "DEFAULT_CAL_COLORS": {configurable:true,get:()=>DEFAULT_CAL_COLORS},
   "integrationManifests": {configurable:true,get:()=>integrationManifests,set:(value)=>{integrationManifests=value;}},
@@ -177,4 +173,3 @@ LibreDisplayRuntime.exposeModule("integrations", {loadIntegrations,ensureIntegra
   "integrationHealthLoadedAt": {configurable:true,get:()=>integrationHealthLoadedAt,set:(value)=>{integrationHealthLoadedAt=value;}},
 }, {globalFunctions:['loadIntegrationHealth','renderIntegrationDirectory','checkIntegrationNow','checkAllIntegrationsNow','editCustomBlockFromSettings','arrangeCustomBlockFromSettings','addIntegrationFromSettings'],globalStates:[]});
 }
-// End source section: /js/integrations/index.js

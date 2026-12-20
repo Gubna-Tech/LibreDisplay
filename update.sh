@@ -47,9 +47,6 @@ restart_installed_runtime_after_failure() {
     nohup /bin/sh "$INSTALL_DIR/scripts/start.sh" >>"$START_LOG" 2>&1 </dev/null &
     printf 'The previous LibreDisplay runtime was restarted after the failed update.\n' >&2
   else
-    # An SSH update can lack the compositor environment even when the wall display
-    # normally uses Chromium. Restore server availability without starting a
-    # browser in a broken graphics context; the normal kiosk returns on reboot.
     start_installed_server_headlessly
     printf 'The previous LibreDisplay server was restarted headlessly after the failed update; reboot when convenient to restore the local kiosk.\n' >&2
   fi
@@ -74,8 +71,6 @@ python3 "$SRC_DIR/scripts/verify-frontend.py" "$SRC_DIR"
 
 NEW_VERSION=$(cat "$SRC_DIR/VERSION")
 OLD_VERSION=$(cat "$DATA_DIR/.installed" 2>/dev/null || printf 'unknown')
-# Keep a verified recovery implementation outside the application tree.
-# It survives replacement of scripts/ during an interrupted installation.
 RECOVERY_DIR="$HOME/libredisplay-recovery"
 RECOVERY_GUARD="$RECOVERY_DIR/release-rollback.py"
 mkdir -p "$RECOVERY_DIR"
@@ -96,8 +91,6 @@ compile(path.read_text(encoding="utf-8"),str(path),"exec")
 PYCOMPILE
   mv "$recovery_temp" "$RECOVERY_GUARD"
 fi
-# An unknown or damaged rescue helper is an update blocker, not a reason to
-# proceed without an independent recovery path.
 python3 - "$RECOVERY_GUARD" <<'PYGUARD'
 import ast, sys
 from pathlib import Path
@@ -111,10 +104,18 @@ PYGUARD
 printf 'Validating the new release before stopping LibreDisplay...\n'
 python3 "$SRC_DIR/scripts/release-rollback.py" --install-dir "$SRC_DIR" verify-install --expected-version "$NEW_VERSION" >/dev/null
 
-# Critical power-loss boundary: the boot recovery launcher must be installed
-# BEFORE we stop the working runtime or move even the first application path.
-# Otherwise a power cut during scripts/ replacement leaves labwc pointing to
-# a missing start.sh and there is no path to the off-tree verified snapshot.
+if ! server_only_requested && ! command -v grim >/dev/null 2>&1; then
+  printf 'Installing grim for remote Pi screen capture...\n'
+  if [ -t 0 ]; then
+    sudo apt-get install -y grim || true
+  else
+    sudo -n apt-get install -y grim || true
+  fi
+  if ! command -v grim >/dev/null 2>&1; then
+    printf 'Remote Arrange unavailable. Run sudo apt-get install -y grim on the Pi. The dashboard update will continue.\n' >&2
+  fi
+fi
+
 printf 'Protecting next boot before starting the code transaction...\n'
 python3 "$SRC_DIR/scripts/boot-provision.py" --release "$SRC_DIR" --home "$HOME" --require-autostart
 
@@ -149,9 +150,6 @@ trap 'recover_early_update_failure 129' HUP
 trap 'recover_early_update_failure 130' INT
 trap 'recover_early_update_failure 143' TERM
 
-# Chromium creates transient Singleton* symlinks while its profile is active.
-# Older LibreDisplay backup code rejected those links, so remove only those
-# known runtime links before invoking the installed backup during an upgrade.
 for name in SingletonCookie SingletonLock SingletonSocket; do
   path="$DATA_DIR/chromium/$name"
   [ -L "$path" ] && rm -f -- "$path"
@@ -266,17 +264,12 @@ done
 for file in LICENSE README.md HELP.md VERSION install.sh update.sh uninstall.sh; do
   cp "$SRC_DIR/$file" "$STAGE_DIR/$file"
 done
-# Docker/source-distribution metadata is useful when present but is not required
-# to update a native Pi/Linux installation. Hidden files such as .dockerignore
-# may be absent from a GitHub-generated tag archive, and must never abort a
-# verified native update after LibreDisplay has already been stopped.
 for file in .dockerignore; do
   [ -f "$SRC_DIR/$file" ] || continue
   cp "$SRC_DIR/$file" "$STAGE_DIR/$file"
 done
 printf '%s\n' "$OLD_VERSION" > "$OLD_DIR/installed-version"
 
-# Verify the staged tree itself before the first live path is replaced.
 python3 "$STAGE_DIR/scripts/release-rollback.py" --install-dir "$STAGE_DIR" verify-install --expected-version "$NEW_VERSION"
 python3 "$SRC_DIR/scripts/release-rollback.py" --install-dir "$INSTALL_DIR" transaction --snapshot-id "$SNAPSHOT_ID" --state replacing
 
@@ -313,8 +306,6 @@ for file in LICENSE README.md HELP.md VERSION install.sh update.sh uninstall.sh 
   mv "$STAGE_DIR/$file" "$INSTALL_DIR/$file"
 done
 
-# Move obsolete top-level Docker definitions to the rollback journal after the
-# new docker/ folder has been installed. Reverted automatically on failure.
 if [ -d "$INSTALL_DIR/docker" ]; then
   for file in Dockerfile docker-compose.deploy.yml docker-compose.yml truenas-compose.yml; do
     if [ -f "$INSTALL_DIR/$file" ]; then
@@ -341,20 +332,11 @@ python3 "$INSTALL_DIR/scripts/update-health.py" --release "$INSTALL_DIR" --timeo
 printf 'Installing the independent boot recovery bridge...\n'
 python3 "$INSTALL_DIR/scripts/boot-provision.py" --release "$INSTALL_DIR" --home "$HOME" --require-autostart
 
-if ! server_only_requested && ! command -v grim >/dev/null 2>&1; then
-  printf 'Installing grim for remote Pi screen capture...\n'
-  if ! sudo -n apt-get install -y grim; then
-    printf 'Remote Arrange requires grim. Run sudo apt-get install -y grim on the Pi and retry Arrange.\n' >&2
-  fi
-fi
-
 PRIV_HELPER=/usr/local/libexec/libredisplay-privileged
 helper_ready=0
 if [ -x "$PRIV_HELPER" ] && command -v sudo >/dev/null 2>&1 && sudo -n "$PRIV_HELPER" probe >/dev/null 2>&1; then
   helper_ready=1
 else
-  # First upgrade to a release that supports browser updates. This one-time setup
-  # may ask for sudo in Terminal; later Settings-driven updates are non-interactive.
   SUDOERS_NAME=$(id -un | tr -cd 'A-Za-z0-9_.-')
   sudo install -d -m 755 /usr/local/libexec
   sudo install -o root -g root -m 755 "$INSTALL_DIR/scripts/libredisplay-privileged" "$PRIV_HELPER"
@@ -381,8 +363,6 @@ done
 
 python3 "$INSTALL_DIR/scripts/release-rollback.py" --install-dir "$INSTALL_DIR" transaction --snapshot-id "$SNAPSHOT_ID" --state validated
 python3 "$INSTALL_DIR/scripts/release-rollback.py" --install-dir "$INSTALL_DIR" record-update --from-version "$OLD_VERSION" --to-version "$NEW_VERSION" --snapshot-id "$SNAPSHOT_ID" || true
-# Keep the validated transaction until the restarted dashboard passes real
-# localhost health probes from the off-tree boot bridge.
 printf 'Update staged and validated; boot health acceptance remains pending.\n'
 
 UPDATE_COMMITTED=1
@@ -415,8 +395,6 @@ else
   elif [ "${helper_ready:-0}" -ne 1 ] && sudo reboot; then
     : # Legacy privileged helper path.
   else
-    # A denied reboot must not leave remotely managed displays offline.
-    # The bridge checks real server health before committing this transaction.
     printf 'Automatic reboot unavailable; restarting the server through protected recovery. Reboot the kiosk when practical.\n' >&2
     DASHBOARD_NO_BROWSER=1 nohup /bin/sh "$HOME/libredisplay-recovery/launch.sh" >>"$DATA_DIR/start.log" 2>&1 </dev/null &
   fi

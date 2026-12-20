@@ -503,8 +503,6 @@ def restore(args) -> int:
                     env_dst.unlink()
                 restore_host_state(payload)
             except Exception:
-                # Roll back project-local trees. Host state is intentionally restored last,
-                # so project failures happen before /etc is changed.
                 for name in ("data", "media", "plugins"):
                     dst = PROJECT_ROOT / name
                     old = rollback / name

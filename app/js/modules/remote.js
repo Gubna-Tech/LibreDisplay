@@ -1,4 +1,3 @@
-// LibreDisplay source section: /js/remote/index.js
 {
 const configApi=LibreDisplayRuntime.getModule('config');
 const {ensureCfgDefaults}=configApi;
@@ -7,7 +6,6 @@ const {serverPath}=bootstrapApi;
 const {healthAgeText}=LibreDisplayRuntime.getModule('integrations');
 const {ensureAlertMotionRunning}=LibreDisplayRuntime.getModule('weather');
 const {escHtml,esc,resilientFetch,connectivitySnapshot}=LibreDisplayRuntime.getModule('shared');
-
 let displayEndpoints=[];
 let displayDevices=[];
 let endpointsRemoteEnabled=false;
@@ -49,7 +47,6 @@ async function refreshDisplayReadiness(){
   try{await resilientFetch(serverPath('/api/devices'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'heartbeat',endpoint:bootstrapApi.ACTIVE_ENDPOINT}),cache:'no-store'});}catch(e){}
   await Promise.allSettled([loadDisplayEndpoints(),loadSystemHealth()]);renderDisplayReadiness();
 }
-
 async function loadDisplayEndpoints(){
   const list=document.getElementById('endpoint-list'),status=document.getElementById('endpoint-status');if(!list)return;
   try{
@@ -74,7 +71,6 @@ async function copyDisplayEndpointLink(id){const row=displayEndpoints.find(e=>e.
 async function renameDisplayEndpoint(id){const row=displayEndpoints.find(e=>e.id===id);const name=prompt('Display name:',row?.name||id);if(!name?.trim())return;try{await endpointAction({action:'rename',id,name:name.trim()});await loadDisplayEndpoints();}catch(e){alert('Could not rename display: '+(e.message||e));}}
 async function rotateDisplayEndpoint(id){const row=displayEndpoints.find(e=>e.id===id);if(!confirm(`Rotate the read-only link for “${row?.name||id}”? Any screen using the old link will need to be paired again.`))return;try{await endpointAction({action:'rotate',id});await loadDisplayEndpoints();alert('Display Link rotated. Copy the new link to that screen.');}catch(e){alert('Could not rotate display link: '+(e.message||e));}}
 async function deleteDisplayEndpoint(id){const row=displayEndpoints.find(e=>e.id===id);if(!confirm(`Delete “${row?.name||id}” and its saved display configuration?`))return;try{await endpointAction({action:'delete',id});await loadDisplayEndpoints();}catch(e){alert('Could not delete display: '+(e.message||e));}}
-
 function cacheSourceName(url){
   const raw=String(url||'');
   if(raw.startsWith('calendar:'))return 'calendar';
@@ -252,7 +248,6 @@ async function rotateRemoteAccessKey(){
   if(bootstrapApi.REMOTE_SETTINGS_MODE&&!bootstrapApi.LOCAL_CLIENT_MODE){alert('Reset remote credentials from the local LibreDisplay itself.');return;}if(!configApi.remoteInfo?.remoteEnabled){alert('Enable Remote Access first.');return;}if(!confirm('Reset all remote credentials? All authorized Owner sessions, legacy pairing links, one-time connection codes, and read-only Display Links will be invalidated immediately.'))return;
   const status=document.getElementById('remote-settings-status');try{const res=await resilientFetch('/api/access-rotate',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',cache:'no-store'}),data=await res.json().catch(()=>({}));if(!res.ok||!data.ok)throw new Error(data.error||('HTTP '+res.status));clearOwnerEnrollmentUi();await loadRemoteInfo();if(status)status.textContent='All remote credentials were reset. Reconnect Owner devices and redistribute any Display Links that should remain active.';}catch(e){if(status)status.textContent='Could not reset remote credentials: '+(e.message||e);}
 }
-
 async function loadCacheStatus(){
   const el=document.getElementById('cache-status');
   try{
@@ -282,11 +277,6 @@ async function pollServerConfig(options={}){
   const setup=document.getElementById('setup');
   const setupOpen=!!setup&&!setup.classList.contains('hidden');
   if(!force&&(layoutEditorActive||remoteLayoutProxyActive||document.getElementById('remote-layout-preview-shell')?.classList.contains('show')))return false;
-  // Local Settings keeps its historic isolation. A remote editor, however, must
-  // continue receiving server-side changes while its form is clean; otherwise
-  // the wall display updates but the remote preview (including alert motion)
-  // can remain stale until Settings is closed/reopened. Never overwrite unsaved
-  // remote edits or the explicit full-screen preview state.
   if(!force&&setupOpen&&(!bootstrapApi.REMOTE_SETTINGS_MODE||LibreDisplayRuntime.getModule('system').settingsDirty||LibreDisplayRuntime.getModule('settings').settingsPreviewMode))return false;
   try{
     const res=await resilientFetch(serverPath('/api/config'),{cache:'no-store'});
@@ -298,8 +288,6 @@ async function pollServerConfig(options={}){
     const migratedRemote=(remote&&typeof remote==='object')?configApi.migrateConfigSnapshot(remote):null;
     const mergedRemote=migratedRemote?{...configApi.CFG_DEFAULTS,...migratedRemote,_savedAt:remoteSaved}:null;
     const remoteChanged=!!mergedRemote&&(remoteSaved!==localSaved||(remoteSaved===0&&localSaved===0&&JSON.stringify(mergedRemote)!==JSON.stringify({...cfg,_savedAt:0})));
-    // Server snapshots are authoritative. Do not let a kiosk's browser clock or stale
-    // localStorage timestamp suppress a remotely saved Arrange layout.
     const shouldApplyRemote=remoteChanged;
     if(shouldApplyRemote){
       cfg=mergedRemote;ensureCfgDefaults();
@@ -307,9 +295,6 @@ async function pollServerConfig(options={}){
       configApi.alertRuntimeState=null;
       window.__uiPreviewCfg=null;
       applySettings();
-      // If this is the clean remote editor, immediately rehydrate the visible
-      // form from the server snapshot. openSetup() also rebuilds the alert form
-      // runtime state and restarts its preview motion from the newly synced cfg.
       if(setupOpen&&bootstrapApi.REMOTE_SETTINGS_MODE&&!LibreDisplayRuntime.getModule('system').settingsDirty){
         setTimeout(()=>{openSetup(false);setTimeout(ensureAlertMotionRunning,120);},0);
       }else{
@@ -326,8 +311,6 @@ let liveEventSource=null,heartbeatTimer=null,heartbeatResizeTimer=null;
 let physicalDisplayBenchmarkState=null;
 let heartbeatMetricsCache=null,heartbeatMetricsDirty=true,heartbeatPerformanceCache=null,heartbeatPerformanceCacheAt=0,heartbeatPerformanceRefreshPending=false;
 const HEARTBEAT_PERFORMANCE_CACHE_MS=60000;
-// Read the Pi's existing automatic-fit result rather than recomputing it in
-// Firefox. The physical kiosk is authoritative; this is read-only telemetry.
 const PHYSICAL_FIT_BLOCKS={calendar:'#top-strip',current:'.wx-main',clock:'#clock-block',details:'.wx-details',daily:'#wx-forecast',hourly:'#wx-hourly-block'};
 function capturePhysicalFitMetrics(){
   const values={};
@@ -344,11 +327,6 @@ function capturePhysicalFitMetrics(){
   }:{};
   return {width:Math.round(document.documentElement.clientWidth),height:Math.round(document.documentElement.clientHeight),values,capturedAt:Date.now(),...preview};
 }
-// Send a new kiosk fit report as soon as the six lightweight CSS fit metrics
-// settle. The former 30-second heartbeat alone could keep the remote on an
-// incorrect first frame for more than a minute (30s Pi + 10s Owner + hydration).
-// This monitor makes *no layout edits*; it only schedules the existing heartbeat
-// when measurements change and become stable. Nothing is sent on idle ticks.
 let physicalFitHeartbeatTimer=null,physicalFitObservedSignature='',physicalFitObservedAt=0,physicalFitSentSignature='';
 function pollPhysicalFitHeartbeat(){
   if(!bootstrapApi.LOCAL_CLIENT_MODE)return;
@@ -391,9 +369,6 @@ function schedulePhysicalLayoutPreviewFitTelemetry(previewId,revision){
     const state=LibreDisplayRuntime.getModule('layout')?.builtInLayoutAutoFitSnapshot?.();
     const idle=state&&!state.suspended&&!state.processing&&!state.deferredPending&&!state.idlePending&&
       Array.isArray(state.pending)&&state.pending.length===0;
-    // When every block has fitContent disabled, the original auto-fit worker
-    // takes an early-return path without updating lastAt. It can be idle and
-    // correctly rendered forever, yet the old gate never marked it ready.
     const signature=idle?JSON.stringify(capturePhysicalFitMetrics().values):'';
     if(idle&&signature===stableSignature)stableSamples++;else{stableSignature=signature;stableSamples=idle?1:0;}
     const settled=idle&&(Number(state.lastAt)>=requestedAt||
@@ -404,8 +379,6 @@ function schedulePhysicalLayoutPreviewFitTelemetry(previewId,revision){
       scheduleDisplayHeartbeat(0);
       return;
     }
-    // Do not mark an unfinished Pi layout as authoritative. On a heavily
-    // loaded kiosk the editor stays pending rather than accepting stale fit.
     if(attempt<74)physicalLayoutPreviewFitTimers.push(setTimeout(()=>check(attempt+1),attempt<5?160:300));
     else clearPhysicalLayoutPreviewFitTimers();
   };
@@ -420,9 +393,8 @@ for(const block of configApi.cfg?.customBlocks||[]){if(!block?.id)continue;const
 const overlaps=[];for(let i=0;i<entities.length;i++)for(let j=i+1;j<entities.length;j++){const a=entities[i].visual||entities[i].footprint,b=entities[j].visual||entities[j].footprint;if(!a||!b)continue;const w=Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x),h=Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y);if(w>2&&h>2&&w*h>=16)overlaps.push({a:entities[i].key,b:entities[j].key,w:Number(w.toFixed(2)),h:Number(h.toFixed(2)),area:Number((w*h).toFixed(1))});}const vp=displayViewportMetrics(),offscreen=[];for(const row of entities){const x=row.visual||row.footprint;if(x&&(x.x<-2||x.y<-2||x.x+x.w>vp.layoutWidth+2||x.y+x.h>vp.layoutHeight+2))offscreen.push(row.key);}return {previewId:String(previewId||'').slice(0,96),revision:Math.max(0,Math.round(Number(revision)||0)),width:vp.layoutWidth,height:vp.layoutHeight,entities:entities.slice(0,160),parts:parts.slice(0,384),overlaps:overlaps.slice(0,320),offscreen:offscreen.slice(0,160),capturedAt:Date.now()};}
 function armPhysicalLayoutPreviewLease(){clearTimeout(physicalLayoutPreviewLeaseTimer);physicalLayoutPreviewLeaseTimer=setTimeout(()=>{physicalLayoutPreviewLeaseTimer=null;clearPhysicalLayoutPreviewCommand({previewId:physicalLayoutPreviewId,expired:true});},PHYSICAL_LAYOUT_PREVIEW_LEASE_MS);}
 async function loadAuthoritativePhysicalConfig(){const res=await resilientFetch(serverPath('/api/config'),{cache:'no-store'});if(!res.ok)throw new Error('HTTP '+res.status);const data=await res.json(),remote=data?.config;if(!remote||typeof remote!=='object')throw new Error('Saved display configuration unavailable');const savedAt=Number(remote._savedAt||data?.savedAt||0),migrated=configApi.migrateConfigSnapshot(remote);cfg={...configApi.CFG_DEFAULTS,...migrated,_savedAt:savedAt};ensureCfgDefaults();try{localStorage.setItem(bootstrapApi.CFG_KEY,JSON.stringify(cfg));}catch(e){}return savedAt;}
-function applyPhysicalLayoutPreviewCommand(command={}){if(!bootstrapApi.LOCAL_CLIENT_MODE)return false;const previewId=String(command.previewId||'').replace(/[^A-Za-z0-9_-]+/g,'-').slice(0,96),revision=Math.max(0,Math.round(Number(command.previewRevision)||0)),preview=command.layoutPreview;if(!previewId||!preview||typeof preview!=='object')return false;if(physicalLayoutPreviewId===previewId&&physicalLayoutPreviewRevision===revision){armPhysicalLayoutPreviewLease();if(physicalLayoutPreviewFitReadyRevision!==revision&&!physicalLayoutPreviewFitTimers.length)schedulePhysicalLayoutPreviewFitTelemetry(previewId,revision);scheduleDisplayHeartbeat(40);return true;}clearPhysicalLayoutPreviewFitTimers();physicalLayoutPreviewFitReadyRevision=-1;const keys=['layoutMode','layoutBlocks','layoutContentScale','layoutElementStyle','layoutPartStyle','currentWeatherLayout','currentWeatherPartLayout','customBlocks','layoutGridPx','layoutSnap'];for(const key of keys)if(Object.prototype.hasOwnProperty.call(preview,key))cfg[key]=JSON.parse(JSON.stringify(preview[key]));ensureCfgDefaults();physicalLayoutPreviewId=previewId;physicalLayoutPreviewRevision=revision;armPhysicalLayoutPreviewLease();try{LibreDisplayRuntime.getModule('blocks').renderCustomBlocks(cfg.customBlocks||[]);}catch(e){}try{const effective=LibreDisplayRuntime.getModule('performance').effectiveVisualConfig(cfg);LibreDisplayRuntime.getModule('appearance').applyUiCustomization(effective);}catch(e){LibreDisplayRuntime.getModule('appearance').applyUiCustomization(cfg);}setTimeout(()=>{try{LibreDisplayRuntime.getModule('layout').applyBuiltInPartFlowOffsets?.(cfg);LibreDisplayRuntime.getModule('layout').scheduleBuiltInLayoutAutoFitDeferred?.();}catch(e){}scheduleDisplayHeartbeat(0);schedulePhysicalLayoutPreviewFitTelemetry(previewId,revision);},80);return true;}
+function applyPhysicalLayoutPreviewCommand(command={}){if(!bootstrapApi.LOCAL_CLIENT_MODE)return false;const previewId=String(command.previewId||'').replace(/[^A-Za-z0-9_-]+/g,'-').slice(0,96),revision=Math.max(0,Math.round(Number(command.previewRevision)||0)),preview=command.layoutPreview;if(!previewId||!preview||typeof preview!=='object')return false;if(physicalLayoutPreviewId===previewId&&revision<physicalLayoutPreviewRevision)return false;if(physicalLayoutPreviewId===previewId&&physicalLayoutPreviewRevision===revision){armPhysicalLayoutPreviewLease();if(physicalLayoutPreviewFitReadyRevision!==revision&&!physicalLayoutPreviewFitTimers.length)schedulePhysicalLayoutPreviewFitTelemetry(previewId,revision);scheduleDisplayHeartbeat(40);return true;}clearPhysicalLayoutPreviewFitTimers();physicalLayoutPreviewFitReadyRevision=-1;const keys=['layoutMode','layoutBlocks','layoutContentScale','layoutElementStyle','layoutPartStyle','currentWeatherLayout','currentWeatherPartLayout','customBlocks','layoutGridPx','layoutSnap'];for(const key of keys)if(Object.prototype.hasOwnProperty.call(preview,key))cfg[key]=JSON.parse(JSON.stringify(preview[key]));ensureCfgDefaults();physicalLayoutPreviewId=previewId;physicalLayoutPreviewRevision=revision;armPhysicalLayoutPreviewLease();try{LibreDisplayRuntime.getModule('blocks').renderCustomBlocks(cfg.customBlocks||[]);}catch(e){}try{const effective=LibreDisplayRuntime.getModule('performance').effectiveVisualConfig(cfg);LibreDisplayRuntime.getModule('appearance').applyUiCustomization(effective);}catch(e){LibreDisplayRuntime.getModule('appearance').applyUiCustomization(cfg);}setTimeout(()=>{if(physicalLayoutPreviewId!==previewId||physicalLayoutPreviewRevision!==revision)return;try{LibreDisplayRuntime.getModule('layout').applyBuiltInPartFlowOffsets?.(cfg);LibreDisplayRuntime.getModule('layout').scheduleBuiltInLayoutAutoFitDeferred?.();}catch(e){}scheduleDisplayHeartbeat(0);schedulePhysicalLayoutPreviewFitTelemetry(previewId,revision);},80);return true;}
 async function clearPhysicalLayoutPreviewCommand(command={}){if(!bootstrapApi.LOCAL_CLIENT_MODE)return false;const requested=String(command.previewId||'');if(requested&&physicalLayoutPreviewId&&requested!==physicalLayoutPreviewId)return false;clearTimeout(physicalLayoutPreviewLeaseTimer);physicalLayoutPreviewLeaseTimer=null;clearPhysicalLayoutPreviewFitTimers();physicalLayoutPreviewFitReadyRevision=-1;physicalLayoutPreviewId='';physicalLayoutPreviewRevision=0;try{await loadAuthoritativePhysicalConfig();LibreDisplayRuntime.getModule('blocks').renderCustomBlocks(cfg.customBlocks||[]);LibreDisplayRuntime.getModule('settings').applySettings();setTimeout(()=>scheduleDisplayHeartbeat(0),80);return true;}catch(e){setTimeout(()=>location.reload(),0);return false;}}
-
 let physicalConfigApplyPromise=null,physicalConfigApplyTarget=0;
 const waitForPhysicalConfigApply=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function applyPhysicalDisplayConfigCommand(command={}){
@@ -436,18 +408,12 @@ async function applyPhysicalDisplayConfigCommand(command={}){
       try{await loadAuthoritativePhysicalConfig();}catch(e){await pollServerConfig({force:true});}
       const loadedSavedAt=Math.max(0,Number(cfg?._savedAt)||0);
       if(!targetSavedAt||loadedSavedAt>=targetSavedAt){
-        // Re-apply even when the config version was already loaded. This closes the
-        // remote-Arrange gap where dynamic DOM (notably Weather Alerts) could still
-        // be rendering the previous geometry after a verified server save.
         LibreDisplayRuntime.getModule('settings').applySettings();
         setTimeout(()=>{try{LibreDisplayRuntime.getModule('layout').applyBuiltInPartFlowOffsets?.(cfg);}catch(_e){}scheduleDisplayHeartbeat(0);},40);
         return true;
       }
       await waitForPhysicalConfigApply(180+attempt*120);
     }
-    // Fail closed to a full kiosk reload if the expected server version did not
-    // arrive quickly. The durable heartbeat command remains queued until the new
-    // configSavedAt is observed, so this cannot silently acknowledge stale state.
     setTimeout(()=>location.reload(),0);
     return false;
   })();
@@ -508,7 +474,6 @@ function startLiveDisplayConnection(){
   updateOfflinePill();
 }
 function startRemoteConfigPolling(){const performance=LibreDisplayRuntime.getModule('performance'),editor=bootstrapApi.REMOTE_SETTINGS_MODE,physical=bootstrapApi.LOCAL_CLIENT_MODE,interval=editor?5000:(physical?120000:45000);performance.stopManagedInterval('remote-config-poll');configApi.remoteConfigPollTimer=performance.startManagedInterval('remote-config-poll',pollServerConfig,interval,{skipWhenHidden:true,resumeOnVisible:true,immediate:editor,initialDelayMs:editor?5000:(physical?45000:17000),idle:!editor,idleTimeoutMs:physical?4200:1800});}
-
 function settingsRecoveryMessage(error){
   const raw=String(error?.message||error||'Settings initialization did not finish.').replace(/\s+/g,' ').trim();
   return raw.length>260?raw.slice(0,257)+'…':raw;
@@ -529,10 +494,73 @@ function showSettingsInitializationError(error){
 function clearSettingsInitializationError(){
   document.getElementById('settings-init-error')?.classList.remove('show');
 }
-
-
-// Remote Owner view: show compositor pixels at the kiosk's native CSS geometry.
-// Do not render a scaled screenshot or a separate browser approximation as Pi.
+let remoteScreenSize=null,remoteScaleMode='fit',lastScreenTransform='';
+function calculateRemoteFit(width,height,availableWidth,availableHeight,mode='fit'){
+  if(![width,height,availableWidth,availableHeight].every(v=>Number.isFinite(v)&&v>0))return null;
+  const scale=mode==='native'?1:Math.min(availableWidth/width,availableHeight/height);
+  const left=Math.max(0,(availableWidth-width*scale)/2);
+  const top=Math.max(0,(availableHeight-height*scale)/2);
+  return {scale,left,top};
+}
+function fitOwnerScreen(){
+  const stage=document.getElementById('ld-remote-viewport'),screen=document.getElementById('ld-remote-screen');
+  if(!stage||!screen||!remoteScreenSize)return;
+  const {width,height}=remoteScreenSize;
+  const fit=calculateRemoteFit(width,height,stage.clientWidth||window.innerWidth,stage.clientHeight||window.innerHeight,remoteScaleMode);
+  if(!fit)return;
+  const {scale,left,top}=fit;
+  const transform=`translate(${left}px,${top}px) scale(${scale})`;
+  if(lastScreenTransform!==transform){
+    screen.style.transform=transform;lastScreenTransform=transform;
+  }
+  const percent=Math.round(scale*1000)/10;
+  const quick=document.getElementById('quick-pi-size'),mode=document.getElementById('remote-pi-size');
+  if(quick){
+    quick.hidden=false;
+    const title=quick.querySelector('strong'),detail=quick.querySelector('span');
+    if(title)title.textContent=remoteScaleMode==='fit'?'Use 100% size':'Fit to window';
+    if(detail)detail.textContent=`${width} × ${height} · ${percent}%`;
+  }
+  if(mode)mode.value=remoteScaleMode;
+  if(document.body.classList.contains('remote-layout-live-edit')){
+    LibreDisplayRuntime.getModule('layout').syncRemoteEditorHitTargets(scale);
+    const meta=document.getElementById('remote-layout-preview-meta');
+    if(meta)meta.textContent=`${width} × ${height} · ${percent}%`;
+  }
+}
+function setRemoteScaleMode(value){
+  remoteScaleMode=value==='native'?'native':'fit';
+  const stage=document.getElementById('ld-remote-viewport');
+  if(!stage)return;
+  stage.dataset.size=remoteScaleMode;
+  stage.scrollTop=stage.scrollLeft=0;
+  fitOwnerScreen();
+  try{localStorage.setItem('ld.remote.size.'+bootstrapApi.ACTIVE_ENDPOINT,remoteScaleMode);}catch(_e){}
+}
+function ownerScreen(){
+  let screen=document.getElementById('ld-remote-screen');
+  if(screen)return screen;
+  const stage=document.createElement('div');stage.id='ld-remote-viewport';
+  screen=document.createElement('div');screen.id='ld-remote-screen';
+  stage.appendChild(screen);document.body.appendChild(stage);
+  try{if(localStorage.getItem('ld.remote.size.'+bootstrapApi.ACTIVE_ENDPOINT)==='native')remoteScaleMode='native';}catch(_e){}
+  stage.dataset.size=remoteScaleMode;
+  document.getElementById('quick-pi-size')?.addEventListener('click',()=>{
+    setRemoteScaleMode(remoteScaleMode==='native'?'fit':'native');
+    LibreDisplayRuntime.getModule('settings').closeQuickAccessMenu?.();
+  });
+  document.getElementById('remote-pi-size')?.addEventListener('change',e=>setRemoteScaleMode(e.target.value));
+  window.addEventListener('resize',fitOwnerScreen);
+  document.addEventListener('fullscreenchange',fitOwnerScreen);
+  if(typeof ResizeObserver==='function')new ResizeObserver(fitOwnerScreen).observe(stage);
+  return screen;
+}
+function setOwnerScreenSize(width,height){
+  if(remoteScreenSize?.width===width&&remoteScreenSize.height===height)return;
+  const screen=ownerScreen();
+  screen.style.width=width+'px';screen.style.height=height+'px';
+  remoteScreenSize={width,height};fitOwnerScreen();
+}
 let captureGeneration=0, captureProblem='';
 function physicalCaptureMatches(id,revision){
   const ref=physicalArrangeReference;
@@ -588,10 +616,8 @@ async function refreshNativeRemotePiView(){
     if(nativePiViewUrl)URL.revokeObjectURL(nativePiViewUrl);
     nativePiViewUrl=candidateUrl;candidateUrl='';nativePiViewDevice=target.deviceId;nativePiViewGeometry=geometry;
     image.src=nativePiViewUrl;layer.hidden=false;status.hidden=true;status.textContent='';
-    document.documentElement.style.setProperty('--ld-native-pi-width',target.width+'px');
-    document.documentElement.style.setProperty('--ld-native-pi-height',target.height+'px');
+    setOwnerScreenSize(target.width,target.height);
     document.documentElement.classList.add('ld-native-pi-view');
-
   }catch(e){
     if(generation!==captureGeneration)return;
     captureProblem=String(e.message||e);
@@ -611,22 +637,14 @@ async function refreshNativeRemotePiView(){
 function startNativeRemotePiView(){
   if(nativePiViewActive||bootstrapApi.PAGE_PARAMS.get('nativeLive')==='1'||bootstrapApi.LOCAL_CLIENT_MODE||bootstrapApi.READ_ONLY_DISPLAY_MODE||bootstrapApi.LAYOUT_PREVIEW_MODE||bootstrapApi.SESSION_ROLE!=='owner')return;
   nativePiViewActive=true;
-  const layer=document.createElement('div');layer.id='ld-native-pi-view';layer.hidden=true;layer.setAttribute('aria-label','Physical Raspberry Pi screen at native CSS size');
+  const layer=document.createElement('div');layer.id='ld-native-pi-view';layer.hidden=true;layer.setAttribute('aria-label','Physical Raspberry Pi screen');
   const image=document.createElement('img');image.id='ld-native-pi-image';image.alt='Captured pixels from the physical Raspberry Pi display';image.draggable=false;
   const status=document.createElement('div');status.id='ld-native-pi-status';status.setAttribute('role','status');status.hidden=true;
-  layer.appendChild(image);document.body.append(layer,status);
+  layer.appendChild(image);ownerScreen().appendChild(layer);document.body.appendChild(status);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&nativePiViewActive){clearTimeout(nativePiViewTimer);nativePiViewTimer=setTimeout(refreshNativeRemotePiView,30);}});
   void refreshNativeRemotePiView();
 }
-
-
-// Arrange must show the same physical compositor pixels as normal Owner viewing.
-// The iframe is retained ONLY as an invisible edit-model/handle layer; it can
-// never substitute its independently loaded weather, calendar or photo scene.
 let physicalArrangeReference=null;
-// The Pi framebuffer lives INSIDE the editor iframe, directly below its handles.
-// A transparent iframe over the parent screenshot was visually unreliable in
-// real Firefox: it exposed a separately rendered scene and competing photos.
 async function stagePhysicalArrangeImage(frame,url,target){
   try{
     const doc=frame?.contentDocument;if(!doc?.body||!url)return false;
@@ -680,8 +698,6 @@ async function preparePhysicalArrangeReference(frame,target){
   const layout=LibreDisplayRuntime.getModule('layout');let geometry=null;
   const before=layout.bestLayoutTargetDevice(await layout.readDisplayDevices().catch(()=>[]));
   const previous=Number(before?.layoutRenderSnapshot?.capturedAt)||0;
-  // Trigger a fresh Pi heartbeat. Never treat an old framebuffer or a guessed
-  // browser coordinate rectangle as the physical source of truth.
   try{await resilientFetch(serverPath('/api/devices'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'heartbeat',endpoint:bootstrapApi.ACTIVE_ENDPOINT}),cache:'no-store'},{timeoutMs:3000,retry:false});}catch(_e){}
   for(let attempt=0;attempt<24;attempt++){
     const rows=await layout.readDisplayDevices().catch(()=>[]),row=layout.bestLayoutTargetDevice(rows);
@@ -747,15 +763,6 @@ function verifyPhysicalArrangePiSnapshot(row,frame){
   const ok=!missing.length&&maxDelta<=3;
   return {ok,maxDelta,missing,reason:missing.length?'Missing or extra Pi elements: '+missing.join(', '):ok?'Pi geometry confirmed':`Pi differs by ${maxDelta.toFixed(1)}px`};
 }
-// Native CSS-sized live Owner view. It is the *existing* continuously rendered
-// dashboard in a fixed-size frame, not a screenshot or a Pi-video stream.
-// The parent Owner page is a fallback while the real Pi-sized live child loads.
-// Once the child is ready, never expose that independent fallback as the
-// normal display. Arrange must edit the exact document shown to the user.
-// A module being loaded is NOT proof the live child has rendered a dashboard.
-// In particular, the clock/calendar/weather may still be empty while init()
-// awaits session/config hydration. Keep the populated Owner fallback visible
-// rather than blanking it for an empty but otherwise editable iframe.
 function ownerLiveContentReady(frame){
   try{
     const doc=frame?.contentDocument,child=frame?.contentWindow;
@@ -769,8 +776,6 @@ function ownerLiveContentReady(frame){
     const date=String(doc.getElementById('clock-date')?.textContent||'').trim();
     if(!/\d{1,2}:\d{2}/.test(clock)||date.length<6||date==='--')return false;
     if(!doc.querySelector('#top-strip .day-col .day-num'))return false;
-    // When the Owner is showing real weather/forecasts, the iframe must not
-    // replace those populated elements with empty placeholders.
     for(const selector of ['#wx-temp','#wx-forecast','#wx-hourly']){
       const outer=document.querySelector(selector),inner=doc.querySelector(selector);
       if(!inner)return false;
@@ -798,14 +803,9 @@ function syncOwnerLiveSceneReadiness(){
   document.documentElement.classList.toggle('ld-native-live-ready',ready);
   return ready;
 }
-// The Owner page can fall back to its own browser-rendered dashboard while
-// the Pi-sized child exists in the DOM but is hidden. Never replace that visible
-// dashboard with a different child scene merely because Arrange was clicked.
 function ownerDisplayedLiveFrame(){
   const frame=LibreDisplayRuntime.getModule('layout')?.remoteLayoutLiveCandidate?.();
   if(!frame)return null;
-  // Physical editing shows the Pi compositor, not the iframe's dashboard. Do
-  // not require the unrelated child renderer to hydrate its own weather/clock.
   const pi=document.getElementById('ld-native-pi-view'),image=document.getElementById('ld-native-pi-image');
   if(nativePiViewDevice&&pi&&!pi.hidden&&image?.naturalWidth>=400&&getComputedStyle(pi).display!=='none')return frame;
   if(!ownerLiveContentReady(frame)||!document.documentElement.classList.contains('ld-native-live-ready'))return null;
@@ -819,9 +819,6 @@ function ownerDisplayedLiveFrame(){
 }
 let ownerLiveViewportTimer=null,ownerLiveViewportBusy=false,ownerLiveViewportDevice='';
 async function refreshNativeOwnerLiveViewport(){
-  // The same live child is temporarily being edited in place. Do not resize
-  // it or replay Pi fit messages while its draft is active. Normal viewing
-  // resumes automatically when Arrange closes.
   if(document.body.classList.contains('remote-layout-live-edit'))return;
   if(ownerLiveViewportBusy||bootstrapApi.LOCAL_CLIENT_MODE||bootstrapApi.READ_ONLY_DISPLAY_MODE||bootstrapApi.LAYOUT_PREVIEW_MODE||bootstrapApi.PAGE_PARAMS.get('nativeLive')==='1'||bootstrapApi.SESSION_ROLE!=='owner')return;
   ownerLiveViewportBusy=true;
@@ -829,18 +826,17 @@ async function refreshNativeOwnerLiveViewport(){
     const layout=LibreDisplayRuntime.getModule('layout');
     const row=layout.bestLayoutTargetDevice(await layout.readDisplayDevices());
     const target=layout.targetViewportFromDevice(row);
-    if(!target?.physical||!target.online||!target.deviceId)return;
+    if(!target?.physical||!target.online||!target.deviceId||document.body.classList.contains('remote-layout-live-edit'))return;
     const w=target.width,h=target.height;
     let frame=document.getElementById('ld-native-live-frame');
     if(!frame){
       frame=document.createElement('iframe');frame.id='ld-native-live-frame';frame.title='Live LibreDisplay dashboard at physical Pi viewport';
       frame.setAttribute('scrolling','no');frame.setAttribute('aria-label','Live LibreDisplay at native Pi display dimensions');
       frame.addEventListener('load',()=>{LibreDisplayRuntime.getModule('weatherScenery')?.syncHolidayTestToLiveFrame?.();syncOwnerLiveSceneReadiness();void refreshNativeOwnerLiveViewport();});
-      document.body.appendChild(frame);
+      ownerScreen().appendChild(frame);
     }
     frame.width=String(w);frame.height=String(h);frame.style.width=w+'px';frame.style.height=h+'px';
-    document.documentElement.style.setProperty('--ld-live-width',w+'px');
-    document.documentElement.style.setProperty('--ld-live-height',h+'px');
+    if(!nativePiViewUrl)setOwnerScreenSize(w,h);
     document.documentElement.classList.add('ld-native-live-parent');
     postPhysicalParityToFrame(frame,row);
     syncOwnerLiveSceneReadiness();
@@ -848,25 +844,18 @@ async function refreshNativeOwnerLiveViewport(){
       ownerLiveViewportDevice=target.deviceId;
       frame.src='/dashboard.html?'+new URLSearchParams({endpoint:bootstrapApi.ACTIVE_ENDPOINT,nativeLive:'1'}).toString();
     }
-  }catch(_e){/* Leave the original live browser dashboard available without claiming native parity. */}
+  }catch(_e){ }
   finally{ownerLiveViewportBusy=false;}
 }
 function startNativeOwnerLiveViewport(){
   if(bootstrapApi.LOCAL_CLIENT_MODE||bootstrapApi.READ_ONLY_DISPLAY_MODE||bootstrapApi.LAYOUT_PREVIEW_MODE||bootstrapApi.PAGE_PARAMS.get('nativeLive')==='1'||bootstrapApi.SESSION_ROLE!=='owner')return;
   void refreshNativeOwnerLiveViewport();
-  // Receive the Pi's newly settled measurements within a few seconds, not the
-  // old 10s Owner polling window on top of a 30s physical heartbeat.
   if(!ownerLiveViewportTimer)ownerLiveViewportTimer=setInterval(()=>{if(!document.hidden)void refreshNativeOwnerLiveViewport();},2500);
 }
-
-// The nested live dashboard and Arrange iframe run in another browser engine.
-// Authoritative Pi fit factors belong to the DISPLAY CONTENT only: never scale
-// its outer iframe or change the stored normalized Arrange rectangles.
 const PHYSICAL_PARITY_MESSAGE='libredisplay-physical-fit-v1';
 const physicalParityFrameState=new WeakMap();
 function postPhysicalParityToFrame(frame,row,arrangeRevision=null){
   if(!frame||!row||!row.online||row.mode!=='local')return false;
-  // Arrange only accepts the physical measurements of its own draft revision.
   if(frame.id==='remote-layout-preview-frame'&&!arrangeRevision?.previewId)return false;
   const metrics=row.layoutFitMetrics;
   const width=Math.round(Number(row.layoutWidth||row.width)||0),height=Math.round(Number(row.layoutHeight||row.height)||0);
@@ -932,8 +921,6 @@ function applyPhysicalFontMatch(payload){
 function applyPendingPhysicalParity(){
   const data=physicalParityPending;
   if(!data)return true;
-  // Do not acknowledge while initial custom layout / element hydration is
-  // incomplete. The old one-shot 1300ms retry often fired too early.
   if(String(cfg?.layoutMode||'')==='custom'&&!document.body.classList.contains('custom-layout'))return false;
   for(const [key,selector] of Object.entries(PHYSICAL_FIT_BLOCKS)){
     if(Object.prototype.hasOwnProperty.call(data.values||{},key)&&!document.querySelector(selector))return false;
@@ -979,7 +966,6 @@ window.addEventListener('message',event=>{
   document.getElementById('alert-zone')?.style.removeProperty('font-family');
   LibreDisplayRuntime.getModule('layout')?.scheduleBuiltInLayoutAutoFitDeferred?.();
 });
-// Stale Pi readings must not override future dashboard/Arrange edits.
 if(bootstrapApi.PAGE_PARAMS.get('nativeLive')==='1'||bootstrapApi.LAYOUT_PREVIEW_MODE)setInterval(()=>{
   if(!physicalParityLastAt||Date.now()-physicalParityLastAt<46000)return;
   physicalParityLastAt=0;window.__ldPhysicalParityStatus=null;
@@ -988,8 +974,7 @@ if(bootstrapApi.PAGE_PARAMS.get('nativeLive')==='1'||bootstrapApi.LAYOUT_PREVIEW
   document.getElementById('alert-zone')?.style.removeProperty('font-family');
   LibreDisplayRuntime.getModule('layout')?.scheduleBuiltInLayoutAutoFitDeferred?.();
 },10000);
-// Preserve the compatibility bridge for legacy bare-identifier callers.
-LibreDisplayRuntime.exposeModule("remote", {physicalCaptureMatches,captureProblem:()=>captureProblem,physicalArrangeSurfaceHealthy,nativePiCaptureDevice:()=>nativePiViewDevice,nativePiCaptureViewport:()=>{const m=/^(\d+)x(\d+)@([\d.]+)$/.exec(nativePiViewGeometry);return m?{deviceId:nativePiViewDevice,width:Number(m[1]),height:Number(m[2]),dpr:Number(m[3])}:null;},preparePhysicalArrangeReference,activatePhysicalArrangeReference,releasePhysicalArrangeReference,verifyPhysicalArrangePiSnapshot,ownerLiveContentReady,syncOwnerLiveSceneReadiness,ownerDisplayedLiveFrame,capturePhysicalFitMetrics,postPhysicalParityToArrangeRevision,clearPhysicalParityArrangeFrame,startNativeOwnerLiveViewport,refreshNativeOwnerLiveViewport,startNativeRemotePiView,endpointDeviceSummary,currentDisplayReadinessDevice,displayReadinessAssessment,renderDisplayReadiness,refreshDisplayReadiness,loadDisplayEndpoints,endpointAction,sendDisplayCommand,createDisplayEndpoint,editDisplayEndpoint,copyDisplayEndpointLink,renameDisplayEndpoint,rotateDisplayEndpoint,deleteDisplayEndpoint,cacheSourceName,updateOfflinePill,setServerConnectionState,clearServerReconnectNotice,clearServerRecoveryTimer,markServerTransportOpen,scheduleServerRecovery,recoverServerConnection,noteServerTransportError,noteCacheResponse,loadRemoteInfo,loadOwnerDevices,renderOwnerDevices,beginOwnerEnrollment,cancelOwnerEnrollment,selectOwnerConnectOption,copyOwnerConnectUrl,copyOwnerConnectCode,renameOwnerDevice,revokeOwnerDevice,toggleRemoteAccess,copyTextValue,copyRemoteInputValue,copyRemoteReconnectUrl,copyRemoteDisplayUrl,rotateRemoteAccessKey,loadCacheStatus,clearOfflineCache,pollServerConfig,displayDeviceId,displayViewportMetrics,captureLayoutRenderSnapshot,applyPhysicalLayoutPreviewCommand,clearPhysicalLayoutPreviewCommand,loadAuthoritativePhysicalConfig,applyPhysicalDisplayConfigCommand,dispatchPendingPhysicalDisplayCommand,sendDisplayHeartbeat,parseDisplayBenchmarkEvent,runPhysicalDisplayBenchmarkRequest,scheduleDisplayHeartbeat,bindDisplayViewportHeartbeat,startLiveDisplayConnection,startRemoteConfigPolling,staleCacheSnapshot,pruneStaleCacheSources,settingsRecoveryMessage,showSettingsInitializationError,clearSettingsInitializationError}, {
+LibreDisplayRuntime.exposeModule("remote", {calculateRemoteFit,fitOwnerScreen,setRemoteScaleMode,physicalCaptureMatches,captureProblem:()=>captureProblem,physicalArrangeSurfaceHealthy,nativePiCaptureDevice:()=>nativePiViewDevice,nativePiCaptureViewport:()=>{const m=/^(\d+)x(\d+)@([\d.]+)$/.exec(nativePiViewGeometry);return m?{deviceId:nativePiViewDevice,width:Number(m[1]),height:Number(m[2]),dpr:Number(m[3])}:null;},preparePhysicalArrangeReference,activatePhysicalArrangeReference,releasePhysicalArrangeReference,verifyPhysicalArrangePiSnapshot,ownerLiveContentReady,syncOwnerLiveSceneReadiness,ownerDisplayedLiveFrame,capturePhysicalFitMetrics,postPhysicalParityToArrangeRevision,clearPhysicalParityArrangeFrame,startNativeOwnerLiveViewport,refreshNativeOwnerLiveViewport,startNativeRemotePiView,endpointDeviceSummary,currentDisplayReadinessDevice,displayReadinessAssessment,renderDisplayReadiness,refreshDisplayReadiness,loadDisplayEndpoints,endpointAction,sendDisplayCommand,createDisplayEndpoint,editDisplayEndpoint,copyDisplayEndpointLink,renameDisplayEndpoint,rotateDisplayEndpoint,deleteDisplayEndpoint,cacheSourceName,updateOfflinePill,setServerConnectionState,clearServerReconnectNotice,clearServerRecoveryTimer,markServerTransportOpen,scheduleServerRecovery,recoverServerConnection,noteServerTransportError,noteCacheResponse,loadRemoteInfo,loadOwnerDevices,renderOwnerDevices,beginOwnerEnrollment,cancelOwnerEnrollment,selectOwnerConnectOption,copyOwnerConnectUrl,copyOwnerConnectCode,renameOwnerDevice,revokeOwnerDevice,toggleRemoteAccess,copyTextValue,copyRemoteInputValue,copyRemoteReconnectUrl,copyRemoteDisplayUrl,rotateRemoteAccessKey,loadCacheStatus,clearOfflineCache,pollServerConfig,displayDeviceId,displayViewportMetrics,captureLayoutRenderSnapshot,applyPhysicalLayoutPreviewCommand,clearPhysicalLayoutPreviewCommand,loadAuthoritativePhysicalConfig,applyPhysicalDisplayConfigCommand,dispatchPendingPhysicalDisplayCommand,sendDisplayHeartbeat,parseDisplayBenchmarkEvent,runPhysicalDisplayBenchmarkRequest,scheduleDisplayHeartbeat,bindDisplayViewportHeartbeat,startLiveDisplayConnection,startRemoteConfigPolling,staleCacheSnapshot,pruneStaleCacheSources,settingsRecoveryMessage,showSettingsInitializationError,clearSettingsInitializationError}, {
   "displayEndpoints": {configurable:true,get:()=>displayEndpoints,set:(value)=>{displayEndpoints=value;}},
   "displayDevices": {configurable:true,get:()=>displayDevices,set:(value)=>{displayDevices=value;}},
   "endpointsRemoteEnabled": {configurable:true,get:()=>endpointsRemoteEnabled,set:(value)=>{endpointsRemoteEnabled=value;}},
@@ -1003,4 +988,3 @@ LibreDisplayRuntime.exposeModule("remote", {physicalCaptureMatches,captureProble
   "physicalDisplayBenchmarkState": {configurable:true,get:()=>physicalDisplayBenchmarkState,set:(value)=>{physicalDisplayBenchmarkState=value;}},
 }, {globalFunctions:['refreshDisplayReadiness','loadDisplayEndpoints','sendDisplayCommand','createDisplayEndpoint','editDisplayEndpoint','copyDisplayEndpointLink','renameDisplayEndpoint','rotateDisplayEndpoint','deleteDisplayEndpoint','toggleRemoteAccess','copyRemoteDisplayUrl','rotateRemoteAccessKey','clearOfflineCache'],globalStates:[]});
 }
-// End source section: /js/remote/index.js

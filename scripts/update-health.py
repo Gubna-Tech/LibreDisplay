@@ -26,7 +26,6 @@ def probe(release: Path, timeout: float = 30.0) -> dict:
         env.update(DASHBOARD_HOST="127.0.0.1", DASHBOARD_PORT=str(port),
                    DASHBOARD_DATA_DIR=scratch, DASHBOARD_NO_BROWSER="1",
                    DASHBOARD_NATIVE_KIOSK="0", PYTHONDONTWRITEBYTECODE="1")
-        # Disable proxy interception for the loopback-only health probes.
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         proc = subprocess.Popen([sys.executable, "-I", "-B", str(dashboard)],
                                 cwd=str(release), env=env, stdin=subprocess.DEVNULL,

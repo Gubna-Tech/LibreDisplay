@@ -5,7 +5,6 @@ umask 077
 ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT_DIR"
 
-# Source deployments keep Compose metadata in docker/ while persistent paths remain at the project root.
 docker_compose() {
   docker compose -f "$ROOT_DIR/docker/docker-compose.yml" "$@"
 }
@@ -48,7 +47,6 @@ require_docker() {
 load_env() {
   if [ -f .env ]; then
     set -a
-    # shellcheck disable=SC1091
     . ./.env
     set +a
   fi

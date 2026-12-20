@@ -1,6 +1,4 @@
 #!/bin/sh
-# LibreDisplay independent boot bridge. Installed outside the application tree.
-# Never run an unverified update on startup and never require GitHub connectivity.
 set -eu
 umask 077
 INSTALL_DIR="$HOME/libredisplay"
@@ -13,13 +11,10 @@ if [ ! -f "$RECOVERY" ]; then
   printf 'LibreDisplay recovery guard missing; refusing unprotected boot.\n' >&2
   exit 1
 fi
-# Restores an interrupted replacement before loading runtime files. Validated
-# replacements remain pending until their real dashboard HTTP endpoint responds.
 python3 "$RECOVERY" --install-dir "$INSTALL_DIR" recover-pending --defer-validated || exit 1
 if [ ! -f "$TRANSACTION" ] && [ ! -f "$MIRROR_TRANSACTION" ]; then
   exec /bin/sh "$START"
 fi
-# Only a validated transaction should survive the recovery call.
 [ -f "$MIRROR_TRANSACTION" ] && TRANSACTION="$MIRROR_TRANSACTION"
 read_result=$(python3 - "$TRANSACTION" <<'PYREAD'
 import json,sys,re
@@ -37,10 +32,8 @@ PYREAD
 set -- $read_result
 SNAPSHOT_ID=$1
 NEW_VERSION=$2
-# The native kiosk launcher remains responsible for its own server/browser.
 LIBREDISPLAY_BOOT_GUARD=1 /bin/sh "$START" &
 START_PID=$!
-# Honor saved port without evaluating environment-file code in a privileged shell.
 PORT=$(python3 - "$DATA_DIR/libredisplay.env" <<'PYPORT'
 import re,sys
 port='8787'
@@ -52,8 +45,6 @@ except OSError: pass
 print(port)
 PYPORT
 )
-# A slow Pi can legitimately need time to start Chromium and the HTTP server.
-# Do not depend on any internet connection; check the actual local dashboard.
 healthy=0
 tries=0
 while [ "$tries" -lt 120 ]; do
@@ -75,7 +66,6 @@ try:
 except Exception: raise SystemExit(1)
 PYHEALTH
   then
-    # Three consecutive good probes avoid committing a transient start.
     if [ "${streak:-0}" -ge 2 ]; then healthy=1; break; fi
     streak=$(( ${streak:-0} + 1 ))
   else
