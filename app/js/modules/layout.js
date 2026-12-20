@@ -622,7 +622,11 @@ function resetCurrentWeatherPartArrangement(){if(!layoutEditorActive||layoutSele
 function resetCurrentWeatherArrangement(){if(!layoutEditorActive)return;pushLayoutHistory();currentWeatherPartLayoutDraft={};currentWeatherLayoutDraft='stacked';layoutPartStyleDraft.current=layoutPartStyleDraft.current||{};for(const def of CURRENT_WEATHER_MOVABLE_PARTS){if(!layoutPartStyleDraft.current[def.key])continue;const current=normalizePartStyleValue(layoutPartStyleDraft.current[def.key]);layoutPartStyleDraft.current[def.key]=normalizePartStyleValue({...current,mode:'flow',x:0,y:0,w:20,h:10,z:2,preserveFlow:false,originX:0,originY:0,freeSize:false});}applyLayoutInspectorPreview();renderLayoutEditorBoxes();updateLayoutSelectedInfo();}
 function renderCurrentWeatherPartBoxes(){
   const layer=document.getElementById('layout-editor-layer');if(!layer)return;for(const el of layer.querySelectorAll('.layout-current-part-box'))el.remove();if(!layoutEditorActive||layoutSelectedKey!=='current')return;const main=document.querySelector('.wx-main'),mr=main?.getBoundingClientRect?.();if(!main||!mr||mr.width<2||mr.height<2)return;const selected=new Set(layoutPartSelectionKeys());
-  for(const def of CURRENT_WEATHER_MOVABLE_PARTS){const target=main.querySelector(def.selector);if(!target||getComputedStyle(target).display==='none')continue;const r=builtInPartFootprintRect('current',def.key,target);if(!r||r.width<2||r.height<2)continue;const box=document.createElement('div');box.className='layout-current-part-box'+(selected.has(def.key)?' selected':'')+(layoutSelectedPart===def.key?' primary-selected':'');box.dataset.currentWeatherPart=def.key;box.style.left=r.left+'px';box.style.top=r.top+'px';box.style.width=r.width+'px';box.style.height=r.height+'px';box.title='Ctrl/Cmd-click to multi-select parts';box.innerHTML=`<span class="layout-current-part-label">${escHtml(def.label)}</span><span class="layout-current-part-resize-handle" data-current-resize="1" title="Scale this weather part without changing its footprint"></span>`;box.addEventListener('pointerdown',beginCurrentWeatherPartPointer);layer.appendChild(box);}
+  for(const def of CURRENT_WEATHER_MOVABLE_PARTS){const target=main.querySelector(def.selector);if(!target||getComputedStyle(target).display==='none')continue;const local=builtInPartFootprintRect('current',def.key,target);if(!local||local.width<2||local.height<2)continue;
+    const base=window.__ldPiPartBase?.['current|'+def.key+'|0'];
+    if(base&&!base.initial)base.initial=local;
+    const r=base?{left:base.pi.x+local.left-base.initial.left,top:base.pi.y+local.top-base.initial.top,width:base.pi.w+local.width-base.initial.width,height:base.pi.h+local.height-base.initial.height}:local;
+    const box=document.createElement('div');box.className='layout-current-part-box'+(selected.has(def.key)?' selected':'')+(layoutSelectedPart===def.key?' primary-selected':'');box.dataset.currentWeatherPart=def.key;box.style.left=r.left+'px';box.style.top=r.top+'px';box.style.width=r.width+'px';box.style.height=r.height+'px';box.title='Ctrl/Cmd-click to multi-select parts';box.innerHTML=`<span class="layout-current-part-label">${escHtml(def.label)}</span><span class="layout-current-part-resize-handle" data-current-resize="1" title="Scale this weather part without changing its footprint"></span>`;box.addEventListener('pointerdown',beginCurrentWeatherPartPointer);layer.appendChild(box);}
 }
 function beginCurrentWeatherPartPointer(e){if(!layoutEditorActive||layoutSelectedKey!=='current')return;const key=e.currentTarget?.dataset?.currentWeatherPart,def=currentWeatherMovablePartDef(key);if(!def)return;e.stopPropagation();e.preventDefault();const resizing=!!e.target?.dataset?.currentResize,additive=!resizing&&!!(e.shiftKey||e.ctrlKey||e.metaKey),before=layoutPartSelectionKeys();if(additive)selectLayoutPart(key,true);else if(before.includes(key)&&before.length>1)selectLayoutPart(key,false,true);else selectLayoutPart(key);if(additive&&!layoutPartSelectionKeys().includes(key))return;const targetEl=currentWeatherPartElement(key),visual=builtInPartFootprintRect('current',key,targetEl)||targetEl?.getBoundingClientRect?.(),main=document.querySelector('.wx-main')?.getBoundingClientRect?.();if(!targetEl||!visual||!main||main.width<2||main.height<2)return;const groupKeys=!resizing&&layoutPartSelectionKeys().includes(key)?layoutPartSelectionKeys().filter(k=>currentWeatherMovablePartDef(k)):[key];currentWeatherPartPointerState={key,groupKeys,intent:resizing?'scale':'move',active:false,pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,startScale:selectedPartStyle().scale,startWidthPx:Math.max(1,visual.width),startHeightPx:Math.max(1,visual.height),mainWidth:main.width,mainHeight:main.height,startScreen:{left:visual.left,top:visual.top,width:visual.width,height:visual.height},starts:{}};try{e.currentTarget.setPointerCapture?.(e.pointerId);}catch{}}
 function activateCurrentWeatherPartPointer(st){if(st.active)return true;pushLayoutHistory();if(st.intent==='scale'){const style=layoutElementStyleDraft.current||{};if(style.fitContent!==false){const fitEl=builtInLayoutAutoFitElement('current'),prop='--ld-layout-fit-current',fit=Math.min(1,Math.max(.15,parseFloat(fitEl?.style?.getPropertyValue(prop)||getComputedStyle(fitEl||document.documentElement).getPropertyValue(prop)||'1')||1));layoutElementStyleDraft.current={...style,fitContent:false,frozenFit:fit};if(fitEl)fitEl.style.setProperty(prop,fit.toFixed(4));}}else if(currentWeatherLayoutDraft==='free'){for(const key of st.groupKeys||[st.key]){const row={...(currentWeatherPartLayoutDraft[key]||CURRENT_WEATHER_PART_FALLBACKS[key])},targetEl=currentWeatherPartElement(key),footprint=builtInPartFootprintRect('current',key,targetEl);if(!footprint)continue;if(!(Number(row.h)>0))row.h=Math.max(2,footprint.height/st.mainHeight*100);st.starts[key]=row;}if(!st.starts[st.key])return false;}else{const prepared=[];for(const key of st.groupKeys||[st.key]){const target=currentWeatherPartElement(key);if(!target)continue;let row=normalizePartStyleValue(layoutPartStyleDraft?.current?.[key]||{}),captured=row.mode==='free'?null:captureBuiltInPartGeometry('current',key,target);if(row.mode!=='free'&&!captured)continue;prepared.push({key,row:captured||row,captured});}if(!prepared.some(x=>x.key===st.key))return false;const conversions=prepared.filter(x=>x.captured);if(conversions.length){const fitEl=builtInLayoutAutoFitElement('current'),prop='--ld-layout-fit-current',currentFit=Math.min(1,Math.max(.15,parseFloat(fitEl?.style?.getPropertyValue(prop)||'1')||1));for(const item of conversions)item.row=writeBuiltInPartStyle('current',item.key,item.captured);layoutElementStyleDraft.current={...(layoutElementStyleDraft.current||{}),fitContent:false,frozenFit:currentFit};if(fitEl)fitEl.style.setProperty(prop,currentFit.toFixed(4));applyLayoutInspectorPreview();}for(const item of prepared)st.starts[item.key]={...item.row};}st.active=true;return true;}
@@ -717,12 +721,16 @@ function setLayoutEditorSnap(on){
   const layer=document.getElementById('layout-editor-layer');layer?.classList.toggle('grid-on',!!on);
   const settings=document.getElementById('s-layout-snap');if(settings)settings.checked=!!on;
 }
-function startLayoutEditor(){
+function startLayoutEditor(piRects=null){
   if(layoutEditorActive)return;
   refreshLayoutSessionViewport();
   layoutEditorOriginal={layoutMode:cfg.layoutMode,layoutBlocks:JSON.parse(JSON.stringify(cfg.layoutBlocks||{})),layoutContentScale:JSON.parse(JSON.stringify(cfg.layoutContentScale||{})),layoutElementStyle:JSON.parse(JSON.stringify(cfg.layoutElementStyle||{})),layoutPartStyle:JSON.parse(JSON.stringify(cfg.layoutPartStyle||{})),currentWeatherLayout:cfg.currentWeatherLayout||'stacked',currentWeatherPartLayout:JSON.parse(JSON.stringify(cfg.currentWeatherPartLayout||{})),layoutGridPx:cfg.layoutGridPx,layoutSnap:cfg.layoutSnap};
   layoutCustomBlocksOriginal=JSON.parse(JSON.stringify(cfg.customBlocks||[]));layoutCustomBlocksDraft=normalizeCustomBlockDraftRects(JSON.parse(JSON.stringify(cfg.customBlocks||[])));
   layoutEditorDraft=ensureLayoutDraft();layoutContentScaleDraft=JSON.parse(JSON.stringify(cfg.layoutContentScale||{}));layoutElementStyleDraft=JSON.parse(JSON.stringify(cfg.layoutElementStyle||{}));layoutPartStyleDraft=JSON.parse(JSON.stringify(cfg.layoutPartStyle||{}));currentWeatherLayoutDraft=cfg.currentWeatherLayout||'stacked';currentWeatherPartLayoutDraft=JSON.parse(JSON.stringify(cfg.currentWeatherPartLayout||{}));layoutSelectedKey='';layoutSelectedKeys=[];layoutSelectedPart='whole';layoutSelectedPartKeys=[];layoutEditorActive=true;layoutScaleEditActive=false;layoutStyleEditField='';layoutPartFineEditField='';layoutUndoStack=[];layoutRedoStack=[];updateLayoutHistoryButtons();
+  if(piRects)for(const [key,r] of Object.entries(piRects)){
+    if(LAYOUT_BLOCK_DEFS[key]&&!validStoredLayoutRect(layoutEditorOriginal.layoutMode==='custom'&&layoutEditorOriginal.layoutBlocks[key]))
+      layoutEditorDraft[key]=normalizedRectFromPx({left:r.x,top:r.y,width:r.w,height:r.h});
+  }
   const liveSavedLayout=layoutEditorOriginal.layoutMode==='custom'&&Object.keys(LAYOUT_BLOCK_DEFS).every(key=>validStoredLayoutRect(layoutEditorOriginal.layoutBlocks[key]));
   cfg.layoutMode='custom';cfg.layoutBlocks=JSON.parse(JSON.stringify(layoutEditorDraft));
   document.body.classList.add('custom-layout','layout-editing');
@@ -1254,7 +1262,7 @@ function syncRemoteLayoutProxyUi(){
     // An asynchronous successful save closes the live child editor. It is never
     // permitted to switch into a distinct, independently randomized iframe.
     if(remoteLayoutLiveCancelInFlight)void handleEmbeddedLayoutEditorAction('cancelled');
-    else if(!remoteLayoutLiveSaveInFlight)void handleEmbeddedLayoutEditorAction('saved');
+    else if(!remoteLayoutLiveSaveInFlight){closeRemoteLayoutPreview();alert('The Pi editor closed unexpectedly. Check the display before editing again.');}
     return;
   }
   const doc=remoteLayoutInnerDocument();if(!doc)return;
@@ -1305,7 +1313,7 @@ function handleRemoteLayoutProxyEvent(e){
     // or assert that the layout was saved.
     if(remoteLayoutLiveEditing&&t.id==='layout-save')setTimeout(()=>{
       if(remoteLayoutLiveEditing&&remoteLayoutLiveEditorActive())remoteLayoutLiveSaveInFlight=false;
-      else if(remoteLayoutLiveEditing)void handleEmbeddedLayoutEditorAction('saved');
+      else if(remoteLayoutLiveEditing){closeRemoteLayoutPreview();alert('Save confirmation did not arrive. Check the Pi before editing again.');}
     },900);
     scheduleRemoteLayoutProxySync();scheduleRemoteLayoutProxySync(40);return;
   }
@@ -1327,7 +1335,7 @@ let remotePhysicalPreviewLeaseTimer=null;
 function newRemotePhysicalPreviewId(){const rand=globalThis.crypto?.getRandomValues?Array.from(globalThis.crypto.getRandomValues(new Uint32Array(2))).map(n=>n.toString(36)).join(''):Math.random().toString(36).slice(2);return `arrange-${Date.now().toString(36)}-${rand}`.slice(0,90);}
 function setRemotePhysicalParityStatus(text,state='pending'){const el=document.getElementById('remote-layout-parity-status');if(el){el.textContent=String(text||'');el.dataset.state=state;}}
 function remoteLayoutDraftState(){try{return remoteLayoutFrame()?.contentWindow?.LibreDisplayRuntime?.getModule?.('layout')?.layoutEditorPreviewState?.()||null;}catch(e){return null;}}
-function physicalArrangeSaveAllowed(){if(!remoteLayoutLiveEditing||!document.body.classList.contains('remote-layout-physical-edit')||!LibreDisplayRuntime.getModule('remote')?.physicalArrangeSurfaceHealthy?.()||!remotePhysicalPreviewRevision||remotePhysicalVerifiedRevision!==remotePhysicalPreviewRevision)return false;const signature=JSON.stringify(remoteLayoutDraftState()||{});return remotePhysicalPreviewSignature===signature&&remotePhysicalVerifiedSignature===signature;}
+function physicalArrangeSaveAllowed(){if(!remoteLayoutLiveEditing||!document.body.classList.contains('remote-layout-physical-edit')||!LibreDisplayRuntime.getModule('remote')?.physicalCaptureMatches?.(remotePhysicalPreviewId,remotePhysicalPreviewRevision)||!remotePhysicalPreviewRevision||remotePhysicalVerifiedRevision!==remotePhysicalPreviewRevision)return false;const signature=JSON.stringify(remoteLayoutDraftState()||{});return remotePhysicalPreviewSignature===signature&&remotePhysicalVerifiedSignature===signature;}
 function stopRemotePhysicalPreviewTimers(){clearTimeout(remotePhysicalPreviewSendTimer);remotePhysicalPreviewSendTimer=null;clearInterval(remotePhysicalPreviewLeaseTimer);remotePhysicalPreviewLeaseTimer=null;}
 function clearRemotePhysicalParityOverlay(){
   // Remove leftovers from either document, regardless of which frame the
@@ -1351,25 +1359,29 @@ async function pollRemotePhysicalParity(previewId=remotePhysicalPreviewId,revisi
       if(previewId!==remotePhysicalPreviewId||revision!==remotePhysicalPreviewRevision)return;
       try{
         const rows=await readDisplayDevices(),row=bestLayoutTargetDevice(rows),snap=row?.layoutRenderSnapshot;
-        if(row&&String(row.deviceId||'')===String(remoteLayoutPreviewTarget.deviceId||'')&&
+        if(previewId!==remotePhysicalPreviewId||revision!==remotePhysicalPreviewRevision)return;
+        if(row&&snap?.previewId===previewId&&String(row.deviceId||'')===String(remoteLayoutPreviewTarget.deviceId||'')&&
            String(row.layoutPreviewId||'')===previewId&&Number(snap?.revision||0)===revision){
           const synced=remoteLayoutLiveEditing?true:LibreDisplayRuntime.getModule('remote')?.postPhysicalParityToArrangeRevision?.(row,previewId,revision)===true;
           if(synced){
             if(remoteLayoutLiveEditing){
-              const frame=remoteLayoutFrame();let local={};
-              try{local=frame?.contentWindow?.LibreDisplayRuntime?.getModule?.('remote')?.captureLayoutRenderSnapshot?.(previewId,revision)||{};}catch(_e){}
-              if(!Array.isArray(local.entities)||!Array.isArray(snap.entities))continue;
+              const frame=remoteLayoutFrame();
               if(document.body.classList.contains('remote-layout-physical-edit')){
                 const proof=LibreDisplayRuntime.getModule('remote')?.verifyPhysicalArrangePiSnapshot?.(row,frame);
-                if(proof?.ok&&row.layoutFitMetrics?.previewSettled===true&&row.layoutFitMetrics?.previewId===previewId&&Number(row.layoutFitMetrics?.previewRevision)===revision){remotePhysicalVerifiedRevision=revision;remotePhysicalVerifiedSignature=remotePhysicalPreviewSignature;setRemotePhysicalParityStatus('Pi confirmed · physical geometry matches','good');}
+                if(proof?.ok&&!LibreDisplayRuntime.getModule('remote').physicalCaptureMatches(previewId,revision)){
+                  setRemotePhysicalParityStatus('Waiting for the updated Pi image…','pending');await new Promise(resolve=>setTimeout(resolve,350));continue;
+                }
+                if(proof?.ok&&row.layoutFitMetrics?.previewSettled===true&&row.layoutFitMetrics?.previewId===previewId&&Number(row.layoutFitMetrics?.previewRevision)===revision){
+                  if(remotePhysicalPreviewSignature!==JSON.stringify(remoteLayoutDraftState()||{}))return;
+                  if(remotePhysicalVerifiedRevision!==revision){
+                    frame.contentWindow.__ldPiPartBase=Object.fromEntries((snap.parts||[]).filter(p=>p.footprint).map(p=>[`${p.blockKey}|${p.partKey}|${p.index}`,{pi:p.footprint}]));
+                    frame.contentWindow.LibreDisplayRuntime.getModule('layout').renderLayoutEditorBoxes();
+                  }
+                  remotePhysicalVerifiedRevision=revision;remotePhysicalVerifiedSignature=remotePhysicalPreviewSignature;setRemotePhysicalParityStatus('Pi confirmed · physical geometry matches','good');}
                 else{remotePhysicalVerifiedRevision=0;remotePhysicalVerifiedSignature='';setRemotePhysicalParityStatus(proof?.ok?'Pi geometry received · waiting for settled fit':proof?.reason||'Waiting for settled Pi geometry','warn');if(proof?.ok){await new Promise(resolve=>setTimeout(resolve,280));continue;}}
                 return;
               }
-              const cmp=compareLayoutRenderSnapshots(snap,local);
-              const delta=Math.round(cmp.maxDelta*10)/10;
-              if(cmp.piOverlaps||cmp.piOffscreen)setRemotePhysicalParityStatus(`Pi reports ${cmp.piOverlaps} overlap${cmp.piOverlaps===1?'':'s'}${cmp.piOffscreen?` · ${cmp.piOffscreen} off-screen`:''}`,'warn');
-              else if(cmp.maxDelta>2.5||cmp.collisionDiff)setRemotePhysicalParityStatus(`Pi differs · max render shift ${delta}px`,'warn');
-              else setRemotePhysicalParityStatus(`Pi geometry matches live session${delta?` within ${delta}px`:''}`,'good');
+              setRemotePhysicalParityStatus('Pi capture unavailable. Close and reopen Arrange.','warn');
               return;
             }
             // Wait until the SAME-ORIGIN preview actually applied this draft's
@@ -1513,17 +1525,28 @@ function fitRemoteLayoutPreview(){
   primeRemoteLayoutFrameViewport(frame,remoteLayoutPreviewTarget);frame.style.left='0px';frame.style.top='0px';frame.style.transform='none';syncRemoteEditorHitTargets(1);
   const meta=document.getElementById('remote-layout-preview-meta');if(meta){const state=remoteLayoutPreviewTarget.online?'live physical display':(remoteLayoutPreviewTarget.persisted?'last physical kiosk heartbeat':'last reported physical display'),dpr=remoteLayoutPreviewTarget.dpr&&Math.abs(remoteLayoutPreviewTarget.dpr-1)>.01?` · DPR ${remoteLayoutPreviewTarget.dpr.toFixed(2)}`:'';meta.textContent=`${tw}×${th} physical CSS viewport${dpr} · ${state} · native 100% viewport · scroll to navigate`;}
 }
+async function withArrangeEditor(action){
+  if(bootstrapApi.SESSION_ROLE==='owner'&&!bootstrapApi.LOCAL_CLIENT_MODE){
+    const editor=await openRemoteLayoutPreview();
+    if(editor)action(editor);
+  }else{startLayoutEditor();action(window);}
+}
 async function openRemoteLayoutPreview(){
   const shell=document.getElementById('remote-layout-preview-shell'),frame=document.getElementById('remote-layout-preview-frame'),meta=document.getElementById('remote-layout-preview-meta');
   if(!shell||!frame){
     alert('Arrange cannot open: its editor controls are missing from the dashboard. Reload the page after updating LibreDisplay.');
     return;
   }
-  if(remoteLayoutLiveEditing&&remoteLayoutLiveEditorActive())return;
+  if(remoteLayoutLiveEditing&&remoteLayoutLiveEditorActive())return remoteLayoutFrame().contentWindow;
   const remoteLiveApi=LibreDisplayRuntime.getModule('remote');
-  const shownFrame=remoteLiveApi?.ownerDisplayedLiveFrame?.();
-  if(!shownFrame){const detail='Arrange cannot safely edit: the displayed Owner dashboard is not the Pi-sized live iframe. The editor would switch scenes. Refresh the Owner view and confirm the live display is ready. No layout was changed.';setRemotePhysicalParityStatus(detail,'warn');alert(detail);return;}
   const session=++remoteLayoutPreviewSession;
+  let shownFrame;
+  for(let i=0;i<32&&session===remoteLayoutPreviewSession;i++){
+    if(remoteLiveApi?.nativePiCaptureDevice?.()&&(shownFrame=remoteLiveApi.ownerDisplayedLiveFrame()))break;
+    await new Promise(resolve=>setTimeout(resolve,200));
+  }
+  if(session!==remoteLayoutPreviewSession)return;
+  if(!shownFrame){const detail='Arrange unavailable. '+(remoteLiveApi.captureProblem()||'Waiting for the Pi screen and editor. Retry in a few seconds.');setRemotePhysicalParityStatus(detail,'warn');alert(detail);return;}
   const initialTarget=remoteLayoutTargetFromLiveFrame(),physical=initialTarget&&await remoteLiveApi?.preparePhysicalArrangeReference?.(shownFrame,initialTarget);
   if(session!==remoteLayoutPreviewSession)return;
   if(!physical?.ok){const detail='Arrange needs a fresh, matching physical Pi screenshot and geometry. '+(physical?.error||'Pi unavailable')+'. No layout was changed.';setRemotePhysicalParityStatus(detail,'warn');alert(detail);return;}
@@ -1537,7 +1560,7 @@ async function openRemoteLayoutPreview(){
     if(session!==remoteLayoutPreviewSession||!shell.classList.contains('show'))return false;
     remoteLayoutPreviewTarget=target;
     remoteLayoutLiveEditing=true;document.body.classList.add('remote-layout-live-edit');
-    try{live.contentWindow.LibreDisplayRuntime.getModule('layout').startLayoutEditor();}
+    try{live.contentWindow.LibreDisplayRuntime.getModule('layout').startLayoutEditor(physical.map);}
     catch(error){
       remoteLayoutLiveEditing=false;document.body.classList.remove('remote-layout-live-edit');
       if(meta)meta.textContent='The live dashboard could not enter editing mode. Reload the live view and retry.';
@@ -1556,28 +1579,13 @@ async function openRemoteLayoutPreview(){
     if(meta)meta.textContent=`${target.width}×${target.height} · editing this exact live dashboard`;
     setRemotePhysicalParityStatus('Editing live scene · checking Pi','pending');
     activateRemoteLayoutProxy();syncRemoteLayoutEditorAffordances();scheduleRemoteLayoutProxySync(60);
-    // Start the Pi verification only once an authoritative device identity has
-    // been matched. Editing remains usable if the Pi is temporarily offline.
+    // Verify the target again before starting the preview lease.
     void verifyLiveArrangePhysicalTarget(session,target);
     return true;
   };
-  let target=remoteLayoutTargetFromLiveFrame();
-  if(target){
-    const live=remoteLayoutLiveCandidate(target);
-    if(live&&activate(live,target))return;
-  }
-  // The owner frame may still be loading after a cold start. Retry briefly,
-  // making the reason visible rather than falling through to a black preview.
-  if(meta)meta.textContent='Waiting for the live dashboard to finish loading…';
-  for(let attempt=0;attempt<16;attempt++){
-    await new Promise(resolve=>setTimeout(resolve,200));
-    if(session!==remoteLayoutPreviewSession||!shell.classList.contains('show'))return;
-    target=remoteLayoutTargetFromLiveFrame();
-    const live=target&&remoteLayoutLiveCandidate(target);
-    if(live&&activate(live,target))return;
-  }
-  if(meta)meta.textContent='Arrange cannot start because the native live dashboard is not ready or its saved configuration differs. Reload the normal view, then retry. No separate scene was created.';
-  setRemotePhysicalParityStatus('Live frame unavailable · Close or Reload preview','warn');
+  if(remoteLayoutLiveCandidate(initialTarget)===shownFrame&&activate(shownFrame,initialTarget))return shownFrame.contentWindow;
+  closeRemoteLayoutPreview();
+  alert('Arrange could not align the editor with the Pi. The Owner view has been restored. No changes were saved.');
 }
 async function verifyLiveArrangePhysicalTarget(session,liveTarget){
   // The physical heartbeat is a verification task, never the Arrange entry gate.
@@ -1633,10 +1641,10 @@ function reloadRemoteLayoutPreview(){
 }
 async function handleEmbeddedLayoutEditorAction(action){
   if(action==='saved'){
-    const wasLive=remoteLayoutLiveEditing;
+    const wasLive=remoteLayoutLiveEditing,savedAt=Number(remoteLayoutFrame()?.contentWindow?.LibreDisplayRuntime?.getModule('config')?.cfg?._savedAt)||0;
     remoteLayoutLiveSaveInFlight=false;
     closeRemoteLayoutPreview({preservePhysical:true});
-    if(wasLive)await LibreDisplayRuntime.getModule('layout')?.requestSavedLayoutDisplayApply?.(true);
+    if(wasLive)await LibreDisplayRuntime.getModule('layout')?.requestSavedLayoutDisplayApply?.(true,savedAt);
     await LibreDisplayRuntime.getModule('remote').pollServerConfig();
     openSetup(false);
     return;
@@ -1660,7 +1668,7 @@ window.addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==
 function launchLayoutEditorFromSettings(){
   if(LibreDisplayRuntime.getModule('system').settingsDirty&&!confirm('You have unsaved Settings changes. The layout editor uses the currently saved dashboard settings. Continue without saving those other changes?'))return;
   try{closeSetup(true);}catch(error){console.error('Could not close Settings for Arrange',error);alert('Arrange could not close Settings. Reload the page and retry.');return;}
-  if(bootstrapApi.REMOTE_SETTINGS_MODE){void openRemoteLayoutPreview();return;}setTimeout(startLayoutEditor,80);
+  if(!bootstrapApi.LOCAL_CLIENT_MODE&&bootstrapApi.SESSION_ROLE==='owner'){return openRemoteLayoutPreview();}setTimeout(startLayoutEditor,80);
 }
 function stopLayoutEditorUi(){
   toggleLayoutShortcuts(false);
@@ -1672,7 +1680,7 @@ function stopLayoutEditorUi(){
   document.removeEventListener('pointermove',moveLayoutPointer);document.removeEventListener('pointerup',endLayoutPointer);
 }
 // Preserve the compatibility bridge for legacy bare-identifier callers.
-LibreDisplayRuntime.exposeModule("layout", {physicalArrangeSaveAllowed,remoteLayoutFrame,remoteLayoutLiveCandidate,remoteLayoutTargetFromLiveFrame,verifyLiveArrangePhysicalTarget,remoteLayoutLiveEditorActive,remoteLayoutInnerDocument,remoteLayoutProxyRoot,remoteLayoutProxyCounterpart,remoteLayoutProxyMirrorElement,syncRemoteLayoutProxyUi,scheduleRemoteLayoutProxySync,activateRemoteLayoutProxy,deactivateRemoteLayoutProxy,handleRemoteLayoutProxyEvent,targetViewportFromDevice,bestLayoutTargetDevice,readDisplayDevices,requestFreshDisplayMetrics,fetchRemoteLayoutTarget,newRemotePhysicalPreviewId,setRemotePhysicalParityStatus,compareLayoutRenderSnapshots,pollRemotePhysicalParity,sendRemotePhysicalLayoutPreview,maybeQueueRemotePhysicalLayoutPreview,clearRemotePhysicalLayoutPreview,remoteLayoutPreviewUrl,primeRemoteLayoutFrameViewport,syncRemoteLayoutEditorAffordances,selectRemoteLayoutElement,syncRemoteEditorHitTargets,fitRemoteLayoutPreview,openRemoteLayoutPreview,closeRemoteLayoutPreview,reloadRemoteLayoutPreview,handleEmbeddedLayoutEditorAction,notifyLayoutPreviewParent,launchLayoutEditorFromSettings,stopLayoutEditorUi}, {
+LibreDisplayRuntime.exposeModule("layout", {withArrangeEditor,physicalArrangeSaveAllowed,remoteLayoutFrame,remoteLayoutLiveCandidate,remoteLayoutTargetFromLiveFrame,verifyLiveArrangePhysicalTarget,remoteLayoutLiveEditorActive,remoteLayoutInnerDocument,remoteLayoutProxyRoot,remoteLayoutProxyCounterpart,remoteLayoutProxyMirrorElement,syncRemoteLayoutProxyUi,scheduleRemoteLayoutProxySync,activateRemoteLayoutProxy,deactivateRemoteLayoutProxy,handleRemoteLayoutProxyEvent,targetViewportFromDevice,bestLayoutTargetDevice,readDisplayDevices,requestFreshDisplayMetrics,fetchRemoteLayoutTarget,newRemotePhysicalPreviewId,setRemotePhysicalParityStatus,compareLayoutRenderSnapshots,pollRemotePhysicalParity,sendRemotePhysicalLayoutPreview,maybeQueueRemotePhysicalLayoutPreview,clearRemotePhysicalLayoutPreview,remoteLayoutPreviewUrl,primeRemoteLayoutFrameViewport,syncRemoteLayoutEditorAffordances,selectRemoteLayoutElement,syncRemoteEditorHitTargets,fitRemoteLayoutPreview,openRemoteLayoutPreview,closeRemoteLayoutPreview,reloadRemoteLayoutPreview,handleEmbeddedLayoutEditorAction,notifyLayoutPreviewParent,launchLayoutEditorFromSettings,stopLayoutEditorUi}, {
   "remoteLayoutProxyActive": {configurable:true,get:()=>remoteLayoutProxyActive,set:(value)=>{remoteLayoutProxyActive=value;}},
   "remoteLayoutLiveEditing": {configurable:true,get:()=>remoteLayoutLiveEditing},
   "remoteLayoutProxySyncTimer": {configurable:true,get:()=>remoteLayoutProxySyncTimer,set:(value)=>{remoteLayoutProxySyncTimer=value;}},
@@ -1689,10 +1697,10 @@ const {saveCfg}=LibreDisplayRuntime.getModule('config');
 const bootstrapApi=LibreDisplayRuntime.getModule('bootstrap');
 const {serverPath}=bootstrapApi;
 const {normalizeHexColor,resilientFetch}=LibreDisplayRuntime.getModule('shared');
-async function requestSavedLayoutDisplayApply(force=false){
+async function requestSavedLayoutDisplayApply(force=false,savedAt=0){
   if(!force&&!LAYOUT_PREVIEW_MODE&&!bootstrapApi.REMOTE_SETTINGS_MODE)return {ok:true,requested:false};
   try{
-    const response=await resilientFetch(serverPath('/api/devices'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint:bootstrapApi.ACTIVE_ENDPOINT,action:'apply-config',targetSavedAt:Number(cfg?._savedAt||0)}),cache:'no-store'},{timeoutMs:7000,attempts:2});
+    const response=await resilientFetch(serverPath('/api/devices'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint:bootstrapApi.ACTIVE_ENDPOINT,action:'apply-config',targetSavedAt:savedAt||Number(cfg?._savedAt||0)}),cache:'no-store'},{timeoutMs:7000,attempts:2});
     const data=await response.json().catch(()=>({}));
     if(!response.ok||!data?.ok)throw new Error(data?.error||`HTTP ${response.status}`);
     return {ok:true,requested:true,endpoint:String(data.endpoint||bootstrapApi.ACTIVE_ENDPOINT)};

@@ -82,6 +82,7 @@ async function init(){
   remote.startLiveDisplayConnection();
   remote.startRemoteConfigPolling();
   remote.startNativeOwnerLiveViewport();
+  remote.startNativeRemotePiView();
 
   const finishSecondaryHydration=async()=>{
     const jobs=[];

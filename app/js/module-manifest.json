@@ -122,8 +122,8 @@
     "module": "layout",
     "part": "bundle",
     "path": "/js/modules/layout.js",
-    "lines": 1791,
-    "functions": 233,
+    "lines": 1799,
+    "functions": 234,
     "bindings": 35,
     "sections": [
       "/js/layout/index.js",
@@ -152,9 +152,9 @@
     "module": "remote",
     "part": "bundle",
     "path": "/js/modules/remote.js",
-    "lines": 986,
+    "lines": 1006,
     "functions": 95,
-    "bindings": 10,
+    "bindings": 12,
     "sections": [
       "/js/remote/index.js"
     ]
@@ -218,7 +218,7 @@
     "module": "lifecycle",
     "part": "bundle",
     "path": "/js/modules/lifecycle.js",
-    "lines": 123,
+    "lines": 124,
     "functions": 5,
     "bindings": 3,
     "sections": [

@@ -341,6 +341,13 @@ python3 "$INSTALL_DIR/scripts/update-health.py" --release "$INSTALL_DIR" --timeo
 printf 'Installing the independent boot recovery bridge...\n'
 python3 "$INSTALL_DIR/scripts/boot-provision.py" --release "$INSTALL_DIR" --home "$HOME" --require-autostart
 
+if ! server_only_requested && ! command -v grim >/dev/null 2>&1; then
+  printf 'Installing grim for remote Pi screen capture...\n'
+  if ! sudo -n apt-get install -y grim; then
+    printf 'Remote Arrange requires grim. Run sudo apt-get install -y grim on the Pi and retry Arrange.\n' >&2
+  fi
+fi
+
 PRIV_HELPER=/usr/local/libexec/libredisplay-privileged
 helper_ready=0
 if [ -x "$PRIV_HELPER" ] && command -v sudo >/dev/null 2>&1 && sudo -n "$PRIV_HELPER" probe >/dev/null 2>&1; then

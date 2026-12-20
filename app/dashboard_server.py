@@ -4157,7 +4157,7 @@ PHYSICAL_SCREEN_LAST = [0.0, b'', '']
 
 def capture_physical_screen_png(cache_identity='', force_fresh=False):
     if sys.platform != 'linux' or not shutil.which('grim'):
-        raise RuntimeError('Physical screen capture requires grim on the Pi')
+        raise RuntimeError('On the Pi, run sudo apt-get install -y grim to enable screen capture')
     with PHYSICAL_SCREEN_LOCK:
         now = time.monotonic()
         if not force_fresh and PHYSICAL_SCREEN_LAST[1] and PHYSICAL_SCREEN_LAST[2] == cache_identity and now - PHYSICAL_SCREEN_LAST[0] <= 1.25:
@@ -5885,8 +5885,14 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 return not others
             if not matching_kiosk():
                 return self.json_response(503, {'ok': False, 'error': 'Physical Pi capture identity is unavailable or ambiguous'})
+            def capture_state(kiosk):
+                snap = kiosk.get('layoutRenderSnapshot') or {}
+                return (kiosk.get('deviceId'), kiosk.get('endpoint'), kiosk.get('configSavedAt'),
+                        snap.get('previewId'), snap.get('revision'), snap.get('width'), snap.get('height'),
+                        kiosk.get('dpr'), (kiosk.get('layoutFitMetrics') or {}).get('previewSettled'))
+            state = capture_state(load_json_path(KIOSK_HEARTBEAT_PATH, {}))
             try:
-                screenshot = capture_physical_screen_png(endpoint + ':' + requested_device,
+                screenshot = capture_physical_screen_png(repr(state),
                     force_fresh=self.headers.get('X-LibreDisplay-Capture-Fresh') == '1')
             except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
                 return self.json_response(503, {'ok': False, 'error': str(error)[:180]})
@@ -5894,12 +5900,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if not matching_kiosk():
                 return self.json_response(503, {'ok': False, 'error': 'Target physical kiosk changed during capture'})
             geometry_row = load_json_path(KIOSK_HEARTBEAT_PATH, {})
+            if capture_state(geometry_row) != state or state[0] != requested_device or state[1] != endpoint:
+                return self.json_response(409, {'ok': False, 'error': 'Pi layout changed during capture. Retrying.'})
             geometry = geometry_row.get('layoutRenderSnapshot') if isinstance(geometry_row, dict) else {}
             geometry = geometry if isinstance(geometry, dict) else {}
             return self.bytes_response(200, screenshot, 'image/png',
                 {'Cache-Control': 'no-store, private',
                  'X-LibreDisplay-Device-Id': requested_device,
                  'X-LibreDisplay-Endpoint': endpoint,
+                 'X-LibreDisplay-Preview-Id': str(geometry.get('previewId') or ''),
+                 'X-LibreDisplay-Preview-Settled': '1' if state[-1] else '0',
                  'X-LibreDisplay-Geometry-At': str(int(geometry.get('capturedAt') or 0)),
                  'X-LibreDisplay-Geometry-Revision': str(int(geometry.get('revision') or 0)),
                  'X-LibreDisplay-Config-Saved-At': str(int(geometry_row.get('configSavedAt') or 0))})
