@@ -4458,6 +4458,9 @@ html.ld-pi3-static .fe-bit,html.ld-reduce-motion body.ld-weather-respect-reduced
 .at-scene>svg{display:block;position:absolute;width:100%;left:0;overflow:visible;height:auto}
 .at-sky{top:0}
 .at-land{bottom:-1px}
+.at-frame:not(.at-warning) .at-land{transform-origin:50% 100%;transform:scaleY(.9)}
+.at-frame:not(.at-warning) .at-sky{top:-1vw}
+.at-frame:not(.at-warning) .at-scene::after{background:linear-gradient(#02132c42,transparent 16%,transparent 81%,#02132c38)}
 .at-festive .at-land{opacity:.12}
 .at-festive .at-sky{opacity:.5}
 .at-scene::after{position:absolute;content:"";inset:0;background:linear-gradient(#02132c63,transparent 18%,transparent 68%,#02132ca8)}
@@ -4469,8 +4472,8 @@ html.ld-pi3-static .fe-bit,html.ld-reduce-motion body.ld-weather-respect-reduced
 .at-scene .at-flutter{animation-name:atFlutter}
 .at-scene .at-beam{animation-name:atBeam}
 .at-scene .at-dust{animation-name:atDust}
-.at-scene g.at-rotate,.at-scene g.at-drop,.at-scene g.at-rings,.at-scene g.at-thermal,.at-scene g.at-arc{animation-direction:normal;animation-timing-function:linear}
-.at-scene .at-rotate{animation-name:atRotate}
+.at-scene g.at-drop,.at-scene g.at-rings,.at-scene g.at-thermal,.at-scene g.at-arc{animation-direction:normal;animation-timing-function:linear}
+.at-scene .at-radiance{animation-name:atRadiance}
 .at-scene .at-drop{animation-name:atDrop}
 .at-scene .at-rings{animation-name:atRings}
 .at-scene .at-thermal{animation-name:atThermal}
@@ -4481,13 +4484,13 @@ html.ld-pi3-static .fe-bit,html.ld-reduce-motion body.ld-weather-respect-reduced
 @keyframes atBob{from{transform:translateY(-9px) rotate(-5deg)}to{transform:translateY(8px) rotate(4deg)}}
 @keyframes atFlutter{0%{transform:rotate(2deg) scaleX(.96)}40%{transform:rotate(-7deg) skewY(4deg)}to{transform:rotate(-11deg)}}
 @keyframes atBeam{from{opacity:.44;transform:rotate(-8deg)}to{opacity:1;transform:rotate(9deg)}}
-@keyframes atRotate{to{transform:rotate(360deg)}}
+@keyframes atRadiance{from{opacity:.54;transform:scale(.94)}to{opacity:.94;transform:scale(1.04)}}
 @keyframes atDrop{from{opacity:0;transform:scale(.2)}58%{opacity:1;transform:scale(1)}65%{transform:translateY(9px)}86%,to{transform:translateY(147px);opacity:0}}
 @keyframes atRings{from{transform:scale(.05);opacity:0}14%{opacity:.95}to{transform:scale(1.39);opacity:0}}
 @keyframes atThermal{from{opacity:0;transform:scale(.5)}35%{opacity:.88}to{transform:translate(133px,-203px) scale(1.5);opacity:0}}
 @keyframes atArc{0%,20%,28%,100%{opacity:0}21%{opacity:.86}24%{opacity:.22}}
 @keyframes atDust{from{transform:translateX(-50px) scaleX(.78)}to{transform:translateX(36px) scaleX(1.06)}}
-.at-lite :is(.at-rotate,.at-twinkle,.at-drift,.at-thermal),.weather-fx-static .at-scene g,.weather-fx-pi-static .at-scene g,html.ld-pi3-static .at-scene g{animation:none!important}
+.at-lite :is(.at-radiance,.at-twinkle,.at-drift,.at-thermal),.weather-fx-static .at-scene g,.weather-fx-pi-static .at-scene g,html.ld-pi3-static .at-scene g{animation:none!important}
 @media(prefers-reduced-motion:reduce){body.ld-weather-respect-reduced-motion .at-scene g{animation:none!important}}
 @media(max-aspect-ratio:1/1){.at-scene>svg{width:119%;left:-9.5%}}
 @media(min-aspect-ratio:21/9){.at-scene>svg{max-height:48vh;object-fit:contain}}

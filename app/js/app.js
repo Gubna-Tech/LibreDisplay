@@ -21,7 +21,7 @@ const modulePaths = [
   "/js/modules/lifecycle.js",
 ];
 try {
-  for (const path of modulePaths) await import(path + "?v=1.16.61");
+  for (const path of modulePaths) await import(path + "?v=1.16.62");
   globalThis.LibreDisplayModules = LibreDisplayRuntime.finalizeModules();
 } catch (error) {
   console.error("LibreDisplay frontend startup failed", error);
