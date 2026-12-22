@@ -1,6 +1,6 @@
 services:
   libredisplay:
-    image: ghcr.io/gubna-tech/libredisplay:v1.16.60
+    image: ghcr.io/gubna-tech/libredisplay:v1.16.61
     restart: unless-stopped
     init: true
     ports:

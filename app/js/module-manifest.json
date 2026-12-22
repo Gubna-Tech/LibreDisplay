@@ -28,7 +28,7 @@
     "module": "config",
     "part": "bundle",
     "path": "/js/modules/config.js",
-    "lines": 592,
+    "lines": 596,
     "functions": 24
   },
   {
@@ -41,14 +41,30 @@
   },
   {
     "order": 6,
-    "module": "weather",
+    "module": "festivals",
     "part": "bundle",
-    "path": "/js/modules/weather.js",
-    "lines": 1781,
-    "functions": 357
+    "path": "/js/modules/festivals.js",
+    "lines": 193,
+    "functions": 1
   },
   {
     "order": 7,
+    "module": "atmosphere",
+    "part": "bundle",
+    "path": "/js/modules/atmosphere.js",
+    "lines": 209,
+    "functions": 1
+  },
+  {
+    "order": 8,
+    "module": "weather",
+    "part": "bundle",
+    "path": "/js/modules/weather.js",
+    "lines": 1784,
+    "functions": 341
+  },
+  {
+    "order": 9,
     "module": "calendar",
     "part": "bundle",
     "path": "/js/modules/calendar.js",
@@ -56,7 +72,7 @@
     "functions": 60
   },
   {
-    "order": 8,
+    "order": 10,
     "module": "backgrounds",
     "part": "bundle",
     "path": "/js/modules/backgrounds.js",
@@ -64,7 +80,7 @@
     "functions": 113
   },
   {
-    "order": 9,
+    "order": 11,
     "module": "blocks",
     "part": "bundle",
     "path": "/js/modules/blocks.js",
@@ -72,7 +88,7 @@
     "functions": 115
   },
   {
-    "order": 10,
+    "order": 12,
     "module": "layout",
     "part": "bundle",
     "path": "/js/modules/layout.js",
@@ -80,15 +96,15 @@
     "functions": 305
   },
   {
-    "order": 11,
+    "order": 13,
     "module": "appearance",
     "part": "bundle",
     "path": "/js/modules/appearance.js",
-    "lines": 955,
+    "lines": 959,
     "functions": 79
   },
   {
-    "order": 12,
+    "order": 14,
     "module": "remote",
     "part": "bundle",
     "path": "/js/modules/remote.js",
@@ -96,7 +112,7 @@
     "functions": 109
   },
   {
-    "order": 13,
+    "order": 15,
     "module": "system",
     "part": "bundle",
     "path": "/js/modules/system.js",
@@ -104,7 +120,7 @@
     "functions": 72
   },
   {
-    "order": 14,
+    "order": 16,
     "module": "onboarding",
     "part": "bundle",
     "path": "/js/modules/onboarding.js",
@@ -112,7 +128,7 @@
     "functions": 67
   },
   {
-    "order": 15,
+    "order": 17,
     "module": "settings",
     "part": "bundle",
     "path": "/js/modules/settings.js",
@@ -120,7 +136,7 @@
     "functions": 133
   },
   {
-    "order": 16,
+    "order": 18,
     "module": "qol",
     "part": "bundle",
     "path": "/js/modules/qol.js",
@@ -128,7 +144,7 @@
     "functions": 47
   },
   {
-    "order": 17,
+    "order": 19,
     "module": "lifecycle",
     "part": "bundle",
     "path": "/js/modules/lifecycle.js",

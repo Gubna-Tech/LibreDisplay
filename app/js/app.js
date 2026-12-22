@@ -5,6 +5,8 @@ const modulePaths = [
   "/js/modules/integrations.js",
   "/js/modules/config.js",
   "/js/modules/performance.js",
+  "/js/modules/festivals.js",
+  "/js/modules/atmosphere.js",
   "/js/modules/weather.js",
   "/js/modules/calendar.js",
   "/js/modules/backgrounds.js",
@@ -19,7 +21,7 @@ const modulePaths = [
   "/js/modules/lifecycle.js",
 ];
 try {
-  for (const path of modulePaths) await import(path + "?v=1.16.60");
+  for (const path of modulePaths) await import(path + "?v=1.16.61");
   globalThis.LibreDisplayModules = LibreDisplayRuntime.finalizeModules();
 } catch (error) {
   console.error("LibreDisplay frontend startup failed", error);
