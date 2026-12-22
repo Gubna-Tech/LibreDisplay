@@ -12,8 +12,8 @@
     "module": "shared",
     "part": "bundle",
     "path": "/js/modules/shared.js",
-    "lines": 88,
-    "functions": 12
+    "lines": 92,
+    "functions": 13
   },
   {
     "order": 3,
@@ -44,7 +44,7 @@
     "module": "weather",
     "part": "bundle",
     "path": "/js/modules/weather.js",
-    "lines": 1703,
+    "lines": 1781,
     "functions": 357
   },
   {
@@ -84,7 +84,7 @@
     "module": "appearance",
     "part": "bundle",
     "path": "/js/modules/appearance.js",
-    "lines": 954,
+    "lines": 955,
     "functions": 79
   },
   {
@@ -92,7 +92,7 @@
     "module": "remote",
     "part": "bundle",
     "path": "/js/modules/remote.js",
-    "lines": 981,
+    "lines": 983,
     "functions": 109
   },
   {
@@ -108,7 +108,7 @@
     "module": "onboarding",
     "part": "bundle",
     "path": "/js/modules/onboarding.js",
-    "lines": 501,
+    "lines": 502,
     "functions": 67
   },
   {
@@ -132,7 +132,7 @@
     "module": "lifecycle",
     "part": "bundle",
     "path": "/js/modules/lifecycle.js",
-    "lines": 110,
-    "functions": 5
+    "lines": 137,
+    "functions": 6
   }
 ]

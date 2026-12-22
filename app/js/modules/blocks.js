@@ -273,7 +273,7 @@ function persistTodoState(blockId,index,checked){
 }
 function aqiCategory(v){v=Number(v);if(!Number.isFinite(v))return ['Unknown','rgba(255,255,255,.55)'];if(v<=50)return ['Good','#70d66b'];if(v<=100)return ['Moderate','#f3d35c'];if(v<=150)return ['Unhealthy for sensitive groups','#f1a24d'];if(v<=200)return ['Unhealthy','#ef6a67'];if(v<=300)return ['Very unhealthy','#b879d4'];return ['Hazardous','#9b5c69'];}
 async function getAirQualityData(force=false){
-  if(!cfg.lat||!cfg.lon)throw new Error('Location is not configured');
+  if(!LibreDisplayRuntime.getModule('shared').validCoordinates(cfg.lat,cfg.lon))throw new Error('Location is not configured');
   const key=cfg.lat+','+cfg.lon,now=Date.now();
   if(airQualityCache.key!==key||!airQualityCache.data){const saved=loadLocalAirQuality(key);if(saved)airQualityCache=saved;}
   if(!force&&airQualityCache.key===key&&airQualityCache.data&&now-airQualityCache.at<10*60000)return airQualityCache.data;

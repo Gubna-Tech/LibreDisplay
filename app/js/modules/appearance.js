@@ -336,6 +336,7 @@ function applyUiCustomization(source=cfg){
     .wx-detail .wd-icon{font-size:${(21*det/100).toFixed(2)}px;${pe('details','icon')}}
     .wx-detail .wd-label{font-size:${scaledClamp(13,.92,17,det)};color:rgba(${rgb.r},${rgb.g},${rgb.b},${Math.min(1,secondary*.82).toFixed(3)});${pe('details','label')}}
     .wx-detail .wd-val{font-size:${scaledClamp(15,1,19,det)};color:${textColor};${pe('details','value')}}
+    body:not(.custom-layout) #alert-zone{top:min(${calH+(source.calendarLegend?36:14)}px,35vh);bottom:min(${bottomH+30}px,44vh)}
     .alert-card{opacity:${alertOpacity.toFixed(2)}}
     .alert-icon{font-size:${scaledClamp(42,3.4,60,al)};${pe('alerts','icon')}}
     .alert-title{font-size:${scaledClamp(18,1.45,28,al)};${pe('alerts','title')}}

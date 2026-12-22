@@ -689,6 +689,8 @@ function physicalArrangeSnapshotGeometry(row,target,expectedSaved){
 }
 async function preparePhysicalArrangeReference(frame,target){
   if(!frame||!target||!target.deviceId)return {ok:false,error:'No identified physical Raspberry Pi display'};
+  const reader=frame.contentDocument?.getElementById('bulletin-reader');
+  if(reader?.open)reader.close();
   const generation=++captureGeneration;
   captureProblem='';
   const childSaved=Number(frame.contentWindow?.LibreDisplayRuntime?.getModule?.('config')?.cfg?._savedAt)||0;

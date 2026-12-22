@@ -2,10 +2,37 @@
 const bootstrapApi=LibreDisplayRuntime.getModule('bootstrap');
 const configApi=LibreDisplayRuntime.getModule('config');
 const calendarApi=LibreDisplayRuntime.getModule('calendar');
+function bindBulletinReader(){
+  const track=document.getElementById('alert-track'),dialog=document.getElementById('bulletin-reader');
+  if(!track||typeof dialog?.showModal!=='function')return;
+  function open(event){
+    if(document.body.classList.contains('layout-editing')||bootstrapApi.LAYOUT_PREVIEW_MODE)return;
+    const card=event.target.closest('.alert-card');
+    if(!card||dialog.open)return;
+    const alert=configApi.activeWeatherAlerts.find(item=>String(item.id)===card.dataset.alertId);
+    if(!alert)return;
+    event.preventDefault();
+    const copy=LibreDisplayRuntime.getModule('weather').alertDisplayCopy(alert);
+    document.getElementById('bulletin-name').textContent=(alert.stale?'Last known · ':'')+copy.title;
+    document.getElementById('bulletin-time').textContent=card.querySelector('.alert-expiry')?.textContent||'';
+    document.getElementById('bulletin-body').textContent=copy.detail;
+    document.getElementById('bulletin-area').textContent=[alert.areaDesc,alert.senderName].filter(Boolean).join(' · ');
+    dialog.showModal();
+    dialog.querySelector('article').scrollTop=0;
+  }
+  track.addEventListener('click',open);
+  track.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' ')open(event);});
+  dialog.addEventListener('keydown',event=>{
+    event.stopPropagation();
+    if(['ArrowDown','ArrowUp','PageDown','PageUp','Home','End'].includes(event.key))dialog.querySelector('article').focus();
+  });
+  dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});
+}
+bindBulletinReader();
 let displayHydrationRecoveryStarted=false,displayHydrationRecoveryRunning=false;
 function displayHydrationRecoveryNeeds(){
   if(!cfg?.onboardingComplete)return {any:false};
-  const weather=!!(cfg.lat&&cfg.lon&&!configApi.wxData);
+  const weather=!!(LibreDisplayRuntime.getModule('shared').validCoordinates(cfg.lat,cfg.lon)&&!configApi.wxData);
   const enabledCalendars=(cfg.calendars||[]).filter(c=>(c.url||c.configured)&&c.enabled!==false);
   const calendars=enabledCalendars.length>0&&(calendarApi.calStatuses.length===0||calendarApi.calStatuses.some(s=>s?.pending||s?.ok===false));
   let background=false;
@@ -66,7 +93,7 @@ async function init(){
   weather.previewAlertMotionSpeed(cfg.alertMotionPx);
   appearance.applyUiCustomization(cfg);
   calendar.renderCalendar([]);
-  const dashboardReady=(cfg.onboardingComplete&&cfg.lat&&cfg.lon)||bootstrapApi.READ_ONLY_DISPLAY_MODE;
+  const dashboardReady=(cfg.onboardingComplete&&LibreDisplayRuntime.getModule('shared').validCoordinates(cfg.lat,cfg.lon))||bootstrapApi.READ_ONLY_DISPLAY_MODE;
   if(dashboardReady){
     document.getElementById('setup').classList.add('hidden');
     settings.applySettings();

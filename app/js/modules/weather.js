@@ -214,7 +214,7 @@ function validateWeatherPayload(d,source=cfg){
 }
 async function fetchWeather(){
   weatherLastAttemptAt=Date.now();
-  if(!cfg.lat||!cfg.lon){
+  if(!LibreDisplayRuntime.getModule('shared').validCoordinates(cfg.lat,cfg.lon)){
     weatherLastError='Location is not configured';
     invalidateWeatherIfLocationChanged(true);
     setTimeout(updateSettingsOverview,0);
@@ -612,9 +612,43 @@ function holidayFireworkNode(x,y,delay,hue,scale=1){
 function holidayCupidNode(){const cupid=holidayNode('b','holiday-cupid holiday-cupid-v3');cupid.innerHTML='<svg viewBox="0 0 138 92" role="presentation" aria-hidden="true"><g class="cupid-wing-group cupid-wing-back"><path class="cupid-wing" d="M50 45 C25 42 16 27 27 20 C17 7 35 1 47 13 C55 22 56 34 54 43 Z"/><path class="cupid-wing-line" d="M29 23 Q43 29 52 42"/></g><g class="cupid-wing-group cupid-wing-front"><path class="cupid-wing" d="M48 49 C27 57 27 76 42 72 C39 87 58 84 64 66 C66 57 58 51 53 47 Z"/><path class="cupid-wing-line" d="M38 63 Q51 59 59 49"/></g><g class="cupid-body-group"><circle class="cupid-head" cx="70" cy="29" r="12"/><path class="cupid-hair" d="M58 30 q0 -14 11 -14 q15 -2 17 13 q-6 -6 -11 -3 q-5 -6 -10 0 q-4 -4 -7 4 Z"/><circle class="cupid-eye" cx="74" cy="27" r="1.2"/><path class="cupid-smile" d="M74 33 q4 3 7 0"/><ellipse class="cupid-body" cx="70" cy="54" rx="12" ry="16"/><path class="cupid-sash" d="M59 52 Q70 60 82 51 L81 60 Q70 68 60 60 Z"/><path class="cupid-arm cupid-arm-back" d="M63 48 Q54 53 50 62"/><path class="cupid-arm cupid-arm-bow" d="M78 47 Q90 48 97 42"/><path class="cupid-arm cupid-arm-string" d="M80 53 Q92 58 98 55"/><path class="cupid-leg cupid-leg-a" d="M66 68 Q64 79 58 84"/><path class="cupid-leg cupid-leg-b" d="M74 69 Q79 78 86 81"/></g><g class="cupid-weapon"><path class="cupid-bow" d="M99 28 Q118 43 99 61"/><path class="cupid-string" d="M99 28 L91 45 L99 61"/><path class="cupid-arrow cupid-arrow-held" d="M88 45 L128 42"/><path class="cupid-arrowhead" d="M128 42 l-8 -5 l2 10 Z"/></g><g class="cupid-shot-group"><path class="cupid-shot-arrow" d="M93 45 L127 42"/><path class="cupid-shot-head" d="M127 42 l-7 -4 l2 9 Z"/></g></svg>';return cupid;}
 function holidayPotGoldNode(){const pot=holidayNode('b','holiday-pot-gold holiday-pot-gold-v2');pot.innerHTML='<svg viewBox="0 0 120 88" aria-hidden="true"><ellipse class="gold-pile" cx="59" cy="30" rx="38" ry="17"/><g class="gold-coins"><circle cx="30" cy="29" r="7"/><circle cx="44" cy="20" r="8"/><circle cx="59" cy="24" r="8"/><circle cx="74" cy="18" r="7"/><circle cx="86" cy="29" r="8"/><circle cx="54" cy="12" r="6"/><circle cx="68" cy="11" r="6"/></g><path class="gold-pot" d="M20 33 Q59 44 99 33 L90 72 Q59 88 29 72 Z"/><ellipse class="gold-rim" cx="59" cy="35" rx="42" ry="10"/><path class="gold-shine" d="M39 49 Q42 65 52 70"/></svg>';return pot;}
 function holidayLeprechaunNode(){const lep=holidayNode('b','holiday-leprechaun holiday-leprechaun-v2');lep.innerHTML='<svg viewBox="0 0 126 126" aria-hidden="true"><g class="lep-body-group"><path class="lep-hat" d="M38 24 L45 6 L86 6 L92 24 Z"/><rect class="lep-hat-band" x="39" y="19" width="54" height="9" rx="3"/><rect class="lep-hat-buckle" x="61" y="18" width="14" height="11" rx="1"/><rect class="lep-hat-brim" x="31" y="25" width="69" height="8" rx="4"/><circle class="lep-ear" cx="48" cy="43" r="4"/><circle class="lep-ear" cx="86" cy="43" r="4"/><circle class="lep-head" cx="67" cy="42" r="18"/><path class="lep-hair" d="M49 39 Q48 25 63 24 Q82 23 85 40 Q76 33 67 36 Q58 31 49 39 Z"/><path class="lep-brow" d="M56 36 q5 -3 9 0 M71 36 q5 -3 9 0"/><path class="lep-beard" d="M49 47 Q53 69 67 72 Q83 68 86 47 Q78 57 69 54 Q59 58 49 47 Z"/><circle class="lep-eye" cx="60" cy="40" r="1.6"/><circle class="lep-eye" cx="75" cy="40" r="1.6"/><path class="lep-smile" d="M61 48 Q68 53 75 48"/><path class="lep-torso" d="M47 68 Q66 60 87 69 L92 100 L42 100 Z"/><path class="lep-lapel lep-lapel-a" d="M51 69 L63 79 L57 86"/><path class="lep-lapel lep-lapel-b" d="M83 69 L71 79 L77 86"/><circle class="lep-button" cx="67" cy="76" r="2"/><circle class="lep-button" cx="67" cy="82" r="2"/><rect class="lep-belt" x="43" y="84" width="48" height="8" rx="2"/><rect class="lep-buckle" x="63" y="83" width="12" height="10" rx="1"/><path class="lep-arm lep-arm-pot" d="M48 72 Q31 80 25 95"/><circle class="lep-hand lep-hand-pot" cx="24" cy="97" r="5"/><path class="lep-arm lep-arm-coin" d="M86 72 Q104 77 107 61"/><circle class="lep-hand lep-hand-coin" cx="108" cy="59" r="5"/><path class="lep-leg lep-leg-a" d="M55 99 L50 120"/><path class="lep-leg lep-leg-b" d="M79 99 L86 120"/><path class="lep-shoe lep-shoe-a" d="M48 119 q-9 1 -12 6 h19 Z"/><path class="lep-shoe lep-shoe-b" d="M84 119 q11 0 15 6 H80 Z"/></g><circle class="lep-coin" cx="108" cy="50" r="6"/></svg>';return lep;}
-function holidayChristmasTreeNode(){const tree=holidayNode('b','holiday-christmas-tree-v3');tree.innerHTML='<svg viewBox="0 0 220 290" aria-hidden="true"><ellipse class="xmas-tree-shadow" cx="110" cy="270" rx="78" ry="13"/><rect class="xmas-trunk" x="98" y="226" width="24" height="37" rx="4"/><ellipse class="xmas-skirt" cx="110" cy="259" rx="67" ry="16"/><g class="xmas-foliage"><path class="xmas-branch xmas-branch-top" d="M110 30 C96 47 84 54 90 66 C72 72 69 86 85 91 C96 95 104 87 110 80 C118 91 134 96 146 88 C158 80 150 69 135 64 C140 51 124 40 110 30 Z"/><path class="xmas-branch xmas-branch-mid" d="M110 62 C92 84 72 93 78 110 C55 119 46 136 64 147 C81 157 96 143 108 133 C120 149 145 158 163 145 C181 132 169 116 150 108 C155 91 130 75 110 62 Z"/><path class="xmas-branch xmas-branch-low" d="M110 106 C85 132 57 145 64 164 C35 175 24 196 48 210 C69 222 94 204 108 191 C124 210 160 220 183 203 C204 187 189 168 163 158 C168 138 138 119 110 106 Z"/><path class="xmas-branch xmas-branch-base" d="M110 149 C80 178 48 190 55 214 C26 224 20 245 46 254 C69 264 92 247 110 232 C131 251 168 265 194 247 C214 233 196 216 170 205 C171 184 142 162 110 149 Z"/></g><path class="xmas-garland" d="M83 94 Q111 107 142 92 M65 143 Q111 164 160 140 M49 199 Q110 225 176 194"/><g class="xmas-ornaments"><circle cx="98" cy="79" r="4.5"/><circle cx="125" cy="101" r="4.5"/><circle cx="83" cy="126" r="4.5"/><circle cx="139" cy="144" r="4.5"/><circle cx="101" cy="163" r="4.5"/><circle cx="155" cy="182" r="4.5"/><circle cx="70" cy="188" r="4.5"/><circle cx="117" cy="211" r="4.5"/><circle cx="150" cy="224" r="4.5"/><circle cx="87" cy="226" r="4.5"/></g><g class="xmas-lights"><circle cx="91" cy="105" r="3"/><circle cx="112" cy="114" r="3"/><circle cx="140" cy="109" r="3"/><circle cx="74" cy="154" r="3"/><circle cx="113" cy="168" r="3"/><circle cx="154" cy="156" r="3"/><circle cx="60" cy="210" r="3"/><circle cx="96" cy="223" r="3"/><circle cx="137" cy="218" r="3"/><circle cx="173" cy="211" r="3"/></g><path class="xmas-star" d="M110 3 l7 15 l17 2 l-13 11 l5 17 l-16 -9 l-16 9 l5 -17 l-13 -11 l17 -2 Z"/></svg>';return tree;}
-function holidayChristmasFireplaceNode(){const fire=holidayNode('span','holiday-christmas-fireplace');fire.innerHTML='<i class="xmas-mantel-garland"></i><i class="xmas-mantel"></i><i class="xmas-fireplace-body"></i><i class="xmas-firebox"><b class="xmas-log log-a"></b><b class="xmas-log log-b"></b><b class="xmas-flame flame-a"></b><b class="xmas-flame flame-b"></b><b class="xmas-flame flame-c"></b></i><i class="xmas-stocking stocking-a"></i><i class="xmas-stocking stocking-b"></i><i class="xmas-stocking stocking-c"></i>';return fire;}
-function holidayChristmasLightsNode(){const lights=holidayNode('span','holiday-christmas-lights');lights.innerHTML='<i class="xmas-light-wire"></i>'+Array.from({length:15},(_,i)=>`<b class="xmas-light-bulb bulb-${i%5}" style="--xmas-bulb-x:${4+i*6.6}% ;--xmas-bulb-delay:${(-i*.19).toFixed(2)}s"></b>`).join('');return lights;}
+function christmasVillage(constrained){
+ const wrap=holidayNode('span','holiday-village'+(constrained?' village-compact':''));
+ const repeat=(count,fn)=>Array.from({length:count},(_,i)=>fn(i)).join('');
+ const place=(id,x,y,scale=1)=>`<use href="#ld-x-${id}" transform="translate(${x} ${y}) scale(${scale})"/>`;
+ const jewel=['#f65947','#ffc857','#6fe7c3','#f3c880','#82bdf9'];
+ const pine=repeat(7,i=>{
+  const y=-173+i*23,w=14+i*9;
+  return `<g transform="translate(0 ${y}) scale(${w/60} 1)"><path fill="${i%2?'#164843':'#103c3d'}" d="M0 -34 Q-22 -8 -61 3L-48 4L-58 11Q-33 10 -22 6L-32 16L-6 9L0 18L12 9L31 14L26 7L54 12L46 5L61 4Q21 -6 0 -34"/><path d="M-59 3Q-30 -5 0 -34Q25 -6 59 3L35 1L42 6L13 -2L20 4L-3 -7L-29 3L-25 -3Z" fill="${i%2?'#a6d6dd':'#d7eff2'}"/><path fill="#639caa" d="M1 -31Q17 -12 52 1L24 -5L32 0L7 -8Z"/></g>`;
+ });
+ const fir=`<g id="ld-x-fir"><path d="M-6 0V-126H6V0" fill="#442738"/>${pine}</g>`;
+ const star='<path id="ld-x-star" fill="#ffedac" stroke="#fbb652" stroke-width="1.4" d="M0 -17L4 -5L17 -5L7 3L10 15L0 8L-10 15L-7 3L-17 -5L-4 -5Z"/>';
+ const windows=`<g id="ld-x-pane"><rect width="19" height="26" rx="2" fill="url(#ld-x-heat)" stroke="#44243a" stroke-width="3"/><path d="M10 0V26M0 12H19" stroke="#723640" stroke-width="2"/><path d="M-3 27H22" stroke="#effbff" stroke-width="4" stroke-linecap="round"/></g>`;
+ const house=`<g id="ld-x-home"><path fill="currentColor" d="M-49 0V-71L0 -119L47 -71V0Z"/><path fill="#47233a" d="M47 0V-71L0 -119H66L114 -71V0Z"/><path d="M-46 -8H46M-46 -17H46M-46 -26H46M-46 -35H46M-46 -44H46M-46 -53H46" stroke="#462639" stroke-width="2" opacity=".35"/><path d="M72 -92V-137H89V-92" fill="#773f43"/><path stroke="#f3fbff" stroke-width="7" d="M68 -137H93"/><path d="M0 -121H71L123 -66L49 -68Z" fill="#89aac8"/><path d="M-56 -65L0 -122H71L122 -68L55 -65L0 -118Z" fill="#b5d3e3"/><path d="M-57 -65L0 -121L54 -65" fill="none" stroke="#f2fcff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/><path d="M1 -121H70L122 -68Q103 -66 91 -75L78 -74L59 -89L36 -89Z" fill="#dbeef9"/>
+ ${place('pane',-10,-90)}${[-38,20,56,85].map(x=>place('pane',x,-49)).join('')}<path fill="#381f32" d="M-12 0V-32A12 12 0 0 1 12 -32V0"/><circle cy="-26" r="8" fill="none" stroke="#24806b" stroke-width="4"/><path fill="#ef3c3c" d="M0 -19l-8 -5v9l8 -4l8 4v-9Z"/><path d="M-52 -2Q0 -10 50 -3T117 -4" stroke="#deeefc" stroke-width="8" fill="none"/>${repeat(9,i=>`<circle cx="${52+i*8}" cy="${-62+Math.sin(i*.39)*5}" r="2.4" fill="${jewel[i%5]}"/>`)}</g>`;
+ const lamp=`<g id="ld-x-lamp"><path d="M0 0V-87" stroke="#182639" stroke-width="6"/><path d="M-10 0L-4 -22H4L10 0M-15 -106L0 -122L15 -106Z" fill="#182639"/><path d="M-11 -105H11L7 -82H-7Z" fill="#ffe8a2" stroke="#24293a" stroke-width="3"/><circle cy="-95" r="66" fill="url(#ld-x-halo)" class="yule-pulse"/><path d="M-11 -50Q-7 -74 13 -54L4 -66L16 -86L0 -76L-15 -84L-4 -67Z" fill="#d52436"/></g>`;
+ const ornaments=repeat(6,i=>{
+   const y=-163+i*24,r=15+i*8;
+   return `<path d="M${-r} ${y}q${r} 23 ${r*2} 0" fill="none" stroke="#efb558" stroke-width="1.8"/>${repeat(i+3,k=>{const u=k/(i+2),x=(u*2-1)*r,h=y+46*u*(1-u)+4;return `<g transform="translate(${x} ${h})"><circle r="4.4" fill="${jewel[(i*3+k)%5]}" stroke="#7e5140"/><circle cx="-1" cy="-1.4" r="1.6" fill="#fff6df"/></g>`;})}`;
+ });
+ const tree=`<g transform="translate(1410 316) scale(1.38)">${place('fir',0,0)}${ornaments}<circle cy="-207" r="51" fill="url(#ld-x-halo)" class="yule-pulse"/>${place('star',0,-207)}${repeat(5,i=>`<g transform="translate(${i*29-71} -4) scale(${i%2?.8:1})"><rect y="-23" width="28" height="25" rx="2" fill="${['#bc293d','#157372','#ae4361'][i%3]}"/><path d="M14 2V-25M0 -17H28M14 -23Q-5 -40 14 -31Q33 -40 14 -23" fill="none" stroke="#ffe39d" stroke-width="3"/></g>`)}</g>`;
+ const smoke=constrained?'':[[148,138],[421,135],[1139,134],[1331,142]].map(([x,y])=>`<g transform="translate(${x} ${y})">${repeat(3,i=>`<g class="yule-steam" style="animation-delay:-${2*i}s"><circle r="${6+i*2}" fill="#f5fbff" opacity=".47"/><circle cx="6" cy="-6" r="7" fill="#e5f2ff" opacity=".36"/></g>`)}</g>`).join('');
+ const village=`<svg class="yule-town" aria-hidden="true" viewBox="0 0 1600 340" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="ld-x-halo"><stop stop-color="#fff7c1"/><stop offset=".32" stop-color="#ffc653" stop-opacity=".52"/><stop offset="1" stop-color="#ffc453" stop-opacity="0"/></radialGradient><linearGradient id="ld-x-heat" x2="0" y2="1"><stop stop-color="#ffb54a"/><stop offset="1" stop-color="#fff4ba"/></linearGradient>${fir}${star}${windows}${house}${lamp}</defs>
+ <path fill="#294460" opacity=".72" d="M0 165Q270 147 515 252Q770 283 910 241Q1200 159 1600 195V340H0Z"/>${repeat(45,i=>place('fir',i*37,285,((i*7)%13+8)/35))}
+ <path d="M0 236Q340 208 660 272T1290 228Q1480 200 1600 240V340H0Z" fill="#789ab3"/>${[[80,253,.84,'#a03140'],[346,264,.94,'#215469'],[505,282,.59,'#b84a3c'],[903,282,.58,'#334957'],[1062,266,.96,'#9d3443'],[1268,250,.79,'#44657e']].map(([x,y,k,color])=>`<g color="${color}">${place('home',x,y,k)}</g>`).join('')}
+ ${[[27,280,1.12],[171,275,.69],[197,286,1.26],[252,293,.89],[450,295,.65],[584,303,.45],[1025,284,.68],[1198,288,.78],[1520,288,.89],[1588,305,1.22]].map(v=>place('fir',...v)).join('')}
+ <path d="M0 263Q115 256 231 276T528 272T842 279T1256 253T1600 265V340H0Z" fill="#b3cde3"/><path d="M0 277Q130 319 357 287T780 300T1220 289T1600 291V340H0Z" fill="#dfedf5"/>${[70,376,650,966,1228,1550].map(x=>place('lamp',x,304,.82)).join('')}
+ <g transform="translate(298 297)"><ellipse rx="36" ry="31" cy="-22" fill="#edf8ff"/><circle cy="-65" r="24" fill="#fff"/><path d="M-26 -48Q-6 -37 25 -48M-14 -44L-23 -7" fill="none" stroke="#b0283e" stroke-width="10"/><path d="M-29 -78H27M-16 -79V-107H14V-79" stroke="#20253a" stroke-width="7" fill="#20253a"/><path d="M-20 -89H18" stroke="#c2293a" stroke-width="6"/><path fill="#ef7a2e" d="M2 -67L36 -63L2 -60Z"/><path stroke="#384257" stroke-linecap="round" stroke-width="5" d="M-6 -71h0M9 -71h0M3 -27h0M3 -13h0M30 -29l20 -24M-31 -32l-27 -21"/></g>
+ ${smoke}${tree}<path d="M0 298Q255 333 408 314T852 322T1263 317T1600 314V340H0Z" fill="#8fb4d0"/><path d="M0 317Q350 296 721 330T1600 305V340H0Z" fill="#f3fbff"/></svg>`;
+ const deer=`<g id="ld-x-deer" fill="#905039" stroke="#472a2d" stroke-width="2" stroke-linecap="round"><path class="yule-stride" d="M-20 4L-34 16L-51 12M16 7L34 13L48 7" stroke-width="6" fill="none"/><path d="M-22 4L-33 25L-48 28M11 5L19 24L38 28" fill="none" stroke-width="6"/><path d="M-26 0Q-43 -12 -32 -15L-21 -9Q-7 -17 10 -10L25 -35Q17 -47 32 -40Q43 -43 49 -32L62 -30Q69 -18 46 -18L30 7Q20 18 -13 13Q-30 12 -26 0"/><path d="M34 -36Q12 -52 18 -63M28 -42L32 -60M18 -52L6 -55M38 -38L43 -61M42 -48L54 -57" stroke-width="3" fill="none"/><path d="M17 -19L34 -10" stroke="#bc2531" stroke-width="6"/><circle cx="34" cy="-10" r="4" fill="#ffdc79"/><circle cx="43" cy="-31" r="2" fill="#241820"/><path d="M45 -17L28 7L29 -12" fill="#f4d6ab" stroke="none"/></g>`;
+ const ride=`<svg class="yule-flight" viewBox="0 0 560 160" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>${deer}</defs><g transform="translate(0 18)"><path d="M26 52Q9 8 56 12L45 3L68 7L59 15Q108 44 71 78H20Z" fill="#846844" stroke="#533435" stroke-width="3"/><path d="M71 77Q68 28 100 31Q127 36 130 79Z" fill="#cd2438"/><circle cx="101" cy="30" r="17" fill="#fed0a4"/><path d="M86 24Q72 -2 59 16Q86 -16 116 17Z" fill="#d72b3f"/><path d="M85 24Q102 10 116 18M81 24Q91 52 117 39Q104 70 82 41Z" stroke="#fff6e8" stroke-width="7" fill="#fff6e8"/><circle cx="61" cy="15" r="6" fill="white"/><circle cx="109" cy="29" r="2"/><path d="M110 50L141 57" stroke="#c52232" stroke-width="16"/><circle cx="142" cy="57" r="9" fill="#24584b"/>
+ <path d="M142 56Q252 106 282 51Q399 72 488 37M142 57Q230 100 487 38" fill="none" stroke="#d3a15e" stroke-width="2.7"/><path d="M41 88L52 114M118 86L130 114M8 115H151Q186 110 168 94" stroke="#ffcf68" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M9 48Q37 44 56 73H128Q137 50 159 65Q151 107 83 99L42 95Z" fill="#9c1531" stroke="#ffc859" stroke-width="4"/><path d="M34 66Q56 96 136 80" stroke="#ea4c40" stroke-width="6" fill="none"/></g>
+ ${repeat(3,i=>`<g class="yule-team" style="animation-delay:-${i*.34}s">${place('deer',245+i*119,91-i*13,.96)}</g>`)}<circle cx="544" cy="39" r="12" fill="#ff5a50" opacity=".3"/><circle cx="544" cy="39" r="6" fill="#ff352e"/></svg>`;
+ const trim=`<svg class="yule-trim" aria-hidden="true" viewBox="0 0 1600 100" xmlns="http://www.w3.org/2000/svg"><defs><g id="ld-x-frond"><path d="M-26 -8Q-4 2 19 -16L11 -3L30 -8L16 2L26 4L-5 10L-18 17L-14 7L-30 9Z" fill="#104138"/><path d="M-23 1L6 -18L-1 -6L27 -12L6 0L22 1L-10 8Z" fill="#237354"/></g></defs>${repeat(5,j=>`<g transform="translate(${320*j} 0)">${repeat(21,i=>place('frond',i*16,32*Math.sin(Math.PI*i/20),1.4))}${repeat(12,i=>`<g transform="translate(${i*26+16} ${18+32*Math.sin((i+.5)*Math.PI/12)})"><path d="M0 -9V3" stroke="#c3994e" stroke-width="4"/><ellipse rx="5.2" ry="8" cy="7" fill="${jewel[(i+j)%5]}"/><circle cy="5" r="3" fill="#fff8d9" class="yule-pulse" style="animation-delay:-${i*.4}s"/></g>`)}<g transform="translate(160 38)"><path d="M0 0L-30 -18Q-41 0 -30 11L-5 6L-21 42L-8 36L-3 46L0 8L12 43L16 32L31 38L6 4L33 12Q39 -4 29 -18Z" fill="#ba1b37" stroke="#831328" stroke-width="2"/><circle r="8" fill="#f14542"/></g></g>`)}</svg>`;
+ const stars=repeat(constrained?7:17,i=>`<i class="yule-glint" style="left:${(i*41+8)%99}%;top:${8+(i*23)%47}%;animation-delay:-${i%7}s;width:${5+i%8}px"></i>`);
+ wrap.innerHTML=stars+trim+village+ride+repeat(constrained?12:32,i=>`<i class="yule-flake" style="left:${(i*47)%100}%;--travel:${13+i%11}s;animation-delay:-${(i*53)%23}s;width:${2+i%4}px"></i>`);
+ wrap.setAttribute('aria-hidden','true');return wrap;
+}
 function holidayCornstalkNode(x,scale=1){const corn=holidayNode('span','holiday-thanks-cornstalk');corn.style.setProperty('--corn-x',`${x}vw`);corn.style.setProperty('--corn-scale',scale.toFixed(2));corn.innerHTML='<i class="corn-stem"></i><i class="corn-leaf corn-leaf-a"></i><i class="corn-leaf corn-leaf-b"></i><i class="corn-ear"></i>';return corn;}
 function holidayHarvestBasketNode(){const basket=holidayNode('span','holiday-thanks-basket');basket.innerHTML='<i class="basket-body"></i><i class="basket-handle"></i><i class="basket-apple apple-a"></i><i class="basket-apple apple-b"></i><i class="basket-gourd"></i>';return basket;}
 function holidayFlagNode(cls){return holidayMarkupNode('span',`holiday-flag ${cls}`,'<i class="holiday-flag-field"></i><i class="holiday-flag-pole"></i>');}
@@ -711,7 +745,7 @@ function appendHolidayOverlays(frag,source,data,constrained=false,world=null){
   }else if(key==='hanukkah'){
    holidaySceneTitle(scene,'HAPPY HANUKKAH','holiday-banner-hanukkah');scene.appendChild(holidayNode('em','holiday-hanukkah-glow'));const menorah=holidayNode('i','holiday-menorah');for(let i=0;i<9;i++){const candle=holidayNode('b','holiday-candle');candle.style.setProperty('--candle-i',String(i));candle.style.setProperty('--candle-x',`${12+i*19}px`);candle.style.setProperty('--candle-h',`${i===4?58:42}px`);menorah.appendChild(candle);}scene.appendChild(menorah);scene.appendChild(holidayDreidelNode(72,-1));scene.appendChild(holidayDreidelNode(82,-3.2));addHolidayParticles(scene,'holiday-sparkle',10,count);
   }else if(key==='christmas'){
-   scene.appendChild(holidayNode('em','holiday-christmas-room-glow'));scene.appendChild(holidayChristmasLightsNode());scene.appendChild(holidayChristmasFireplaceNode());scene.appendChild(holidayChristmasTreeNode());scene.appendChild(holidayNode('em','holiday-christmas-gift gift-a'));scene.appendChild(holidayNode('em','holiday-christmas-gift gift-b'));scene.appendChild(holidayNode('em','holiday-christmas-gift gift-c'));scene.appendChild(holidayNode('em','holiday-christmas-gift gift-d'));scene.appendChild(holidayNode('em','holiday-christmas-floor-glow'));
+   scene.appendChild(christmasVillage(constrained));
   }
   frag.appendChild(scene);
  }
@@ -721,7 +755,7 @@ function holidayOverlayTestState(){return {active:holidayTestProfile!=='live',pr
 function syncHolidayTestToLiveFrame(){ const frame=document.getElementById('ld-native-live-frame');if(!frame)return true; try{ const child=frame.contentWindow; if(!child||child.location.origin!==location.origin||child.location.pathname!=='/dashboard.html'||new URLSearchParams(child.location.search).get('nativeLive')!=='1')return false; const scenery=child.LibreDisplayRuntime?.getModule('weatherScenery'); if(typeof scenery?.setHolidayOverlayTestProfile!=='function')return false; if(scenery.holidayOverlayTestState()?.profile!==holidayTestProfile)scenery.setHolidayOverlayTestProfile(holidayTestProfile); return scenery.holidayOverlayTestState()?.profile===holidayTestProfile; }catch(_e){return false;} }
 function setHolidayOverlayTestProfile(value='live'){holidayTestProfile=HOLIDAY_KEYS.includes(value)?value:'live';const select=document.getElementById('s-holiday-overlay-test');if(select)select.value=holidayTestProfile;if(typeof holidayRefresh==='function')holidayRefresh();syncHolidayTestToLiveFrame();return holidayOverlayTestState();}
 function registerHolidayRefresh(fn){holidayRefresh=typeof fn==='function'?fn:null;}
-function initHolidayControls(){const select=document.getElementById('s-holiday-overlay-test'),preview=document.getElementById('s-holiday-overlay-preview'),stop=document.getElementById('s-holiday-overlay-stop');select?.addEventListener('change',()=>setHolidayOverlayTestProfile(select.value));preview?.addEventListener('click',()=>{if((select?.value||'live')==='live'){if(select)select.value='christmas';}setHolidayOverlayTestProfile(select?.value||'christmas');if(typeof globalThis.previewDashboardFromSettings==='function')globalThis.previewDashboardFromSettings();});stop?.addEventListener('click',()=>setHolidayOverlayTestProfile('live'));}
+function initHolidayControls(){const select=document.getElementById('s-holiday-overlay-test'),preview=document.getElementById('s-holiday-overlay-preview'),stop=document.getElementById('s-holiday-overlay-stop');if(!select||select.dataset.boundHoliday)return;select.dataset.boundHoliday='1';select.addEventListener('change',()=>setHolidayOverlayTestProfile(select.value));preview?.addEventListener('click',()=>{if((select?.value||'live')==='live'){if(select)select.value='christmas';}setHolidayOverlayTestProfile(select?.value||'christmas');if(typeof globalThis.previewDashboardFromSettings==='function')globalThis.previewDashboardFromSettings();});stop?.addEventListener('click',()=>setHolidayOverlayTestProfile('live'));}
 queueMicrotask(initHolidayControls);
 LibreDisplayRuntime.exposeModule('weatherScenery',{DOG_BREEDS,DOG_PROFILES,DOG_VARIANTS,LABRADOR_COATS,DOG_COLLARS,DOG_ACCESSORIES,DOG_ACCESSORY_DEFAULT_COLOR,dogBreedProfile,dogVariantCatalog,dogVariantKey,dogVariantOptions,dogResolvedProfile,dogBreedSignature,dogAccessoryColor,dogAccessorySettings,dogBodySvg,dogNeckSvg,dogHeadSvg,dogMuzzleSvg,dogLegSvg,dogRestLegSvg,dogCollarSvg,dogBandanaSvg,dogAccessorySvg,dogSvgMarkup,dogShelterHeadSvg,dogOpenGroundX,dogMoveTo,dogStaticSceneUnit,dogApplyPi3StaticScene,dogRuntimeSnapshot,HOLIDAY_KEYS,HOLIDAY_NATURE_POLICIES,holidayNaturePolicy,HOLIDAY_CONFIG,HOLIDAY_LABELS,holidayWebGeometry,halloweenBatRootY,halloweenBatSvgMarkup,repositionHalloweenGhosts,syncHalloweenGhostReposition,stopHalloweenGhostReposition,appendDogCompanion,stopDogRuntime,previewDogBehavior,holidayLocalDate,activeHolidayKeys,holidayOverlayActive,appendHolidayOverlays,holidayOverlayTestState,setHolidayOverlayTestProfile,syncHolidayTestToLiveFrame,registerHolidayRefresh,initHolidayControls},{},{globalFunctions:[],globalStates:[]});
 }
@@ -1451,7 +1485,7 @@ function previewAlertTestFullScreen(){
 function ensureAlertMotionRunning(){
   if(!configApi.activeWeatherAlerts.length)return;
   const state=effectiveAlertRuntimeState();
-  if(state.mode==='static'){stopAlertScroller();return;}
+  if(state.mode==='static'||document.documentElement.classList.contains('ld-reduce-motion'))return;
   if(state.mode==='continuous'){if(!configApi.alertScrollRaf)restartAlertScroller();return;}
   if(!configApi.alertScrollTimer)restartAlertScroller();
 }
@@ -1498,11 +1532,11 @@ function normalizeNwsAlerts(data){
   return (Array.isArray(data?.features)?data.features:[]).map((feature,i)=>{
     const p=feature?.properties||{};
     return {
-      id:feature?.id||p.id||'nws-'+i,
+      id:feature?.id||p.id||'nws-'+i,location:String(cfg.lat)+','+cfg.lon,
       event:p.event||'Weather Alert',
       severity:p.severity||'Unknown',
       headline:p.headline||'',
-      description:p.description||'',
+      description:p.description||'',instruction:p.instruction||'',
       areaDesc:p.areaDesc||'',
       senderName:p.senderName||'National Weather Service',
       expires:p.ends||p.expires||'',ends:p.ends||'',productExpires:p.expires||'',sent:p.sent||'',messageType:p.messageType||'',
@@ -1512,9 +1546,16 @@ function normalizeNwsAlerts(data){
     if(cfg.alertMinSeverity==='all')return true;
     const maxRank={minor:3,moderate:2,severe:1,extreme:0}[cfg.alertMinSeverity];
     return (rank[a.severity]??4)<=maxRank;
-  }).filter((a,i,all)=>all.findIndex(b=>b.id===a.id)===i).sort((a,b)=>(rank[a.severity]??4)-(rank[b.severity]??4)).slice(0,10);
+  }).filter((a,i,all)=>all.findIndex(b=>b.id===a.id)===i).sort((a,b)=>(rank[a.severity]??4)-(rank[b.severity]??4));
 }
-function alertDisplayCopy(a){ const event=String(a.event||'Weather Alert').trim()||'Weather Alert'; const headline=String(a.headline||'').replace(/\s+/g,' ').trim(); const description=String(a.description||''); if(!/^(?:special weather (?:statement|alert)|weather alert)$/i.test(event))return {title:event,detail:headline&&headline!==event?headline:(description||event)}; const lines=description.split(/\n+/).map(line=>line.replace(/^\s*(?:\*\s*)?(?:\.\.\.)?/,'').replace(/\s+/g,' ').trim()).filter(Boolean); const useful=line=>!/^\s*(?:special weather statement|issued at |national weather service|\.\.\.)/i.test(line)&&line.length>14; const specific=lines.find(line=>useful(line)&&/[a-z]/.test(line))||lines.find(useful)||''; const details=specific||(!/^(?:special weather (?:statement|alert)|weather alert) issued\b/i.test(headline)?headline:'')||'No further hazard details were included in the alert feed.'; const evidence=(description+' '+headline).toLowerCase(); const hazard=[ [/dense fog|patchy fog|locally dense fog/i,'Dense fog'], [/black ice|icy roads|slick roads|freezing drizzle/i,'Icy conditions'], [/snow squall|heavy snow|snow showers/i,'Snow'], [/tornado|funnel cloud/i,'Tornado threat'], [/thunderstorms?|lightning/i,'Thunderstorms'], [/flash flood|flooding|flood waters/i,'Flooding'], [/heavy rain|torrential rain|downpours?/i,'Heavy rain'], [/strong winds?|gusty winds?|wind gusts?/i,'Strong winds'], [/frost|freezing temperatures|subfreezing/i,'Freezing temperatures'], [/smoke|air quality/i,'Smoke / air quality'], [/fire weather|red flag/i,'Fire weather'], [/extreme heat|dangerous heat|heat index/i,'Heat'] ].find(([pattern])=>pattern.test(evidence))?.[1]||''; return {title:hazard?`${event} · ${hazard}`:event,detail:details}; }
+function alertDisplayCopy(a){
+  const title=String(a.event||'').trim()||'Weather Alert';
+  const clean=value=>String(value||'').replace(/\r/g,'').replace(/[ \t]+/g,' ').replace(/\n(?!\n|[ *•-]|\.\.\.)/g,(ch,i,text)=>text[i-1]==='\n'?ch:' ').trim();
+  const headline=clean(a.headline),description=clean(a.description),instruction=clean(a.instruction);
+  const parts=[...new Set([headline,description].filter(t=>t&&t!==title))];
+  if(instruction&&!parts.includes(instruction))parts.push('Instructions\n'+instruction);
+  return {title,detail:parts.join('\n\n')||'No further details were included in this bulletin.'};
+}
 function alertCardHtml(a){
   const sev=String(a.severity||'Unknown').toLowerCase();
   const safeSev=['extreme','severe','moderate','minor'].includes(sev)?sev:'severe';
@@ -1523,16 +1564,24 @@ function alertCardHtml(a){
   const hasEventEnd=!!a.ends||!Object.prototype.hasOwnProperty.call(a,'productExpires');
   const expires=formatAlertTime(hasEventEnd?(a.ends||a.expires):a.productExpires);
   const timeLabel=hasEventEnd?'Until ':'Bulletin expires ';
-  return `<section class="alert-card severity-${safeSev}" data-alert-id="${esc(a.id||'')}">
+  return `<section class="alert-card severity-${safeSev}" role="button" aria-haspopup="dialog" tabindex="0" data-alert-id="${esc(a.id||'')}">
     <div class="alert-icon">!</div>
     <div class="alert-content">
-      <div class="alert-head"><div class="alert-title">${esc(title)}</div><div class="alert-expiry">${expires?timeLabel+esc(expires):''}</div></div>
+      <div class="alert-head"><div class="alert-title">${a.stale?'Last known · ':''}${esc(title)}</div><div class="alert-expiry">${expires?timeLabel+esc(expires):''}</div></div>
       <div class="alert-text">${esc(detail)}</div>
       <div class="alert-meta">${esc(meta)}</div>
     </div>
   </section>`;
 }
+let alertGeneration=0,alertObserver=null,alertExpiryTimer=null;
+function alertDeadline(alert){
+  return Math.min(...[alert.ends,alert.productExpires,alert.expires].map(v=>Date.parse(v)).filter(Number.isFinite));
+}
+function activeBulletins(alerts,now=Date.now()){
+  return alerts.filter(a=>a.test||alertDeadline(a)>now);
+}
 function stopAlertScroller(){
+  alertGeneration++;
   if(configApi.alertScrollTimer){clearInterval(configApi.alertScrollTimer);configApi.alertScrollTimer=null;}
   if(configApi.alertScrollRaf){cancelAnimationFrame(configApi.alertScrollRaf);configApi.alertScrollRaf=null;}
   configApi.alertScrollIndex=0; configApi.alertLoopHeight=0; configApi.alertLastFrame=0;
@@ -1548,15 +1597,15 @@ function stopAlertScroller(){
 function getAlertScrollPositions(){
   const viewport=document.getElementById('alert-viewport');
   const cards=[...document.querySelectorAll('#alert-track .alert-card:not(.alert-clone)')];
-  if(!viewport||cards.length<2)return [0];
-  const maxScroll=Math.max(0,viewport.scrollHeight-viewport.clientHeight);
-  const positions=[];
-  for(const card of cards){
-    const pos=Math.min(maxScroll,card.offsetTop);
-    if(!positions.length||Math.abs(pos-positions[positions.length-1])>2)positions.push(pos);
-    if(pos>=maxScroll-2)break;
+  if(!viewport||!cards.length||!viewport.clientHeight)return [0];
+  const max=Math.max(0,viewport.scrollHeight-viewport.clientHeight),positions=[0],stride=Math.max(1,Math.floor(viewport.clientHeight*.75));
+  for(let i=0;i<cards.length;i++){
+    const start=positions.at(-1),next=Math.min(max,cards[i+1]?.offsetTop??max),distance=next-start;
+    const pages=distance<=viewport.clientHeight?1:Math.ceil(distance/stride);
+    for(let j=1;j<=pages&&distance>0;j++)positions.push(start+Math.round(distance*j/pages));
+    if(next===max)break;
   }
-  return positions.length?positions:[0];
+  return positions;
 }
 function startContinuousAlertScroll(){
   const viewport=document.getElementById('alert-viewport');
@@ -1567,7 +1616,7 @@ function startContinuousAlertScroll(){
   let firstClone=null;
   for(const card of originals){
     const clone=card.cloneNode(true);
-    clone.classList.add('alert-clone');
+    clone.classList.add('alert-clone');clone.tabIndex=-1;
     clone.setAttribute('aria-hidden','true');
     track.appendChild(clone);
     if(!firstClone)firstClone=clone;
@@ -1596,13 +1645,18 @@ function startContinuousAlertScroll(){
   configApi.alertScrollRaf=requestAnimationFrame(frame);
 }
 function restartAlertScroller(){
-  stopAlertScroller();
-  const viewport=document.getElementById('alert-viewport');
-  const track=document.getElementById('alert-track');
+  const viewport=document.getElementById('alert-viewport'),track=document.getElementById('alert-track');
   if(!viewport||!track)return;
+  const previous=viewport.scrollTop;
+  stopAlertScroller();
+  const generation=alertGeneration;
   requestAnimationFrame(()=>{
+    if(generation!==alertGeneration||!viewport.clientHeight)return;
     const state=effectiveAlertRuntimeState();
-    if(track.scrollHeight<=viewport.clientHeight+2||state.mode==='static'||document.documentElement.classList.contains('ld-reduce-motion'))return;
+    const manual=state.mode==='static'||document.documentElement.classList.contains('ld-reduce-motion');
+    viewport.classList.toggle('alert-manual',manual);
+    if(manual){viewport.scrollTop=previous;return;}
+    if(track.scrollHeight<=viewport.clientHeight+2)return;
     if(state.mode==='continuous'){
       startContinuousAlertScroll();
       return;
@@ -1617,21 +1671,39 @@ function restartAlertScroller(){
   });
 }
 function renderWeatherAlerts(alerts){
-  configApi.activeWeatherAlerts=(Array.isArray(alerts)?alerts:[]).slice(0,10);
+  clearTimeout(alertExpiryTimer);
+  configApi.activeWeatherAlerts=activeBulletins(Array.isArray(alerts)?alerts:[]);
+  const deadline=Math.min(...configApi.activeWeatherAlerts.filter(a=>!a.test).map(alertDeadline));
+  if(Number.isFinite(deadline))alertExpiryTimer=setTimeout(()=>{
+    renderWeatherAlerts(configApi.activeWeatherAlerts);
+    if(currentAlertFormState().enabled&&!currentAlertFormState().testMode)void fetchWeatherAlerts();
+  },Math.min(2147483000,Math.max(50,deadline-Date.now()+50)));
   try{LibreDisplayRuntime.getModule('weatherEffects').refreshWeatherEffects();}catch(_e){}
   setTimeout(updateSettingsOverview,0);
   const zone=document.getElementById('alert-zone');
   const track=document.getElementById('alert-track');
   if(!zone||!track)return;
-  stopAlertScroller();
   const previewAlert={id:'arrange-preview-alert',event:'Weather Alert',severity:'Severe',headline:'Arrange preview — alert appearance and placement',areaDesc:'Physical display preview',senderName:'LibreDisplay',expires:'',description:'Preview alert used only while arranging the physical display.'};
   const displayAlerts=configApi.activeWeatherAlerts.length?configApi.activeWeatherAlerts:(globalThis.LAYOUT_PREVIEW_MODE?[previewAlert]:[]);
+  if(LibreDisplayRuntime.getModule('bootstrap').PAGE_PARAMS.get('nativeLive')==='1'&&window.frameElement?.id==='ld-native-live-frame')window.frameElement.classList.toggle('ld-alert-interactive',displayAlerts.length>0);
+  const markup=displayAlerts.map(alertCardHtml).join('');
+  if(markup&&track.ldAlertMarkup===markup&&zone.classList.contains('show')){ensureAlertMotionRunning();return;}
+  const reader=document.getElementById('bulletin-reader');
+  if(reader?.open===true)reader.close();
+  stopAlertScroller();track.ldAlertMarkup=markup;
+  if(alertObserver)alertObserver.disconnect();
   if(!displayAlerts.length){
     track.innerHTML='';
     zone.classList.remove('show');
     return;
   }
-  track.innerHTML=displayAlerts.map(alertCardHtml).join('');
+  track.innerHTML=markup;
+  if(typeof ResizeObserver==='function'){
+    let measured=false;
+    alertObserver=new ResizeObserver(()=>{if(measured)restartAlertScroller();measured=true;});
+    alertObserver.observe(track);
+    for(const card of track.querySelectorAll('.alert-card'))alertObserver.observe(card);
+  }
   zone.classList.add('show');
   const reapplyAlertPartGeometry=()=>{try{LibreDisplayRuntime.getModule('layout').applyBuiltInPartFlowOffsets?.(cfg);}catch(_e){}};
   reapplyAlertPartGeometry();requestAnimationFrame(reapplyAlertPartGeometry);
@@ -1675,7 +1747,7 @@ async function fetchWeatherAlerts(forceTest=false){
     return;
   }
   if(configApi.activeWeatherAlerts.some(a=>a?.test))renderWeatherAlerts([]);
-  if(!cfg.lat||!cfg.lon){
+  if(!LibreDisplayRuntime.getModule('shared').validCoordinates(cfg.lat,cfg.lon)){
     renderWeatherAlerts([]);
     setAlertStatus('Weather alerts need a saved location.',true);
     return;
@@ -1683,21 +1755,27 @@ async function fetchWeatherAlerts(forceTest=false){
   setAlertStatus('Loading real weather alerts…');
   try{
     const url=`https://api.weather.gov/alerts/active?point=${encodeURIComponent(cfg.lat+','+cfg.lon)}`;
-    const text=await fetchRemoteText(url,(cfg.alertRefreshMin||5)*60);
+    const cache={},location=String(cfg.lat)+','+cfg.lon;
+    const text=await fetchRemoteText(url,(cfg.alertRefreshMin||5)*60,cache);
+    if(location!==String(cfg.lat)+','+cfg.lon)return;
     if(requestId!==configApi.alertFetchSerial)return;
     const data=JSON.parse(text);
-    const alerts=normalizeNwsAlerts(data);
+    if(!Array.isArray(data?.features))throw Error('No alert collection returned');
+    const stale=['stale','refreshing'].includes(cache.state);
+    const alerts=activeBulletins(normalizeNwsAlerts(data)).filter(a=>!stale||Number.isFinite(alertDeadline(a))).map(a=>({...a,stale}));
     if(requestId!==configApi.alertFetchSerial)return;
     renderWeatherAlerts(alerts);
+    if(stale){setAlertStatus('Alert service unavailable. Only unexpired cached bulletins can be shown.',true);return;}
     setAlertStatus(alerts.length?`${alerts.length} active weather alert${alerts.length===1?'':'s'} loaded.`:'No active weather alerts for this location.');
   }catch(e){
     if(requestId!==configApi.alertFetchSerial)return;
-    renderWeatherAlerts([]);
+    const retained=activeBulletins(configApi.activeWeatherAlerts).filter(a=>!a.test&&a.location===String(cfg.lat)+','+cfg.lon&&Number.isFinite(alertDeadline(a)));
+    renderWeatherAlerts(retained.map(a=>({...a,stale:true})));
     setAlertStatus('Weather alert fetch failed: '+String(e?.message||e),true);
     console.warn('weather alert error',e);
   }
 }
-LibreDisplayRuntime.exposeModule("weather", {previewAlertSize,savedAlertRuntimeState,settingsOverlayOpen,effectiveAlertRuntimeState,syncAlertRuntimeStateFromForm,currentAlertMotionSpeed,previewAlertMotionSpeed,handleAlertMotionChange,previewAlertTestFullScreen,ensureAlertMotionRunning,setAlertStatus,formatAlertTime,randomTestAlerts,normalizeNwsAlerts,alertDisplayCopy,alertCardHtml,stopAlertScroller,getAlertScrollPositions,startContinuousAlertScroll,restartAlertScroller,renderWeatherAlerts,currentAlertFormState,handleAlertTestModeChange,handleAlertsEnabledChange,fetchWeatherAlerts}, {
+LibreDisplayRuntime.exposeModule("weather", {activeBulletins,previewAlertSize,savedAlertRuntimeState,settingsOverlayOpen,effectiveAlertRuntimeState,syncAlertRuntimeStateFromForm,currentAlertMotionSpeed,previewAlertMotionSpeed,handleAlertMotionChange,previewAlertTestFullScreen,ensureAlertMotionRunning,setAlertStatus,formatAlertTime,randomTestAlerts,normalizeNwsAlerts,alertDisplayCopy,alertCardHtml,stopAlertScroller,getAlertScrollPositions,startContinuousAlertScroll,restartAlertScroller,renderWeatherAlerts,currentAlertFormState,handleAlertTestModeChange,handleAlertsEnabledChange,fetchWeatherAlerts}, {
   "TEST_ALERT_TEMPLATES": {configurable:true,get:()=>TEST_ALERT_TEMPLATES}
 }, {globalFunctions:['previewAlertSize','previewAlertMotionSpeed','handleAlertMotionChange','previewAlertTestFullScreen','handleAlertTestModeChange','handleAlertsEnabledChange'],globalStates:[]});
 }

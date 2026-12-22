@@ -116,7 +116,7 @@ function wizardHealthCard(name,detail,state='warn'){
 function buildWizardHealthRows(){
   const rows=[];
   rows.push({name:'Saved configuration',detail:configApi.serverConfigAvailable?'Saved to the LibreDisplay server':'Browser fallback is active; server persistence could not be confirmed',state:configApi.serverConfigAvailable?'good':'warn'});
-  rows.push({name:'Weather',detail:weatherApi.weatherLastError?(configApi.wxData?'Live refresh failed; last good forecast retained':weatherApi.weatherLastError):(configApi.wxData?'Forecast loaded for the verified location':(cfg.lat&&cfg.lon?'Verified location saved; waiting for forecast data':'Location is not configured')),state:weatherApi.weatherLastError?(configApi.wxData?'warn':'bad'):(configApi.wxData?'good':(cfg.lat&&cfg.lon?'warn':'bad'))});
+  rows.push({name:'Weather',detail:weatherApi.weatherLastError?(configApi.wxData?'Live refresh failed; last good forecast retained':weatherApi.weatherLastError):(configApi.wxData?'Forecast loaded for the verified location':(LibreDisplayRuntime.getModule('shared').validCoordinates(cfg.lat,cfg.lon)?'Verified location saved; waiting for forecast data':'Location is not configured')),state:weatherApi.weatherLastError?(configApi.wxData?'warn':'bad'):(configApi.wxData?'good':(LibreDisplayRuntime.getModule('shared').validCoordinates(cfg.lat,cfg.lon)?'warn':'bad'))});
   const enabledCalendars=(cfg.calendars||[]).filter(c=>c.enabled!==false&&(c.url||c.configured));
   const calendarFailures=(calendarApi.calStatuses||[]).filter(x=>x&&!x.pending&&!x.disabled&&x.ok===false).length;
   rows.push({name:'Calendars',detail:enabledCalendars.length?(calendarFailures?`${calendarFailures} calendar source${calendarFailures===1?'':'s'} need attention`:`${enabledCalendars.length} enabled calendar${enabledCalendars.length===1?'':'s'} configured`):'No calendars configured — this is optional',state:calendarFailures?'bad':'good'});
@@ -372,11 +372,12 @@ let pendingWeatherLocation=null;
 let weatherLocationSearchResults=[];
 function normalizeWeatherLocationResult(raw){
   if(!raw||typeof raw!=='object')return null;
-  const latitude=Number(raw.latitude),longitude=Number(raw.longitude);if(!Number.isFinite(latitude)||latitude<-90||latitude>90||!Number.isFinite(longitude)||longitude<-180||longitude>180)return null;
+  if(!LibreDisplayRuntime.getModule("shared").validCoordinates(raw?.latitude,raw?.longitude))return null;
+  const latitude=Number(raw.latitude),longitude=Number(raw.longitude);
   return {id:Number.isFinite(Number(raw.id))?Number(raw.id):null,name:String(raw.name||'').trim(),admin1:String(raw.admin1||'').trim(),admin2:String(raw.admin2||'').trim(),country:String(raw.country||'').trim(),countryCode:String(raw.country_code||raw.countryCode||'').trim().toUpperCase(),timezone:String(raw.timezone||'').trim(),latitude,longitude};
 }
 function savedWeatherLocation(){
-  if(!Number.isFinite(Number(cfg.lat))||!Number.isFinite(Number(cfg.lon)))return null;
+  if(!LibreDisplayRuntime.getModule('shared').validCoordinates(cfg.lat,cfg.lon))return null;
   return normalizeWeatherLocationResult({id:cfg.locationGeocodeId,name:cfg.city||'Saved location',admin1:cfg.locationAdmin1,country:cfg.locationCountry,country_code:cfg.locationCountryCode,timezone:cfg.locationTimezone,latitude:cfg.lat,longitude:cfg.lon});
 }
 function weatherLocationTitle(loc){return [loc?.name,loc?.admin1,loc?.country].map(x=>String(x||'').trim()).filter((x,i,a)=>x&&a.indexOf(x)===i).join(', ');}

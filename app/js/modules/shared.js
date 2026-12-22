@@ -75,14 +75,18 @@ async function resilientFetch(input,init={},policy={}){
     throw error;
   }finally{connectivityStats.inFlight=Math.max(0,connectivityStats.inFlight-1);}
 }
-async function fetchRemoteText(url,ttlSec=300){
+function validCoordinates(lat,lon){
+  return [lat,lon].every((value,i)=>(typeof value==='number'||typeof value==='string')&&String(value).trim()!==''&&Number.isFinite(Number(value))&&Math.abs(Number(value))<=(i?180:90));
+}
+async function fetchRemoteText(url,ttlSec=300,cacheInfo=null){
   if(location.protocol==='file:')throw new Error('Open LibreDisplay through its local server, not as a file:// URL.');
   const direct=String(url||'').startsWith('/calendar-files/');
   const target=direct?serverPath(url):serverPath('/api/broker?ttl='+encodeURIComponent(Math.max(5,Number(ttlSec)||300))+'&url='+encodeURIComponent(url));
   const res=await resilientFetch(target,{cache:'no-store'},{timeoutMs:18000,attempts:2});
   LibreDisplayRuntime.getModule('remote').noteCacheResponse(url,res,'',{leaseMs:Math.max(120000,Math.min(1800000,(Math.max(5,Number(ttlSec)||300))*2000))});
+  if(cacheInfo&&typeof cacheInfo==='object')cacheInfo.state=res.headers?.get?.('X-LibreDisplay-Cache')||'';
   if(!res.ok){const msg=await res.text().catch(()=>res.statusText);throw new Error('Data broker HTTP '+res.status+(msg?' — '+msg:''));}
   return await res.text();
 }
-LibreDisplayRuntime.exposeModule("shared", {uiCfg,escHtml,esc,safeHttpUrl,normalizeHexColor,scaledClamp,connectivitySnapshot,resilientFetch,fetchRemoteText}, {}, {globals:false});
+LibreDisplayRuntime.exposeModule("shared", {validCoordinates,uiCfg,escHtml,esc,safeHttpUrl,normalizeHexColor,scaledClamp,connectivitySnapshot,resilientFetch,fetchRemoteText}, {}, {globals:false});
 }
