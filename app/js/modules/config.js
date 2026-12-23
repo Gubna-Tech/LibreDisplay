@@ -415,7 +415,7 @@ function ensureCfgDefaults(){
   cfg.burnInBrightnessPct=Math.round(Math.min(90,Math.max(5,num(cfg.burnInBrightnessPct,40))));
   if(typeof cfg.burnInDeepProtection!=='boolean')cfg.burnInDeepProtection=false;
   cfg.burnInDeepTrigger=['idle','quiet'].includes(cfg.burnInDeepTrigger)?cfg.burnInDeepTrigger:'idle';
-  const burnInDeepFloor=cfg.burnInIdleDimmingEnabled?cfg.burnInIdleMin:15;
+  const burnInDeepFloor=cfg.burnInIdleDimmingEnabled&&cfg.burnInDeepTrigger!=='quiet'?cfg.burnInIdleMin:15;
   cfg.burnInDeepIdleMin=Math.round(Math.min(720,Math.max(burnInDeepFloor,Math.max(15,num(cfg.burnInDeepIdleMin,180))))/5)*5;
   cfg.burnInDeepBrightnessPct=Math.round(Math.min(cfg.burnInProtection?cfg.burnInBrightnessPct:25,Math.max(0,num(cfg.burnInDeepBrightnessPct,5))));
   cfg.burnInShiftMode=['always','idle'].includes(cfg.burnInShiftMode)?cfg.burnInShiftMode:'always';

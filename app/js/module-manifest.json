@@ -76,8 +76,8 @@
     "module": "backgrounds",
     "part": "bundle",
     "path": "/js/modules/backgrounds.js",
-    "lines": 937,
-    "functions": 113
+    "lines": 963,
+    "functions": 114
   },
   {
     "order": 11,
@@ -100,7 +100,7 @@
     "module": "appearance",
     "part": "bundle",
     "path": "/js/modules/appearance.js",
-    "lines": 959,
+    "lines": 991,
     "functions": 79
   },
   {
@@ -116,7 +116,7 @@
     "module": "system",
     "part": "bundle",
     "path": "/js/modules/system.js",
-    "lines": 807,
+    "lines": 817,
     "functions": 72
   },
   {
@@ -132,7 +132,7 @@
     "module": "settings",
     "part": "bundle",
     "path": "/js/modules/settings.js",
-    "lines": 1698,
+    "lines": 1758,
     "functions": 133
   },
   {

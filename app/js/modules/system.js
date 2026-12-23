@@ -42,6 +42,7 @@ function setHealth(id,text,state=''){
 }
 let softwareUpdateState=null;
 let softwareUpdateCheckPromise=null;
+let softwareRetryTimer=null;
 let softwareUpdateMonitorActive=false;
 let softwareUpdateAutoTimer=null;
 let softwareUpdateAutoLastStarted=0;
@@ -112,10 +113,12 @@ function renderSoftwareUpdateStatus(){
   const systemTab=document.querySelector('.settings-tab-btn[data-tab="system"]');
   if(current)current.textContent='v'+bootstrapApi.DASHBOARD_BUILD;
   const d=softwareUpdateState;
+  const summary=document.getElementById('settings-release-summary');
+  if(summary)summary.textContent=!d?'Checking for updates…':!d.ok||d.stale?'Latest version unconfirmed. Retrying automatically.':d.updateAvailable?`New release · v${d.latestVersion}`:`Up to date · v${d.currentVersion}`;
   const autoStatus=document.getElementById('software-update-auto-status');
   if(autoStatus){
-    const checked=Number(d?.checkedAt)||0,when=checked?new Date(checked*1000).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):'';
-    autoStatus.textContent=checked?`Automatic update detection is on · last checked ${when}${d?.stale?' · showing last successful result':''}.`:'Automatic update detection is on · checking in the background every 15 minutes.';
+    const checked=d?.ok?Number(d.checkedAt)||0:0,when=checked?new Date(checked*1000).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
+    autoStatus.textContent=checked?`Automatic checks every 15 minutes · last success ${when}${d?.stale?' · connection failed, retrying':''}.`:'Automatic update detection is on · checking in the background every 15 minutes.';
   }
   const updateAvailable=bootstrapApi.SESSION_ROLE==='owner'&&!!d?.ok&&!!d.updateAvailable,updateSection=document.getElementById('settings-software-update');
   if(badge){badge.classList.toggle('show',updateAvailable);badge.setAttribute('aria-hidden',updateAvailable?'false':'true');}
@@ -135,12 +138,12 @@ function renderSoftwareUpdateStatus(){
     if(instructions){
       instructions.style.display='block';
       if(d.canUpdateInApp)instructions.innerHTML=`<b>v${escHtml(d.latestVersion)} is ready.</b><br>Update Now creates a safety backup, installs the official GitHub release, and restarts the native LibreDisplay device. Expect the dashboard to be unavailable briefly.`;
-      else if(d.deployment==='docker')instructions.innerHTML=`<b>Update available: v${escHtml(d.latestVersion)}</b><br>Docker updates must run on the host: <code>./scripts/docker-setup.sh update</code>. ${escHtml(d.inAppUpdateReason||'')}`;
+      else if(d.deployment==='docker')instructions.innerHTML=`<b>Update available: v${escHtml(d.latestVersion)}</b><br>Back up /data first. On TrueNAS or Compose, change the image tag to <code>v${escHtml(d.latestVersion)}</code> and redeploy with the same volumes. For a source build, run <code>./scripts/docker-setup.sh update</code> on the host.`;
       else if(d.updateCommand)instructions.innerHTML=`<b>Update available: v${escHtml(d.latestVersion)}</b><br>${escHtml(d.inAppUpdateReason||'Browser updating is not enabled yet.')} You can still run <code>${escHtml(d.updateCommand)}</code> in Terminal.`;
       else instructions.innerHTML=`<b>Update available: v${escHtml(d.latestVersion)}</b><br>${escHtml(d.inAppUpdateReason||'Use the deployment update procedure for this installation.')}`;
     }
   }else{
-    if(status)status.textContent=`Up to date · v${d.currentVersion||bootstrapApi.DASHBOARD_BUILD}`;
+    if(status)status.textContent=d.stale?'Latest version unconfirmed · retrying':`Up to date · v${d.currentVersion||bootstrapApi.DASHBOARD_BUILD}`;
     if(instructions){instructions.style.display='none';instructions.textContent='';}
   }
 }
@@ -151,8 +154,9 @@ async function checkSoftwareUpdate(force=false){
       const suffix=force?'?force=1':'';
       const r=await resilientFetch(serverPath('/api/update-status'+suffix),{cache:'no-store'},{timeoutMs:18000,attempts:2});
       const d=await r.json().catch(()=>({ok:false}));
-      softwareUpdateState=r.ok?d:{ok:false};
-    }catch(e){softwareUpdateState={ok:false};}
+      if(!r.ok||!d?.ok)throw new Error('Release check unavailable');
+      softwareUpdateState=d;
+    }catch(e){softwareUpdateState=softwareUpdateState?.ok?{...softwareUpdateState,stale:true}:{ok:false};}
     renderSoftwareUpdateStatus();
     updateSettingsOverview();
     return softwareUpdateState;
@@ -165,9 +169,14 @@ function softwareUpdateAutoAllowed(){return bootstrapApi.SESSION_ROLE==='owner'|
 async function autoDetectSoftwareUpdate(reason='background'){
   if(document.hidden||!softwareUpdateAutoAllowed())return softwareUpdateState;
   const now=Date.now();
-  if(reason!=='manual'&&now-softwareUpdateAutoLastStarted<60000)return softwareUpdateState;
+  if(reason!=='manual'&&now>=softwareUpdateAutoLastStarted&&now-softwareUpdateAutoLastStarted<60000)return softwareUpdateState;
   softwareUpdateAutoLastStarted=now;
-  return checkSoftwareUpdate(true);
+  const result=await checkSoftwareUpdate(reason==='manual');
+  if(result?.ok&&!result.stale&&softwareRetryTimer){clearTimeout(softwareRetryTimer);softwareRetryTimer=null;}
+  if((!result?.ok||result.stale)&&softwareUpdateAutoTimer&&!softwareRetryTimer){
+    softwareRetryTimer=setTimeout(()=>{softwareRetryTimer=null;autoDetectSoftwareUpdate('retry');},120000);
+  }
+  return result;
 }
 function startSoftwareUpdateAutoDetection(){
   if(!softwareUpdateAutoAllowed())return;
@@ -177,6 +186,7 @@ function startSoftwareUpdateAutoDetection(){
   }
 }
 function stopSoftwareUpdateAutoDetection(){
+  clearTimeout(softwareRetryTimer);softwareRetryTimer=null;
   if(softwareUpdateAutoTimer){clearInterval(softwareUpdateAutoTimer);softwareUpdateAutoTimer=null;}
 }
 function setSoftwareUpdateActionStatus(text,state=''){
@@ -521,7 +531,7 @@ function updateSettingsOverview(){
   const stale=[...new Set([...configApi.staleCacheSources.values()].map(v=>v?.name||'remote data'))];
   setHealth('health-cache',stale.length?`Using cached data · ${stale.slice(0,2).join(', ')}${stale.length>2?' +'+(stale.length-2):''}`:'Ready · live data preferred',stale.length?'warn':'good');
   const update=softwareUpdateState;
-  setHealth('health-software',!update?'Checking GitHub…':(!update.ok?'Check unavailable':(update.updateAvailable?`Update available · v${update.latestVersion}`:`Up to date · v${update.currentVersion||bootstrapApi.DASHBOARD_BUILD}`)),!update||!update.ok?'warn':(update.updateAvailable?'warn':'good'));
+  setHealth('health-software',!update?'Checking GitHub…':(!update.ok||update.stale?'Check unavailable · retrying':(update.updateAvailable?`Update available · v${update.latestVersion}`:`Up to date · v${update.currentVersion||bootstrapApi.DASHBOARD_BUILD}`)),!update||!update.ok||update.stale?'warn':(update.updateAvailable?'warn':'good'));
   renderProviderHealth();
 }
 function buildDiagnosticsPayload(){
@@ -610,12 +620,12 @@ if(!window.__ldSystemPerformanceBenchmarkDelegated){window.__ldSystemPerformance
 if(!window.__ldServerModeDelegated){window.__ldServerModeDelegated=true;document.addEventListener('change',event=>{if(event.target?.id!=='s-server-only-mode')return;handleServerOnlyToggle(event);});}
 
 document.getElementById('setup')?.addEventListener('input',e=>{
-  if(['s-settings-search','s-import-file','s-server-only-mode'].includes(e.target?.id)||e.target?.closest?.('#settings-profiles'))return;
+  if(['s-settings-search','s-import-file','s-server-only-mode','settings-task','settings-section-select','settings-mobile-category-select'].includes(e.target?.id)||e.target?.closest?.('#settings-profiles'))return;
   markSettingsDirty();
   if(e.target?.classList?.contains('cal-enabled')||e.target?.closest?.('.cal-entry'))LibreDisplayRuntime.getModule('onboarding').updateCalendarEntryVisibility();
 });
 document.getElementById('setup')?.addEventListener('change',e=>{
-  if(['s-settings-search','s-import-file','s-server-only-mode'].includes(e.target?.id)||e.target?.closest?.('#settings-profiles'))return;
+  if(['s-settings-search','s-import-file','s-server-only-mode','settings-task','settings-section-select','settings-mobile-category-select'].includes(e.target?.id)||e.target?.closest?.('#settings-profiles'))return;
   markSettingsDirty();
   if(e.target?.classList?.contains('cal-enabled')||e.target?.closest?.('.cal-entry'))LibreDisplayRuntime.getModule('onboarding').updateCalendarEntryVisibility();
 });

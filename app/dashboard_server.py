@@ -198,7 +198,8 @@ SCENE_LOCK = threading.Lock()
 SCENE_ACTIVE = {}
 UPDATE_CHECK_LOCK = threading.Lock()
 UPDATE_CHECK_CACHE = {}
-UPDATE_CHECK_TTL_SECONDS = 6 * 60 * 60
+UPDATE_CHECK_TTL_SECONDS = 15 * 60
+UPDATE_REFRESH_LOCK = threading.Lock()
 GITHUB_RELEASE_API = "https://api.github.com/repos/Gubna-Tech/LibreDisplay/releases?per_page=30"
 GITHUB_RELEASE_MAX_BYTES = 1024 * 1024
 UPDATE_RUN_LOCK = threading.Lock()
@@ -2642,12 +2643,29 @@ def update_status_deployment_fields():
     }
 
 
+def automatic_release_checks():
+    delay = 45
+    while True:
+        time.sleep(delay)
+        try:
+            status = github_update_status()
+            age = int(time.time()) - int(status.get("checkedAt", 0))
+            delay = max(15, UPDATE_CHECK_TTL_SECONDS - max(0, age)) if status.get("ok") and not status.get("stale") else 120
+        except Exception:
+            delay = 120
+
+
 def github_update_status(force=False):
+    with UPDATE_REFRESH_LOCK:
+        return refresh_release_status(force)
+
+
+def refresh_release_status(force):
     now = int(time.time())
     with UPDATE_CHECK_LOCK:
         cached = dict(UPDATE_CHECK_CACHE) if UPDATE_CHECK_CACHE else None
         cache_age = now - int((cached or {}).get("checkedAt") or 0)
-        if cached and ((not force and cache_age < UPDATE_CHECK_TTL_SECONDS) or (force and cache_age < 60)):
+        if cached and 0 <= cache_age and ((not force and cache_age < UPDATE_CHECK_TTL_SECONDS) or (force and cache_age < 60)):
             return cached
     try:
         status, _, data, _ = safe_fetch(
@@ -6041,7 +6059,15 @@ if __name__ == "__main__":
     print(f"Remote network policy: {REMOTE_NETWORKS_RAW or 'private'}")
     print("Press Ctrl+C to stop.")
     threading.Thread(target=scene_scheduler_loop, name="libredisplay-scenes", daemon=True).start()
+    if DATA_ROOT == Path("/data"):
+        try:
+            with tempfile.NamedTemporaryFile(dir=DATA_ROOT, prefix=".libredisplay-") as probe:
+                probe.write(b"1")
+                probe.flush()
+        except OSError as exc:
+            raise SystemExit(f"LibreDisplay cannot write /data as UID {os.getuid()}, GID {os.getgid()}. Mount a writable data directory and grant that user access on the host. Keep /media read-only. {exc}") from exc
     server = ThreadingHTTPServer((HOST, PORT), DashboardHandler)
     server.daemon_threads = True
     offer_container_owner_first_use()
+    threading.Thread(target=automatic_release_checks, name="libredisplay-releases", daemon=True).start()
     server.serve_forever()

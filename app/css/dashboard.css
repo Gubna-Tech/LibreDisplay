@@ -4542,3 +4542,32 @@ html.ld-pi3-static .fe-bit,html.ld-reduce-motion body.ld-weather-respect-reduced
 @keyframes ldFlightHunt{0%{opacity:0;transform:translate3d(-10vw,-3vh,0) scale(var(--bird-scale,1)) rotate(0deg)}31%{opacity:1;transform:translate3d(32vw,-2vh,0) scale(var(--bird-scale,1)) rotate(2deg)}48%{opacity:1;transform:translate3d(49vw,3vh,0) scale(var(--bird-scale,1)) rotate(10deg)}58%{opacity:1;transform:translate3d(61vw,11vh,0) scale(var(--bird-scale,1)) rotate(7deg)}65%{opacity:1;transform:translate3d(70vw,12vh,0) scale(var(--bird-scale,1)) rotate(-1deg)}79%{opacity:1;transform:translate3d(88vw,4vh,0) scale(var(--bird-scale,1)) rotate(-8deg)}100%{opacity:0;transform:translate3d(120vw,-1vh,0) scale(var(--bird-scale,1)) rotate(0deg)}}
 .weather-fx-bird[data-flight="float"]{animation-name:ldFlightFloat}
 @keyframes ldFlightFloat{0%{opacity:0;transform:translate3d(-10vw,1vh,0) scale(var(--bird-scale,1)) rotate(0deg)}32%{opacity:1;transform:translate3d(33vw,-3vh,0) scale(var(--bird-scale,1)) rotate(-1deg)}53%{opacity:1;transform:translate3d(63vw,0vh,0) scale(var(--bird-scale,1)) rotate(2deg)}75%{opacity:1;transform:translate3d(89vw,2vh,0) scale(var(--bird-scale,1)) rotate(0deg)}100%{opacity:0;transform:translate3d(120vw,-2vh,0) scale(var(--bird-scale,1)) rotate(-2deg)}}
+
+#setup{--menu-text:15px;--menu-detail:13px;--menu-title:18px}
+#setup[data-ui-size=large]{--menu-text:17px;--menu-detail:15px;--menu-title:21px}
+#setup[data-ui-size=xlarge]{--menu-text:19px;--menu-detail:17px;--menu-title:24px}
+#setup #settings-task{grid-column:1/-1;width:100%;min-width:0;max-width:100%;height:auto;min-height:40px;padding:8px 26px 8px 10px;font-size:var(--menu-detail);text-overflow:ellipsis}
+#setup.settings-search-active #settings-task{display:none}
+#setup .settings-workspace :is(.settings-nav-copy b,.s-row>label,.checkline,.quick-edit-card b,.settings-section-card b,.settings-search-result-heading b,.btn-util,.settings-mode-btn,.s-subhead){font-size:var(--menu-text);line-height:1.4;white-space:normal;overflow-wrap:anywhere}
+#setup .settings-workspace :is(.settings-nav-copy small,.settings-view-note,.settings-nav-group-label,.settings-section-card span,.settings-section-card small,.section-summary,.quick-edit-card span,.settings-note,.howto,.settings-page-meta,.settings-search-result-description,.settings-search-breadcrumb,.settings-search-stage-summary,.settings-search-status,.settings-search-current,.range-ends,.range-value,.health-label,.settings-mode-wrap label,.settings-section-jump label){font-size:var(--menu-detail);line-height:1.48;white-space:normal;overflow-wrap:anywhere}
+#setup .settings-workspace :is(.settings-section-card span,.quick-edit-card span,.settings-nav-copy small){-webkit-line-clamp:unset;text-overflow:clip}
+#setup .settings-workspace :is(.settings-section-card,.quick-edit-card,.settings-tab-btn,.settings-mode-btn){height:auto;min-height:40px}
+#setup .settings-workspace .s-section>h3{font-size:var(--menu-title);line-height:1.35;overflow-wrap:anywhere}
+#setup .settings-workspace :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]),select,textarea){font-size:var(--menu-text);max-width:100%;min-width:0;min-height:40px}
+#setup .settings-workspace :is(button,select,input,textarea,[tabindex]):focus-visible{outline:2px solid var(--ld-accent,#42ceb4);outline-offset:2px}
+#setup #display-care-summary{margin:12px 0;padding:12px 14px;border-radius:10px;background:var(--ld-surface-2);border-left:4px solid var(--ld-accent,#42ceb4)}
+#setup #display-care-summary.care-warning{border-color:var(--ld-warning,#f7ba56)}
+@media(min-width:901px){
+  #setup .settings-workspace{grid-template-columns:clamp(290px,25vw,350px) minmax(0,1fr)}
+  #setup .settings-sidebar .settings-search{position:sticky;top:0;background:var(--ld-surface);z-index:4;padding:8px 0}
+  #setup .settings-workspace .settings-tab-btn{padding:9px 10px}
+  #setup .settings-workspace :is(.settings-section-directory,.quick-edit-grid):not(:empty){grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr))}
+}
+@media(max-width:900px){
+  #setup .settings-workspace .settings-sidebar{max-height:34dvh;overflow-y:auto}
+  #setup .settings-workspace :is(input[type=search],input[type=text],select,textarea){font-size:max(16px,var(--menu-text))}
+  #setup .settings-workspace .settings-search-clear{font-size:0}
+}
+@media(max-width:620px){
+  #setup .settings-workspace :is(.settings-grid,.quick-edit-grid){grid-template-columns:minmax(0,1fr)}
+}

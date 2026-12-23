@@ -2,7 +2,7 @@
 set -eu
 umask 077
 
-VERSION="1.16.65"
+VERSION="1.16.66"
 REPO="Gubna-Tech/LibreDisplay"
 DEFAULT_IMAGE="ghcr.io/gubna-tech/libredisplay:v${VERSION}"
 DEFAULT_HOME="${HOME:-/tmp}/libredisplay-docker"
@@ -31,12 +31,16 @@ DASH_BIND="${DASHBOARD_BIND:-0.0.0.0}"
 DASH_PORT="${DASHBOARD_PORT:-8787}"
 IMAGE="${LIBREDISPLAY_IMAGE:-$DEFAULT_IMAGE}"
 
-mkdir -p "$INSTALL_DIR" "$INSTALL_DIR/data" "$INSTALL_DIR/media"
-chmod 700 "$INSTALL_DIR" "$INSTALL_DIR/data" "$INSTALL_DIR/media" 2>/dev/null || true
-
-if [ "$(id -u)" -eq 0 ]; then
-  chown "$DASH_UID:$DASH_GID" "$INSTALL_DIR/data" "$INSTALL_DIR/media" 2>/dev/null || true
-fi
+mkdir -p "$INSTALL_DIR"
+INSTALL_DIR=$(cd "$INSTALL_DIR" && pwd -P)
+for folder in "$INSTALL_DIR/data" "$INSTALL_DIR/media"; do
+  if [ ! -d "$folder" ]; then
+    mkdir -m 700 "$folder"
+    if [ "$(id -u)" -eq 0 ]; then
+      chown "$DASH_UID:$DASH_GID" "$folder" || fail "Cannot set permissions on $folder. Check the NAS dataset owner."
+    fi
+  fi
+done
 
 TMP_COMPOSE="$INSTALL_DIR/.compose.yaml.tmp.$$"
 trap 'rm -f "$TMP_COMPOSE"' EXIT INT TERM HUP
@@ -75,6 +79,14 @@ fi
 chmod 600 "$ENV_FILE"
 
 cd "$INSTALL_DIR"
+saved_port=$(awk -F= '/^DASHBOARD_PORT=/ {p=$2} END {print p}' .env)
+saved_bind=$(awk -F= '/^DASHBOARD_BIND=/ {b=$2} END {print b}' .env)
+DASH_PORT="${DASHBOARD_PORT:-${saved_port:-8787}}"
+DASH_BIND="${DASHBOARD_BIND:-${saved_bind:-0.0.0.0}}"
+case "$DASH_PORT" in
+  *[!0-9]*|'') fail "DASHBOARD_PORT must be a number between 1 and 65535." ;;
+esac
+[ "$DASH_PORT" -gt 0 ] && [ "$DASH_PORT" -le 65535 ] || fail "Choose a port between 1 and 65535."
 docker compose config -q || fail "Docker Compose rejected the generated LibreDisplay configuration."
 
 printf 'Pulling LibreDisplay v%s...\n' "$VERSION"
@@ -119,7 +131,7 @@ fi
 if ! docker compose up -d --remove-orphans; then
   docker compose ps >&2 || true
   docker compose logs --tail 80 libredisplay >&2 || true
-  fail "Docker could not start LibreDisplay."
+  fail "Docker could not start LibreDisplay. Check whether port $DASH_PORT is free and the container user can write to /data."
 fi
 
 count=0
@@ -147,6 +159,10 @@ OWNER_CODE=$(docker compose exec -T libredisplay python3 - <<'PY_OWNER_CODE' 2>/
 import json
 import urllib.request
 try:
+    from pathlib import Path
+    if any((Path('/data') / name).exists() for name in ('dashboard_users.json', 'remote_sessions.json')):
+        print('EXISTING')
+        raise SystemExit
     request = urllib.request.Request(
         'http://127.0.0.1:8787/api/owner-enrollment',
         data=b'{"action":"create"}',
@@ -175,7 +191,9 @@ printf 'Local URL: http://127.0.0.1:%s/\n' "$DASH_PORT"
 if [ "$DASH_BIND" != "127.0.0.1" ] && [ "$DASH_BIND" != "::1" ] && [ -n "$HOST_IP" ]; then
   printf 'LAN URL:   http://%s:%s/\n' "$HOST_IP" "$DASH_PORT"
 fi
-if [ -n "$OWNER_CODE" ]; then
+if [ "$OWNER_CODE" = "EXISTING" ]; then
+  printf 'Existing access settings found. Open the dashboard with a paired browser or use Owner recovery in README.md.\n'
+elif [ -n "$OWNER_CODE" ]; then
   printf '\nCONNECT YOUR FIRST OWNER DEVICE (required for Docker browser access):\n'
   printf 'One-time code: %s\n' "$OWNER_CODE"
   if [ "$DASH_BIND" = "127.0.0.1" ] || [ "$DASH_BIND" = "::1" ]; then

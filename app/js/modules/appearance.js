@@ -193,39 +193,47 @@ function advanceScreenCareShift(source=uiCfg()){
 }
 function updateScreenCareState(source=uiCfg()){
   if(!screenCareCanDim(source)){
+    const previouslyDimmed=screenCareDimmed;
     screenCareDimmed=false;document.body.classList.remove('ld-burnin-dim');document.body.classList.toggle('ld-pause-decorative-motion',!!source?.burnInPauseAnimationsDimmed);document.documentElement.style.setProperty('--ld-burnin-overlay','0');if(source?.burnInShiftMode==='idle')resetScreenCareShift();
-    try{LibreDisplayRuntime.getModule('weatherEffects').refreshWeatherEffects();}catch(_e){}return;
+    if(previouslyDimmed)try{LibreDisplayRuntime.getModule('weatherEffects').refreshWeatherEffects();}catch(_e){}return;
   }
   const idleFor=Date.now()-screenCareLastActivity;
   const idleMin=Math.min(240,Math.max(1,Number(source?.burnInIdleMin)||30));
-  const deepFloor=source?.burnInIdleDimmingEnabled?idleMin:15;
+  const deepFloor=source?.burnInIdleDimmingEnabled&&source?.burnInDeepTrigger!=='quiet'?idleMin:15;
   const deepIdleMin=Math.min(720,Math.max(deepFloor,Number(source?.burnInDeepIdleMin)||180));
   const quiet=source?.burnInQuietHoursEnabled?screenCareQuietScheduleState(source):{active:false,elapsedMs:0};
   if(!quiet.active)screenCareScheduleWakeUntil=0;
   const temporarilyAwake=quiet.active&&source?.burnInQuietWakeEnabled!==false&&Date.now()<screenCareScheduleWakeUntil;
   const idleActive=!!source?.burnInIdleDimmingEnabled&&idleFor>=idleMin*60000;
   const quietActive=quiet.active&&!temporarilyAwake;
-  const normalActive=idleActive||quietActive;
-  const deepActive=!!source?.burnInDeepProtection&&(source?.burnInDeepTrigger==='quiet'?(quiet.active&&!temporarilyAwake&&quiet.elapsedMs>=deepIdleMin*60000):(idleFor>=deepIdleMin*60000));
+  const normalActive=!temporarilyAwake&&(idleActive||quietActive);
+  const deepActive=!temporarilyAwake&&!!source?.burnInDeepProtection&&(source?.burnInDeepTrigger==='quiet'?(quiet.active&&!temporarilyAwake&&quiet.elapsedMs>=deepIdleMin*60000):(idleFor>=deepIdleMin*60000));
   const normalBrightness=Math.min(90,Math.max(5,Number(source?.burnInBrightnessPct)||40));
-  const deepBrightnessRaw=Number(source?.burnInDeepBrightnessPct),deepBrightness=Math.min(normalBrightness,Math.max(0,Number.isFinite(deepBrightnessRaw)?deepBrightnessRaw:5));
+  const deepBrightnessRaw=Number(source?.burnInDeepBrightnessPct),deepBrightness=Math.min(source?.burnInIdleDimmingEnabled||source?.burnInQuietHoursEnabled?normalBrightness:90,Math.max(0,Number.isFinite(deepBrightnessRaw)?deepBrightnessRaw:5));
   const brightness=deepActive?deepBrightness:(normalActive?normalBrightness:100);
   document.documentElement.style.setProperty('--ld-burnin-overlay',String((100-brightness)/100));
   const wasDimmed=screenCareDimmed;screenCareDimmed=normalActive||deepActive;document.body.classList.toggle('ld-burnin-dim',screenCareDimmed);document.body.classList.toggle('ld-pause-decorative-motion',!!source?.burnInPauseAnimationsDimmed);
   if(!screenCareDimmed&&source?.burnInShiftMode==='idle')resetScreenCareShift();
   if(wasDimmed!==screenCareDimmed){try{LibreDisplayRuntime.getModule('weatherEffects').refreshWeatherEffects();}catch(_e){}}
 }
+let screenCareShiftPeriod=0;
 function applyScreenCarePreferences(source=cfg){
   updateScreenCareState(source);
   const performance=LibreDisplayRuntime.getModule('performance');
   performance.stopManagedInterval('screen-care-state');screenCareTimer=null;
   if(source?.burnInCareEnabled&&(source?.burnInIdleDimmingEnabled||source?.burnInQuietHoursEnabled||source?.burnInDeepProtection))screenCareTimer=performance.startManagedInterval('screen-care-state',()=>updateScreenCareState(uiCfg()),15000,{skipWhenHidden:true,resumeOnVisible:true,initialDelayMs:9300,idle:true,idleTimeoutMs:1600});
-  performance.stopManagedInterval('screen-care-pixel-shift');
   if(source?.burnInCareEnabled&&source?.burnInPixelShift){
     if(!screenCareCanShift(source))resetScreenCareShift();
     const shiftMs=Math.min(30,Math.max(.5,Number(source?.burnInShiftMin)||5))*60*1000;
+    if(screenCareShiftPeriod===shiftMs)return;
+    screenCareShiftPeriod=shiftMs;
+    performance.stopManagedInterval('screen-care-pixel-shift');
     performance.startManagedInterval('screen-care-pixel-shift',()=>advanceScreenCareShift(uiCfg()),shiftMs,{skipWhenHidden:true,resumeOnVisible:true});
-  }else resetScreenCareShift();
+  }else{
+    performance.stopManagedInterval('screen-care-pixel-shift');
+    screenCareShiftPeriod=0;
+    resetScreenCareShift();
+  }
 }
 ['pointerdown','keydown','touchstart','wheel'].forEach(type=>window.addEventListener(type,noteScreenCareActivity,{passive:true}));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){updateScreenCareState(uiCfg());try{LibreDisplayRuntime.getModule('weatherEffects').refreshWeatherEffects();}catch(_e){}}});
@@ -376,12 +384,36 @@ function updateScreenCareControlState(source=null){
   const quiet=source?!!source.burnInQuietHoursEnabled:getBool('s-burnin-quiet-hours');
   const deep=source?!!source.burnInDeepProtection:getBool('s-burnin-deep-protection');
   const shift=source?!!source.burnInPixelShift:getBool('s-burnin-pixel-shift');
-  for(const id of ['s-burnin-idle','s-burnin-brightness']){const el=document.getElementById(id);if(el)el.disabled=!master||!idle;}
+  const idleField=document.getElementById('s-burnin-idle'),level=document.getElementById('s-burnin-brightness');
+  if(idleField)idleField.disabled=!master||!idle;
+  if(level)level.disabled=!master||!(idle||quiet);
+  const trigger=document.getElementById('s-burnin-deep-trigger');
+  if(trigger)trigger.disabled=!master||!deep;
+  const quietTrigger=(source?.burnInDeepTrigger||trigger?.value)==='quiet';
   for(const id of ['s-burnin-quiet-start','s-burnin-quiet-end','s-burnin-quiet-wake-enabled']){const el=document.getElementById(id);if(el)el.disabled=!master||!quiet;}
   const wakeEnabled=source?source.burnInQuietWakeEnabled!==false:getBool('s-burnin-quiet-wake-enabled');const wake=document.getElementById('s-burnin-quiet-wake');if(wake)wake.disabled=!master||!quiet||!wakeEnabled;
   for(const id of ['s-burnin-deep-idle','s-burnin-deep-brightness']){const el=document.getElementById(id);if(el)el.disabled=!master||!deep;}
   for(const id of ['s-burnin-shift-mode','s-burnin-shift-interval','s-burnin-shift-distance','s-burnin-shift-transition']){const el=document.getElementById(id);if(el)el.disabled=!master||!shift;}
-  const idleMinutes=Number(document.getElementById('s-burnin-idle')?.value)||30,deepIdle=document.getElementById('s-burnin-deep-idle');if(deepIdle){const min=idle?Math.max(15,idleMinutes):15;deepIdle.min=String(min);if(Number(deepIdle.value)<min)deepIdle.value=String(Math.ceil(min/5)*5);}
+  const summary=document.getElementById('display-care-summary');
+  if(summary){
+    const value=(name,id)=>source?.[name]??document.getElementById('s-burnin-'+id)?.value;
+    const start=screenCareClockMinutes(value('burnInQuietStart','quiet-start'),'22:00'),end=screenCareClockMinutes(value('burnInQuietEnd','quiet-end'),'07:00');
+    const scheduled=quiet&&start!==end,canDim=idle||scheduled||(deep&&!quietTrigger);
+    const warnings=[],modes=[];
+    if(shift){
+      if(value('burnInShiftMode','shift-mode')==='idle'&&!canDim)warnings.push('Pixel shift needs dimming. Choose Always or enable dimming.');
+      else modes.push('Pixel shift');
+    }
+    if(idle)modes.push('Idle dimming');
+    if(scheduled)modes.push('Quiet hours');
+    if(quiet&&!scheduled)warnings.push('Choose different start and end times.');
+    if(deep&&quietTrigger&&!scheduled)warnings.push('Scheduled deep protection needs Quiet Hours.');
+    else if(deep&&quietTrigger&&Number(value('burnInDeepIdleMin','deep-idle'))>=(end-start+1440)%1440)warnings.push('Choose a deep protection delay shorter than Quiet Hours.');
+    else if(deep)modes.push('Deep protection');
+    summary.textContent=!master?'Display protection is off. Enable it to use these controls.':[modes.length?'Configured · '+modes.join(' · '):'No protection can run with these settings.',...warnings].join(' ');
+    summary.classList.toggle('care-warning',master&&(warnings.length>0||!modes.length));
+  }
+  const idleMinutes=Number(document.getElementById('s-burnin-idle')?.value)||30,deepIdle=document.getElementById('s-burnin-deep-idle');if(deepIdle){const min=idle&&!quietTrigger?Math.max(15,idleMinutes):15;deepIdle.min=String(min);if(Number(deepIdle.value)<min)deepIdle.value=String(Math.ceil(min/5)*5);}
 }
 function appearanceFromForm(){
   const result={...cfg,

@@ -146,6 +146,7 @@ function openSetup(startWizard=false){
   document.getElementById('setup').classList.remove('hidden');document.getElementById('setup').setAttribute('aria-hidden','false');
   LibreDisplayRuntime.getModule('settings').startSettingsAnimationDiagnostics?.();
   startSystemHealthAutoRefresh();
+  LibreDisplayRuntime.getModule('system').renderSoftwareUpdateStatus();
   autoDetectSoftwareUpdate('open');
   try{
     bindCalendarColorControls();
@@ -226,7 +227,7 @@ function updateBackgroundReserveEstimate(){
   const typical=Math.max(1,Math.floor(cap/4)),small=Math.max(1,Math.floor(cap/1.5)),large=Math.max(1,Math.floor(cap/8));
   out.textContent=`${cap} MB is roughly ${typical} typical 4 MB photos (${small} optimized 1.5 MB photos or ${large} high-resolution 8 MB photos). LibreDisplay keeps storage headroom and may stop early if the browser quota is tight.`;
 }
-let backgroundStartupTimer=null;
+let backgroundStartupTimer=null,playingSourceKey='';
 function applySettings(){
   clearTimeout(backgroundStartupTimer);
   ensureCfgDefaults();
@@ -251,19 +252,24 @@ function applySettings(){
   performance.runExclusiveTask('weather-refresh',weather.fetchWeather,true);
   performance.runExclusiveTask('alert-refresh',weather.fetchWeatherAlerts,true);
   performance.runExclusiveTask('calendar-refresh',calendar.loadCalendars,true);
+  const nextSourceKey=JSON.stringify([backgrounds.backgroundSourceFingerprint(cfg),cfg.mediaFolders,cfg.photoIntervalSec,cfg.photoOrder,cfg.photoPreload,cfg.photoRandomStart,cfg.backgroundOfflineCacheMaxMb,cfg.backgroundOfflineCacheCount,cfg.backgroundOfflineCacheEnabled,runtimeCfg.backgroundMotionEnabled,cfg.motionPreference,cfg.animationPerformanceMode,cfg.lightweightModeEnabled]);
+  const retainPlayback=cfg.backgroundSource!=='none'&&playingSourceKey===nextSourceKey&&backgrounds.visibleBackgroundReady()&&!backgrounds.backgroundRecoveryPending();
   const loadBackgroundSource=()=>{
+    playingSourceKey=nextSourceKey;
     if(cfg.backgroundSource==='stock')backgrounds.loadStockBackground();
     else if(cfg.backgroundSource==='folders'&&cfg.mediaFolders?.length)backgrounds.loadFolderBackgrounds(cfg.mediaFolders,cfg.mediaRecursive,runtimeCfg.backgroundMotionEnabled);
     else if(cfg.backgroundSource==='google'&&cfg.photosUrl)backgrounds.loadPhotos(cfg.photosUrl);
     else backgrounds.disableBackgroundSource();
   };
-  if(cfg.backgroundSource!=='none'&&cfg.backgroundStartupPriority!==false){
-    const backgroundDelay=Math.max(0,Number(cfg.backgroundStartupDelayMs)||0);
-    backgroundStartupTimer=setTimeout(loadBackgroundSource,backgroundDelay);
-    void backgrounds.restoreLastBackground(true).catch(()=>false);
-  }else{
-    if(cfg.backgroundSource!=='none')void backgrounds.restoreLastBackground(true);
-    loadBackgroundSource();
+  if(!retainPlayback){
+    if(cfg.backgroundSource!=='none'&&cfg.backgroundStartupPriority!==false){
+      const backgroundDelay=Math.max(0,Number(cfg.backgroundStartupDelayMs)||0);
+      backgroundStartupTimer=setTimeout(loadBackgroundSource,backgroundDelay);
+      if(!backgrounds.visibleBackgroundReady())void backgrounds.restoreLastBackground(true).catch(()=>false);
+    }else{
+      if(cfg.backgroundSource!=='none'&&!backgrounds.visibleBackgroundReady())void backgrounds.restoreLastBackground(true);
+      loadBackgroundSource();
+    }
   }
   const details=cfg.weatherDetailsEnabled||{},hasAirBlock=(cfg.customBlocks||[]).some(b=>b?.type==='airquality');
   if(hasAirBlock||details.airquality||details.uvindex)setTimeout(()=>LibreDisplayRuntime.getModule('blocks').getAirQualityData().catch(()=>{}),0);
@@ -679,11 +685,11 @@ function enhanceSettingsControlHelp(){
   if(mount&&!settingsHelpObserver){settingsHelpObserver=new MutationObserver(records=>{if(records.some(r=>r.addedNodes?.length))queueMicrotask(()=>enhanceSettingsControlHelp(mount));});settingsHelpObserver.observe(mount,{childList:true,subtree:true});}
 }
 let activeSettingsTab='overview';
-let settingsViewMode='essential';
+let settingsViewMode='all';
 let settingsSectionsEnhanced=false;
 function loadSettingsViewMode(){
-  try{settingsViewMode=localStorage.getItem('libredisplay_settings_view')||'essential';}catch(e){settingsViewMode='essential';}
-  if(!['essential','all'].includes(settingsViewMode))settingsViewMode='essential';
+  try{settingsViewMode=localStorage.getItem('libredisplay_settings_view')||'all';}catch(e){settingsViewMode='all';}
+  if(!['essential','all'].includes(settingsViewMode))settingsViewMode='all';
 }
 function setSettingsViewMode(mode){
   settingsViewMode=mode==='all'?'all':'essential';
@@ -708,8 +714,53 @@ function enhanceSettingsSections(){
   enhanceSettingsNavGroups();
   enhanceSettingsRangeGroups();
   const settingsSearchInput=document.getElementById('s-settings-search');
-  if(settingsSearchInput&&settingsSearchInput.dataset.searchKeyboardBound!=='1'){settingsSearchInput.dataset.searchKeyboardBound='1';settingsSearchInput.addEventListener('keydown',event=>{if(event.key==='Escape'&&settingsSearchInput.value.trim()){event.preventDefault();event.stopPropagation();clearSettingsSearch();return;}if(event.key==='ArrowDown'){const first=document.querySelector('#settings-search-results .settings-search-result-open');if(first){event.preventDefault();first.focus();}return;}if(event.key==='Enter'&&settingsSearchInput.value.trim()&&!event.shiftKey&&!event.ctrlKey&&!event.metaKey&&!event.altKey){const first=document.querySelector('#settings-search-results .settings-search-result-open');if(first){event.preventDefault();first.click();}}});}
+  if(settingsSearchInput&&settingsSearchInput.dataset.searchKeyboardBound!=='1'){settingsSearchInput.dataset.searchKeyboardBound='1';settingsSearchInput.addEventListener('keydown',event=>{
+    if(event.isComposing)return;
+    if(settingsSearchInput.searchTimer&&['Enter','ArrowDown'].includes(event.key)){
+      clearTimeout(settingsSearchInput.searchTimer);settingsSearchInput.searchTimer=null;filterSettings(settingsSearchInput.value);
+    }
+    if(event.key==='Escape'&&settingsSearchInput.value.trim()){event.preventDefault();event.stopPropagation();clearSettingsSearch();return;}if(event.key==='ArrowDown'){const first=document.querySelector('#settings-search-results .settings-search-result-open');if(first){event.preventDefault();first.focus();}return;}if(event.key==='Enter'&&settingsSearchInput.value.trim()&&!event.shiftKey&&!event.ctrlKey&&!event.metaKey&&!event.altKey){const first=document.querySelector('#settings-search-results .settings-search-result-open');if(first){event.preventDefault();first.click();}}});}
   const settingsSearchStageClear=document.getElementById('settings-search-stage-clear');if(settingsSearchStageClear&&settingsSearchStageClear.dataset.bound!=='1'){settingsSearchStageClear.dataset.bound='1';settingsSearchStageClear.addEventListener('click',clearSettingsSearch);}
+  const tasks=document.getElementById('settings-task');
+  if(tasks&&tasks.dataset.bound!=='1'){
+    const groups=[
+      ['Screen and playback',[
+        ['Make Settings text bigger','accessibility','s-settings-ui-size'],
+        ['Protect an OLED screen','display-care'],
+        ['Set quiet hours','display-care','s-burnin-quiet-hours'],
+        ['Choose photos or a NAS folder','backgrounds'],
+        ['Preload the next photo','backgrounds','s-photo-preload'],
+        ['Check device performance','device-guide']]],
+      ['Dashboard',[
+        ['Change my weather location','location'],
+        ['Set up severe weather alerts','alerts'],
+        ['Add a calendar','calendars'],
+        ['Choose birds','naturescape-birds'],
+        ['Change dog behavior','naturescape-dog-behaviors'],
+        ['Schedule a scene','scenes']]],
+      ['Maintenance',[
+        ['Check for updates','software-update'],
+        ['Back up or restore settings','backup-recovery'],
+        ['Check system health','system-health']]]
+    ];
+    for(const [name,items] of groups){
+      const group=document.createElement('optgroup');group.label=name;
+      for(const [label,id,control] of items){
+        const section=document.getElementById('settings-'+id);
+        if(!section||!settingsSectionRoleAllowed(section))continue;
+        const option=document.createElement('option');option.textContent=label;option.value=section.id;option.dataset.control=control||'';group.append(option);
+      }
+      if(group.children.length)tasks.append(group);
+    }
+    tasks.dataset.bound='1';
+    tasks.addEventListener('change',()=>{
+      const option=tasks.selectedOptions[0];
+      if(!option?.value)return;
+      tasks.selectedIndex=0;
+      openSettingsSearchResult(option.value,option.dataset.control);
+    });
+    document.querySelectorAll('[data-task-target]').forEach(btn=>btn.addEventListener('click',()=>openSettingsSearchResult(btn.dataset.taskTarget,btn.dataset.taskTarget==='settings-accessibility'?'s-settings-ui-size':'')));
+  }
   let collapsed=[],hasSavedCollapseState=false;
   try{const raw=sessionStorage.getItem('libredisplay_settings_collapsed');hasSavedCollapseState=raw!==null;collapsed=JSON.parse(raw||'[]');if(!Array.isArray(collapsed))collapsed=[];}catch(e){collapsed=[];}
   const firstSectionByTab=new Set();
@@ -727,7 +778,7 @@ function enhanceSettingsSections(){
     }
     section.addEventListener('click',e=>{const target=e.target;if(!(target instanceof Element)||target.closest('button,input,select,textarea,a,label,[contenteditable="true"],.utility-actions,.settings-section-reset'))return;const summary=section.querySelector(':scope > .section-summary');if(section.classList.contains('section-collapsed')||h.contains(target)||summary?.contains(target))toggleSettingsSection(section.id);});
     const tab=section.dataset.settingsTab||'';
-    const defaultCollapsed=!hasSavedCollapseState&&firstSectionByTab.has(tab);
+    const defaultCollapsed=!hasSavedCollapseState&&firstSectionByTab.has(tab)&&section.id!=='settings-software-update';
     if(!firstSectionByTab.has(tab))firstSectionByTab.add(tab);
     if(collapsed.includes(section.id)||defaultCollapsed)section.classList.add('section-collapsed');
     h.setAttribute('aria-expanded',section.classList.contains('section-collapsed')?'false':'true');
@@ -800,6 +851,7 @@ function jumpToSettingsSection(id){
 function applySettingsSectionVisibility(){
   document.getElementById('settings-mode-essential')?.classList.toggle('active',settingsViewMode==='essential');
   document.getElementById('settings-mode-all')?.classList.toggle('active',settingsViewMode==='all');
+  for(const mode of ['essential','all'])document.getElementById('settings-mode-'+mode)?.setAttribute('aria-pressed',String(mode===settingsViewMode));
   const note=document.getElementById('settings-view-note');
   if(note)note.textContent=settingsViewMode==='essential'?'Essentials keeps the everyday controls visible. Search still finds everything.':'All shows every available control, including advanced and troubleshooting options.';
   let visible=0;
@@ -834,8 +886,8 @@ function switchSettingsTab(tab,scrollTop=true){
   const mobileCategory=document.getElementById('settings-mobile-category-select');if(mobileCategory)mobileCategory.value=tab;
   if(tab==='system'&&settingsSectionRoleAllowed(document.getElementById('settings-backup-recovery'))){loadRestorePoints();loadReleaseRollbacks();}
   if(scrollTop){
-    const box=document.querySelector('.setup-box');
-    if(box)box.scrollTo({top:0,behavior:'smooth'});
+    const box=document.getElementById('settings-content')||document.querySelector('.setup-box');
+    box?.scrollTo?.({top:0,behavior:'instant'});
   }
 }
 const SETTINGS_SEARCH_ALIASES={
@@ -858,7 +910,7 @@ const SETTINGS_SEARCH_ALIASES={
   'settings-naturescape-winter':'naturescape winter crystal crystals frost cold ice edge opacity visibility',
   'settings-weather-hazards':'weather alert alerts severe hazard hazards preview test severity intensity opacity speed emergency warning advisory watch disaster',
   'settings-weather-sky':'weather sky clouds sun wind storm thunder lightning bolt flash reduced motion oled dimming',
-  'settings-backgrounds':'background backgrounds picture pictures photo photos images slideshow google album nas media folder startup loading performance',
+  'settings-backgrounds':'background backgrounds picture pictures photo photos images slideshow google album nas docker truenas server media folder startup loading performance stutter lag smoother playback preload video wallpaper',
   'settings-accessibility':'accessibility readable readability larger large text contrast focus keyboard motion language settings size eyesight vision',
   'settings-layout-presentation':'appearance typography sizing font text color colour content scale',
   'settings-layout':'appearance arrange layout editor inspector resize visibility clock forecast show hide snap grid',
@@ -866,7 +918,7 @@ const SETTINGS_SEARCH_ALIASES={
   'settings-settings-button':'settings cog gear button corner opacity',
   'settings-system-health':'health system host uptime disk storage deployment diagnostics troubleshooting',
   'settings-device-restart':'restart reboot device host system operating system power maintenance',
-  'settings-software-update':'update upgrade release version github install restart reboot',
+  'settings-software-update':'update upgrade release version github install restart reboot latest automatic software auto-update',
   'settings-update-history':'update history rollback previous version recovery release downgrade restore safety snapshot',
   'settings-backup-recovery':'backup restore recovery migrate migration portable export import restore point rollback profiles scenes',
   'settings-display-care':'display care oled burn in burnin burn-in pixel shift dim dimming quiet hours black screen deep protection wake always on screen care',
@@ -1403,7 +1455,15 @@ LibreDisplayRuntime.exposeModule("settings", {loadLocalAccounts,editLocalAccount
 {
 const DASHBOARD_EVENT_HANDLERS=Object.freeze({
   h001:function(event){requestCloseSetup()},
-  h002:function(event){filterSettings(this.value)},
+  h002:function(event){
+    clearTimeout(this.searchTimer);
+    if(!this.value.trim()){this.searchTimer=null;filterSettings('');return;}
+    const query=this.value;
+    this.searchTimer=setTimeout(()=>{
+      this.searchTimer=null;
+      if(this.isConnected&&this.value===query)filterSettings(query);
+    },110);
+  },
   h003:function(event){clearSettingsSearch()},
   h004:function(event){switchSettingsTab(this.value)},
   h005:function(event){switchSettingsTab('overview')},
