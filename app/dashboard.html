@@ -4,25 +4,25 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>LibreDisplay</title>
-<link rel="stylesheet" href="/css/dashboard.css?v=1.16.68">
-  <link rel="modulepreload" href="/js/runtime.js?v=1.16.68">
-  <link rel="modulepreload" href="/js/modules/bootstrap.js?v=1.16.68">
-  <link rel="modulepreload" href="/js/modules/shared.js?v=1.16.68">
-  <link rel="modulepreload" href="/js/modules/integrations.js?v=1.16.68">
-  <link rel="modulepreload" href="/js/modules/config.js?v=1.16.68">
-  <link rel="modulepreload" href="/js/modules/performance.js?v=1.16.68">
-  <link rel="modulepreload" href="/js/modules/festivals.js?v=1.16.68">  <link rel="modulepreload" href="/js/modules/atmosphere.js?v=1.16.68">  <link rel="modulepreload" href="/js/modules/weather.js?v=1.16.68">
-  <link rel="modulepreload" href="/js/modules/calendar.js?v=1.16.68">
-  <link rel="modulepreload" href="/js/modules/backgrounds.js?v=1.16.68">
-  <link rel="modulepreload" href="/js/modules/blocks.js?v=1.16.68">
-  <link rel="modulepreload" href="/js/modules/layout.js?v=1.16.68">
-  <link rel="modulepreload" href="/js/modules/appearance.js?v=1.16.68">
-  <link rel="modulepreload" href="/js/modules/remote.js?v=1.16.68">
-  <link rel="modulepreload" href="/js/modules/system.js?v=1.16.68">
-  <link rel="modulepreload" href="/js/modules/onboarding.js?v=1.16.68">
-  <link rel="modulepreload" href="/js/modules/settings.js?v=1.16.68">
-  <link rel="modulepreload" href="/js/modules/qol.js?v=1.16.68">
-  <link rel="modulepreload" href="/js/modules/lifecycle.js?v=1.16.68">
+<link rel="stylesheet" href="/css/dashboard.css?v=1.16.69">
+  <link rel="modulepreload" href="/js/runtime.js?v=1.16.69">
+  <link rel="modulepreload" href="/js/modules/bootstrap.js?v=1.16.69">
+  <link rel="modulepreload" href="/js/modules/shared.js?v=1.16.69">
+  <link rel="modulepreload" href="/js/modules/integrations.js?v=1.16.69">
+  <link rel="modulepreload" href="/js/modules/config.js?v=1.16.69">
+  <link rel="modulepreload" href="/js/modules/performance.js?v=1.16.69">
+  <link rel="modulepreload" href="/js/modules/festivals.js?v=1.16.69">  <link rel="modulepreload" href="/js/modules/atmosphere.js?v=1.16.69">  <link rel="modulepreload" href="/js/modules/weather.js?v=1.16.69">
+  <link rel="modulepreload" href="/js/modules/calendar.js?v=1.16.69">
+  <link rel="modulepreload" href="/js/modules/backgrounds.js?v=1.16.69">
+  <link rel="modulepreload" href="/js/modules/blocks.js?v=1.16.69">
+  <link rel="modulepreload" href="/js/modules/layout.js?v=1.16.69">
+  <link rel="modulepreload" href="/js/modules/appearance.js?v=1.16.69">
+  <link rel="modulepreload" href="/js/modules/remote.js?v=1.16.69">
+  <link rel="modulepreload" href="/js/modules/system.js?v=1.16.69">
+  <link rel="modulepreload" href="/js/modules/onboarding.js?v=1.16.69">
+  <link rel="modulepreload" href="/js/modules/settings.js?v=1.16.69">
+  <link rel="modulepreload" href="/js/modules/qol.js?v=1.16.69">
+  <link rel="modulepreload" href="/js/modules/lifecycle.js?v=1.16.69">
 </head>
 <body>
 <div id="bg" class="bg-layer" aria-hidden="true"><img id="bg-image-a" alt="" decoding="async"><video id="bg-video-a" muted loop playsinline preload="auto"></video></div>
@@ -146,7 +146,7 @@
   <div class="s-section" id="settings-favorites" data-settings-tab="favorites"> <h3>Favorites</h3> <div class="howto">Your personal Settings shelf. Use the ☆ beside a setting anywhere in LibreDisplay to keep it here. Favorite controls remain linked to their original settings, so changes made here are the same changes you would make in the full section.</div> <div id="settings-favorites-list" class="settings-favorites-list"></div> </div>
   <div class="s-section" id="settings-about" data-settings-tab="overview">
    <h3>About LibreDisplay</h3>
-   <div class="howto"><b>LibreDisplay</b><br><b>Your home. Your dashboard. Your data.</b><br>Free and open-source self-hosted home dashboard.<br><span style="color:var(--ld-subtle)">Release <b id="about-release">1.16.68</b> · Theme system: Libre Night · MIT License</span></div>
+   <div class="howto"><b>LibreDisplay</b><br><b>Your home. Your dashboard. Your data.</b><br>Free and open-source self-hosted home dashboard.<br><span style="color:var(--ld-subtle)">Release <b id="about-release">1.16.69</b> · Theme system: Libre Night · MIT License</span></div>
   </div>
   <div class="s-section" id="settings-endpoints" data-settings-tab="displays"> <h3>Displays</h3> <div class="howto">One LibreDisplay server can power multiple screens. Each named display has its own calendars, photos, layout, theme, and read-only Display Link. Use a lightweight Viewer, tablet, TV browser, or another Pi at each screen.</div> <div class="utility-actions"> <button class="btn-util" type="button" data-ld-onclick="h034">+ Add display</button> <button class="btn-util" type="button" data-ld-onclick="h035">Refresh</button> </div> <div id="endpoint-list" class="endpoint-list" style="margin-top:10px;"></div> <div id="endpoint-status" class="settings-note" style="margin-top:7px;"></div> </div>
   <div class="s-section" id="settings-inheritance" data-settings-level="advanced" data-owner-only="1" data-settings-tab="displays"> <h3>Household defaults &amp; overrides</h3> <div class="howto">Use the Main display as household defaults, then let each other screen inherit only the sections you choose. A display can still keep its own layout, background, calendar, weather effects, or other sections independently.</div> <div id="settings-inheritance-options" class="settings-inheritance-options"></div> </div>
@@ -262,19 +262,21 @@
   <div class="s-section" id="settings-calendar-rules" data-settings-level="advanced" data-settings-tab="calendars"> <h3>Event rules</h3> <div class="howto">Create no-code rules for matching events. Hide noisy entries, add a short prefix such as an emoji, recolor events, or emphasize important matches. Rules are evaluated in order and never modify the source calendar.</div> <div class="utility-actions"><button id="s-calendar-event-rule-add" class="btn-util" type="button">+ Add event rule</button></div> <div id="calendar-event-rules-list" class="calendar-event-rules-list"></div> </div>
   <div class="s-section" id="settings-alerts" data-settings-tab="weatheralerts">
    <h3>Weather alerts <button class="help-tip" type="button" aria-label="Weather alert help" data-help="Test mode is generated locally and should keep running with Settings closed. Motion controls apply to both simulated and real alerts.">?</button></h3>
-   <div class="howto">Uses active National Weather Service alerts for the configured location (U.S.). Up to 10 alerts are shown. Test mode generates 10 simulated alerts locally so you can tune the layout at any time.</div>
+   <div class="howto">Uses active National Weather Service alerts for the configured location (U.S.). Up to 10 alerts are shown. Test with a long bulletin or a list. Continuous uses pixels per second. Step uses seconds per page. Reduced motion and manual mode pause automatic scrolling.</div>
    <div class="settings-grid alert-settings-grid">
     <label class="checkline"><input id="s-alerts-enabled" type="checkbox" checked data-ld-onchange="h069"> Enable weather alerts</label>
-    <label class="checkline"><input id="s-alert-test" type="checkbox" data-ld-onchange="h070"> Test mode — generate 10 alerts <button class="help-tip" type="button" aria-label="Test mode help" data-help="Creates 10 simulated alerts entirely in the browser. Use Preview test alerts full screen below to hide Settings and watch the current unsaved motion settings before you save.">?</button></label>
+    <label class="checkline"><input id="s-alert-test" type="checkbox" data-ld-onchange="h070"> Test mode — simulated alerts <button class="help-tip" type="button" aria-label="Test mode help" data-help="Creates local examples in place of live alerts. Turn this off to restore live alerts. Use Preview test alerts full screen below to hide Settings and watch the current unsaved motion settings before you save.">?</button></label>
     <div class="s-row"><label>Alert card height <span id="s-alert-size-value" class="range-value">29%</span> <button class="help-tip" type="button" aria-label="Alert card height help" data-help="A single bulletin uses this share of the alert area, capped at 16% of the screen. Select it to read the full message. With multiple alerts this sets the minimum card height. It does not change alert text size; use Arrange → Weather Alerts for text sizing.">?</button></label><input id="s-alert-size" type="range" min="25" max="33" step="1" value="29" data-ld-oninput="h071"></div>
+    <div class="s-row"><label for="s-alert-sample">Test example</label><select id="s-alert-sample" data-ld-onchange="h070"><option value="10">10 alerts</option><option value="1">One long bulletin</option></select></div>
     <div class="s-row"><label>Alert motion <button class="help-tip" type="button" aria-label="Alert motion help" data-help="Step advances through overlapping sections of longer alerts. Continuous moves the full list smoothly when it is taller than the alert area. Static allows manual scrolling by touch, mouse or keyboard.">?</button></label><select id="s-alert-motion" data-ld-onchange="h072"><option value="step">Smooth step / rotate</option><option value="continuous">Continuous loop — only when needed</option><option value="static">No automatic motion</option></select></div>
-    <div class="s-row"><label>Continuous scroll speed <span id="s-alert-motion-speed-value" class="range-value">36 px/s</span> <button class="help-tip" type="button" aria-label="Continuous alert speed help" data-help="Used only when Alert motion is Continuous. Higher values move the alert list faster.">?</button></label><input id="s-alert-motion-speed" type="range" min="4" max="120" step="1" value="36" data-ld-oninput="h073"><div class="range-ends"><span>Slow</span><span>Fast</span></div></div>
-    <div class="s-row"><label>Step rotation delay <button class="help-tip" type="button" aria-label="Step rotation delay help" data-help="Used only when Alert motion is Step. This is how long each alert position remains visible before advancing.">?</button></label><select id="s-alert-scroll" data-ld-onchange="h072"><option value="5">Every 5 seconds</option><option value="8">Every 8 seconds</option><option value="12">Every 12 seconds</option><option value="20">Every 20 seconds</option></select></div>
+    <div class="s-row"><label for="s-alert-text-speed">Alert text scroll speed <span id="s-alert-text-speed-value" class="range-value">36 px/s</span></label><input id="s-alert-text-speed" type="range" min="4" max="120" step="1" value="36" data-ld-oninput="h073"><div class="range-ends"><span>Slow</span><span>Fast</span></div></div>
+    <div class="s-row"><label for="s-alert-motion-speed">Alert list scroll speed <span id="s-alert-motion-speed-value" class="range-value">36 px/s</span> <button class="help-tip" type="button" aria-label="Continuous alert speed help" data-help="Used only when Alert motion is Continuous. Higher values move the alert list faster.">?</button></label><input id="s-alert-motion-speed" type="range" min="4" max="120" step="1" value="36" data-ld-oninput="h073"><div class="range-ends"><span>Slow</span><span>Fast</span></div></div>
+    <div class="s-row"><label for="s-alert-text-delay">Alert text page delay <span id="s-alert-text-delay-value" class="range-value">8 s</span></label><input id="s-alert-text-delay" type="range" min="3" max="60" step="1" value="8" data-ld-oninput="h073" data-ld-onchange="h072"><div class="range-ends"><span>3 seconds</span><span>60 seconds</span></div></div>
+    <div class="s-row"><label for="s-alert-scroll">Alert rotation delay <span id="s-alert-scroll-value" class="range-value">8 s</span></label><input id="s-alert-scroll" type="range" min="3" max="60" step="1" value="8" data-ld-oninput="h073" data-ld-onchange="h072"><div class="range-ends"><span>3 seconds</span><span>60 seconds</span></div></div>
+    <div class="settings-note" id="alert-timing-guide" aria-live="polite"></div>
     <div class="s-row"><label>Real alert refresh <button class="help-tip" type="button" aria-label="Real alert refresh help" data-help="How often LibreDisplay checks the National Weather Service for real alerts. Test mode is local and does not wait for this timer.">?</button></label><select id="s-alert-refresh"><option value="3">Every 3 minutes</option><option value="5">Every 5 minutes</option><option value="10">Every 10 minutes</option><option value="15">Every 15 minutes</option></select></div>
    </div>
-   <div class="utility-actions" style="margin-top:10px;">
-    <button class="btn-util" type="button" data-ld-onclick="h074">Preview test alerts full screen</button>
-   </div>
+   <div class="utility-actions" style="margin-top:10px;"><button class="btn-util" type="button" data-ld-onclick="h074">Preview test alerts full screen</button></div>
    <div id="alert-status" class="howto" role="status" aria-live="polite" style="display:none;margin-top:10px;"></div>
   </div>
   <div class="s-section" id="settings-alert-appearance" data-settings-level="advanced" data-settings-tab="weatheralerts">
@@ -947,7 +949,7 @@
    <h3>Software update</h3>
    <div class="howto">The server checks GitHub for stable releases every 15 minutes, even with the browser closed. Updates are never installed automatically.</div>
    <div class="settings-grid">
-    <div class="s-row"><label>Installed version</label><div id="software-update-current" class="settings-note">v1.16.68</div></div>
+    <div class="s-row"><label>Installed version</label><div id="software-update-current" class="settings-note">v1.16.69</div></div>
     <div class="s-row"><label>Update status</label><div id="software-update-status" class="settings-note">Checking GitHub…</div></div>
    </div>
    <div id="software-update-instructions" class="howto" style="display:none;margin-top:9px;"></div>
@@ -1192,6 +1194,6 @@
 </div>
 <div id="offline-pill" role="status" aria-live="polite">Offline · cached data</div>
 <div id="screen-care-overlay" aria-hidden="true"></div>
-<script type="module" src="/js/app.js?v=1.16.68"></script>
+<script type="module" src="/js/app.js?v=1.16.69"></script>
 </body>
 </html>

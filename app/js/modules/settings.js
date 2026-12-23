@@ -194,6 +194,9 @@ function openSetup(startWizard=false){
     document.getElementById('s-alerts-enabled').checked=cfg.alertsEnabled;
     document.getElementById('s-alert-test').checked=cfg.alertTestMode;
     document.getElementById('s-alert-size').value=String(cfg.alertCardPct);
+    document.getElementById('s-alert-text-speed').value=String(cfg.alertTextPx||cfg.alertMotionPx);
+    document.getElementById('s-alert-text-delay').value=String(cfg.alertTextSec||cfg.alertScrollSec);
+    document.getElementById('s-alert-sample').value=String(cfg.alertSampleCount||10);
     document.getElementById('s-alert-motion').value=cfg.alertMotionMode;
     document.getElementById('s-alert-motion-speed').value=String(cfg.alertMotionPx);
     document.getElementById('s-alert-scroll').value=String(cfg.alertScrollSec);
@@ -548,8 +551,11 @@ const SETTINGS_CONTROL_HELP={
   's-alert-test':'Creates simulated weather alerts locally so you can preview alert layout and motion without waiting for a real warning.',
   's-alert-size':'A single alert stays in a compact strip. Select it to read the full message. With multiple alerts this sets the minimum card height.',
   's-alert-motion':'Step shows overlapping sections of long alerts. Continuous scrolls through the whole list. Static allows manual scrolling.',
+  's-alert-sample':'Use a long local bulletin to check readability, or ten alerts to test rotation.',
+  's-alert-text-speed':'Continuous mode. Controls reading speed within a long bulletin, including when it is the only alert.',
+  's-alert-text-delay':'Step mode. Sets the pause between overlapping pages of one long bulletin.',
   's-alert-motion-speed':'Sets the continuous-scroll speed in pixels per second. It is used only when Alert motion is Continuous.',
-  's-alert-scroll':'Sets how long each stepped alert position remains visible before advancing.',
+  's-alert-scroll':'Step mode. Sets the pause before the next bulletin in a list.',
   's-alert-refresh':'Sets how often LibreDisplay checks for new live weather alerts.',
   's-alert-opacity':'Changes the alert-card surface opacity without changing text size.',
   's-alert-min-severity':'Filters live alerts below the selected severity. Simulated test alerts remain mixed so every style can be previewed.',
@@ -896,7 +902,7 @@ const SETTINGS_SEARCH_ALIASES={
   'settings-lightweight':'lightweight low power performance slow lag animations overlays video backgrounds resource cpu memory restore visuals',
   'settings-calendars':'calendar calendars calander agenda events ics google proton outlook icloud',
   'settings-calendar-addons':'calendar calendars holiday holidays observance observances dates civic christian jewish islamic astronomy equinox solstice daylight saving cultural seasonal',
-  'settings-alerts':'alerts warning warnings severe weather test preview rotate rotation scroll scrolling motion',
+  'settings-alerts':'alerts warning warnings severe weather test preview rotate rotation scroll scrolling motion speed text reading delay bulletin',
   'settings-weather-motion':'weather animation animations preview test lab immersive fullscreen overlay motion effects',
   'settings-weather-rain':'weather rain drizzle precipitation drops splash splashes density wet streaks',
   'settings-weather-snow':'weather snow flakes snowfall drift spin density winter',
@@ -1533,7 +1539,7 @@ const DASHBOARD_EVENT_HANDLERS=Object.freeze({
   h070:function(event){handleAlertTestModeChange()},
   h071:function(event){previewAlertSize(this.value)},
   h072:function(event){handleAlertMotionChange()},
-  h073:function(event){previewAlertMotionSpeed(this.value)},
+  h073:function(event){syncAlertRuntimeStateFromForm()},
   h074:function(event){previewAlertTestFullScreen()},
   h075:function(event){previewAppearance()},
   h076:function(event){updateBackgroundSourceUI()},

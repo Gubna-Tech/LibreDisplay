@@ -1451,15 +1451,7 @@ function previewAlertSize(value){
   if(out)out.textContent=pct+'%';
   requestAnimationFrame(()=>restartAlertScroller());
 }
-function savedAlertRuntimeState(){
-  return {
-    enabled:!!cfg.alertsEnabled,
-    testMode:!!cfg.alertTestMode,
-    mode:cfg.alertMotionMode||'continuous',
-    speed:Math.min(120,Math.max(4,Number(cfg.alertMotionPx)||36)),
-    delay:Math.min(60,Math.max(3,Number(cfg.alertScrollSec)||8))
-  };
-}
+function savedAlertRuntimeState(){ return { enabled:!!cfg.alertsEnabled, testMode:!!cfg.alertTestMode, mode:cfg.alertMotionMode||'continuous', speed:Math.min(120,Math.max(4,Number(cfg.alertMotionPx)||36)), textSpeed:Math.min(120,Math.max(4,Number(cfg.alertTextPx)||Number(cfg.alertMotionPx)||36)), textDelay:Math.min(60,Math.max(3,Number(cfg.alertTextSec)||Number(cfg.alertScrollSec)||8)),sampleCount:cfg.alertSampleCount===1?1:10, delay:Math.min(60,Math.max(3,Number(cfg.alertScrollSec)||8)) }; }
 function settingsOverlayOpen(){
   const setup=document.getElementById('setup');
   return !!setup&&!setup.classList.contains('hidden');
@@ -1478,12 +1470,21 @@ function syncAlertRuntimeStateFromForm(){
     enabled:enabledEl?!!enabledEl.checked:!!cfg.alertsEnabled,
     testMode:testEl?!!testEl.checked:!!cfg.alertTestMode,
     mode:modeEl?.value||cfg.alertMotionMode||'continuous',
+    textSpeed:Math.min(120,Math.max(4,Number(document.getElementById('s-alert-text-speed')?.value)||cfg.alertTextPx||cfg.alertMotionPx||36)),
+    textDelay:Math.min(60,Math.max(3,Number(document.getElementById('s-alert-text-delay')?.value)||cfg.alertTextSec||cfg.alertScrollSec||8)),
+    sampleCount:document.getElementById('s-alert-sample')?.value==='1'?1:10,
     speed:Math.min(120,Math.max(4,Number(speedEl?.value??cfg.alertMotionPx)||36)),
     delay:Math.min(60,Math.max(3,Number(delayEl?.value??cfg.alertScrollSec)||8))
   };
+  const {mode,textSpeed,textDelay,speed}=configApi.alertRuntimeState,guide=document.getElementById('alert-timing-guide');
+  for(const [id,label] of [['motion-speed',speed+' px/s'],['text-speed',textSpeed+' px/s'],['text-delay',textDelay+' s'],['scroll',configApi.alertRuntimeState.delay+' s']]){
+    const output=document.getElementById('s-alert-'+id+'-value');if(output)output.textContent=label;
+  }
+  const reduced=document.documentElement.classList.contains('ld-reduce-motion');
+  if(guide)guide.textContent=reduced?'Reduced motion is on. Automatic scrolling is paused.':mode==='continuous'?'Text speed controls long descriptions. List speed moves between alerts.':mode==='step'?'Text page delay controls reading time. Rotation delay controls the wait before the next alert.':'Automatic scrolling is off. Scroll manually or select a bulletin to read it.';
   return configApi.alertRuntimeState;
 }
-function currentAlertMotionSpeed(){return effectiveAlertRuntimeState().speed;}
+function currentAlertMotionSpeed(text=false){const state=effectiveAlertRuntimeState();return text?state.textSpeed||state.speed:state.speed;}
 function previewAlertMotionSpeed(value){
   const speed=Math.min(120,Math.max(4,Number(value)||36));
   const out=document.getElementById('s-alert-motion-speed-value');
@@ -1491,11 +1492,7 @@ function previewAlertMotionSpeed(value){
   if(configApi.alertRuntimeState)configApi.alertRuntimeState.speed=speed;
 }
 function handleAlertMotionChange(){syncAlertRuntimeStateFromForm();restartAlertScroller();}
-function previewAlertTestFullScreen(){
-  const test=document.getElementById('s-alert-test');
-  if(test&&!test.checked)test.checked=true;
-  previewDashboardFromSettings();
-}
+function previewAlertTestFullScreen(){ const test=document.getElementById('s-alert-test'); if(test&&!test.checked)test.checked=true; previewDashboardFromSettings(); }
 function ensureAlertMotionRunning(){
   if(!configApi.activeWeatherAlerts.length)return;
   const state=effectiveAlertRuntimeState();
@@ -1529,12 +1526,9 @@ function randomTestAlerts(count=10){
   }
   const now=Date.now();
   return pool.slice(0,Math.min(10,count)).map((x,i)=>({
-    id:'test-'+now+'-'+i,
-    event:'TEST — '+x[0],
-    severity:x[1],
+    id:'test-'+now+'-'+i,event:'TEST — '+x[0],severity:x[1],
     headline:`Simulated ${x[0]} for ${cfg.locName||cfg.city||'the configured location'}`,
-    description:x[2],
-    areaDesc:cfg.locName||cfg.city||'Test area',
+    description:x[2],areaDesc:cfg.locName||cfg.city||'Test area',
     senderName:'Dashboard Weather Alert Test Mode',
     expires:new Date(now+(45+i*23)*60000).toISOString(),
     ends:new Date(now+(45+i*23)*60000).toISOString(),
@@ -1589,10 +1583,7 @@ function alertDeadline(alert){
   return Math.min(...[alert.ends,alert.productExpires,alert.expires].map(v=>Date.parse(v)).filter(Number.isFinite));
 }
 function activeBulletins(alerts,now=Date.now()){return alerts.filter(a=>a.test||alertDeadline(a)>now);}
-function bulletinFlow(){
-  const root=document.getElementById('alert-track'),windowEl=root?.dataset?.single==='1'?root.querySelector('.alert-window'):null;
-  return windowEl?{viewport:windowEl,track:windowEl.querySelector('.alert-roll'),single:true}:{viewport:document.getElementById('alert-viewport'),track:root,single:false};
-}
+function bulletinFlow(){ const root=document.getElementById('alert-track'),windowEl=root?.dataset?.single==='1'?root.querySelector('.alert-window'):null; return windowEl?{viewport:windowEl,track:windowEl.querySelector('.alert-roll'),single:true}:{viewport:document.getElementById('alert-viewport'),track:root,single:false}; }
 function stopAlertScroller(){
   alertGeneration++;
   if(configApi.alertScrollTimer){clearInterval(configApi.alertScrollTimer);configApi.alertScrollTimer=null;}
@@ -1643,6 +1634,7 @@ function startContinuousAlertScroll(){
   viewport.scrollTop=0;
   track.style.willChange='transform';
   track.style.transform='translate3d(0,0,0)';
+  const spans=single?[]:originals.map(card=>[card.offsetTop-originals[0].offsetTop,card.offsetTop-originals[0].offsetTop+card.offsetHeight-viewport.clientHeight]).filter(([start,end])=>end>start);
   let scrollPos=0,lastPaint=-Infinity;
   const frameInterval=Math.max(28,Number(LibreDisplayRuntime.getModule("performance").visualPerformanceBudget()?.targetFrameMs)||33);
   const frame=ts=>{
@@ -1650,7 +1642,7 @@ function startContinuousAlertScroll(){
     if(!configApi.alertLastFrame)configApi.alertLastFrame=ts;
     const dt=Math.min(80,ts-configApi.alertLastFrame);
     configApi.alertLastFrame=ts;
-    scrollPos+=currentAlertMotionSpeed()*dt/1000;
+    scrollPos+=currentAlertMotionSpeed(single||spans.some(([start,end])=>scrollPos>=start&&scrollPos<end))*dt/1000;
     while(scrollPos>=configApi.alertLoopHeight)scrollPos-=configApi.alertLoopHeight;
     if(ts-lastPaint>=frameInterval){lastPaint=ts;track.style.transform=`translate3d(0,${-scrollPos}px,0)`;}
     configApi.alertScrollRaf=requestAnimationFrame(frame);
@@ -1684,10 +1676,19 @@ function restartAlertScroller(){
     viewport.style.scrollBehavior='smooth';
     const positions=getAlertScrollPositions();
     if(positions.length<=1)return;
-    configApi.alertScrollTimer=setInterval(()=>{
+    const starts=single?[]:[...track.querySelectorAll('.alert-card')].slice(1).map(card=>Math.min(card.offsetTop,positions.at(-1)));
+    const schedule=()=>{
+      const index=configApi.alertScrollIndex,following=positions[index+1],reading=single||(following!==undefined&&!starts.some(top=>top>positions[index]&&top<=following));
+      const delay=reading?state.textDelay:state.delay;
+      configApi.alertScrollTimer=setInterval(()=>{
+      if(generation!==alertGeneration)return;
+      clearInterval(configApi.alertScrollTimer);
       configApi.alertScrollIndex=(configApi.alertScrollIndex+1)%positions.length;
       viewport.scrollTo({top:positions[configApi.alertScrollIndex],behavior:configApi.alertScrollIndex?'smooth':'instant'});
-    },Math.max(3,state.delay||8)*1000);
+      schedule();
+      },Math.max(3,delay||8)*1000);
+    };
+    schedule();
   });
 }
 function renderWeatherAlerts(alerts){
@@ -1728,10 +1729,7 @@ function renderWeatherAlerts(alerts){
   reapplyAlertPartGeometry();requestAnimationFrame(reapplyAlertPartGeometry);
   restartAlertScroller();
 }
-function currentAlertFormState(){
-  const state=effectiveAlertRuntimeState();
-  return {enabled:state.enabled,testMode:state.testMode};
-}
+function currentAlertFormState(){ const state=effectiveAlertRuntimeState(); return {enabled:state.enabled,testMode:state.testMode}; }
 function handleAlertTestModeChange(){
   syncAlertRuntimeStateFromForm();
   configApi.alertFetchSerial++;
@@ -1759,10 +1757,11 @@ async function fetchWeatherAlerts(forceTest=false){
     return;
   }
   if(forceTest||state.testMode){
-    const alerts=randomTestAlerts(10);
+    const alerts=randomTestAlerts(effectiveAlertRuntimeState().sampleCount);
+    if(alerts.length===1)alerts[0].description+='\n\n'+['First page. Watch how long this section remains visible before the next section appears.','Middle page. Check whether the wording remains readable from your normal viewing distance.','Last page. The text will return to the beginning. Turn test mode off to resume live weather alerts.'].join('\n\n');
     if(requestId!==configApi.alertFetchSerial)return;
     renderWeatherAlerts(alerts);
-    setAlertStatus('Test mode: showing 10 simulated weather alerts.');
+    setAlertStatus(alerts.length===1?'Test mode: one long simulated bulletin.':'Test mode: showing 10 simulated weather alerts.');
     return;
   }
   if(configApi.activeWeatherAlerts.some(a=>a?.test))renderWeatherAlerts([]);

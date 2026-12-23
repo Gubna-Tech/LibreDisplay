@@ -47,6 +47,7 @@ let cfg = {
   alertScrollSec:8,
   alertMotionMode:'step',
   alertMotionPx:36,
+  alertTextPx:null,alertTextSec:null,alertSampleCount:10,
   alertRefreshMin:5,
   uiCalendarPct:100,
   uiCurrentPct:100,
@@ -266,6 +267,9 @@ function ensureCfgDefaults(){
   cfg.alertMotionMode=['step','continuous','static'].includes(cfg.alertMotionMode)?cfg.alertMotionMode:'step';
   cfg.alertMotionSpeedV2=true;
   cfg.alertMotionPx=Math.min(120,Math.max(4,Number(cfg.alertMotionPx)||36));
+  cfg.alertTextPx=Math.min(120,Math.max(4,Number(cfg.alertTextPx)||cfg.alertMotionPx));
+  cfg.alertTextSec=Math.min(60,Math.max(3,Number(cfg.alertTextSec)||cfg.alertScrollSec));
+  cfg.alertSampleCount=Number(cfg.alertSampleCount)===1?1:10;
   cfg.alertRefreshMin=Math.min(30,Math.max(3,Number(cfg.alertRefreshMin)||5));
   const num=(v,def)=>Number.isFinite(Number(v))?Number(v):def;
   const clampPct=(v,lo,hi,def)=>Math.min(hi,Math.max(lo,num(v,def)));

@@ -474,6 +474,9 @@ async function saveSetup(options={}){
   cfg.alertsEnabled=!!document.getElementById('s-alerts-enabled').checked;
   cfg.alertTestMode=!!document.getElementById('s-alert-test').checked;
   cfg.alertCardPct=Math.min(33,Math.max(25,Number(document.getElementById('s-alert-size').value)||29));
+  cfg.alertTextPx=Math.min(120,Math.max(4,Number(document.getElementById('s-alert-text-speed').value)||36));
+  cfg.alertTextSec=Math.min(60,Math.max(3,Number(document.getElementById('s-alert-text-delay').value)||8));
+  cfg.alertSampleCount=document.getElementById('s-alert-sample').value==='1'?1:10;
   cfg.alertMotionMode=document.getElementById('s-alert-motion').value;
   cfg.alertMotionPx=Math.min(120,Math.max(4,Number(document.getElementById('s-alert-motion-speed').value)||36));
   cfg.alertScrollSec=Math.min(60,Math.max(3,Number(document.getElementById('s-alert-scroll').value)||8));
