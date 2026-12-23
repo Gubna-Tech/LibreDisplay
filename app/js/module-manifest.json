@@ -52,7 +52,7 @@
     "module": "atmosphere",
     "part": "bundle",
     "path": "/js/modules/atmosphere.js",
-    "lines": 411,
+    "lines": 471,
     "functions": 1
   },
   {
@@ -60,8 +60,8 @@
     "module": "weather",
     "part": "bundle",
     "path": "/js/modules/weather.js",
-    "lines": 1800,
-    "functions": 344
+    "lines": 1794,
+    "functions": 342
   },
   {
     "order": 9,
@@ -132,7 +132,7 @@
     "module": "settings",
     "part": "bundle",
     "path": "/js/modules/settings.js",
-    "lines": 1688,
+    "lines": 1698,
     "functions": 133
   },
   {

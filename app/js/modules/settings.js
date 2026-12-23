@@ -268,7 +268,17 @@ function applySettings(){
   const details=cfg.weatherDetailsEnabled||{},hasAirBlock=(cfg.customBlocks||[]).some(b=>b?.type==='airquality');
   if(hasAirBlock||details.airquality||details.uvindex)setTimeout(()=>LibreDisplayRuntime.getModule('blocks').getAirQualityData().catch(()=>{}),0);
   const piDisplay=performance.frontendCapabilities().pi4Class||performance.frontendCapabilities().pi5Class,maintenanceOptions={skipWhenHidden:true,resumeOnVisible:true,idle:piDisplay,idleTimeoutMs:piDisplay?4200:1200};
-  configApi.weatherTimer=performance.startManagedInterval('weather-refresh',weather.fetchWeather,cfg.weatherRefreshMin*60*1000,maintenanceOptions);
+  const fullPeriod=Math.max(1,Number(cfg.weatherRefreshMin)||10)*60000;
+  let fullAt=Date.now()+fullPeriod;
+  const weatherTick=()=>{
+    const now=Date.now(),slot=Math.floor(now/900000)*900000;
+    if(now>=fullAt-1000||now<fullAt-fullPeriod-1000){
+      fullAt=now+fullPeriod;
+      return weather.fetchWeather();
+    }
+    if(now>=slot+12000&&weather.weatherLastAttemptAt<slot&&fullAt-now>60000&&configApi.wxData)return weather.fetchWeather('current');
+  };
+  configApi.weatherTimer=performance.startManagedInterval('weather-refresh',fullPeriod<=900000?weatherTick:weather.fetchWeather,fullPeriod<=900000?60000:fullPeriod,maintenanceOptions);
   configApi.calendarTimer=performance.startManagedInterval('calendar-refresh',calendar.loadCalendars,cfg.calendarRefreshMin*60*1000,maintenanceOptions);
   configApi.alertTimer=performance.startManagedInterval('alert-refresh',weather.fetchWeatherAlerts,cfg.alertRefreshMin*60*1000,maintenanceOptions);
   try{LibreDisplayRuntime.getModule('settings').updateLightweightModeUi?.();LibreDisplayRuntime.getModule('settings').updateAnimationPerformanceUi?.();LibreDisplayRuntime.getModule('settings').updateDevicePerformanceGuide?.();}catch(_e){}
@@ -480,7 +490,7 @@ const SETTINGS_CONTROL_HELP={
   's-photo-interval':'How long each background remains visible before LibreDisplay advances to the next picture.',
   's-photo-random-start':'Starts each browser session at a different position in the photo list instead of always beginning with the first image.',
   's-unit':'Selects a consistent weather unit system: Imperial uses °F, mph and inches; Metric uses °C, km/h and millimeters.',
-  's-weather-refresh':'How often LibreDisplay requests fresh weather data. A shorter interval updates sooner but uses more network/API traffic.',
+  's-weather-refresh':'Full forecast refresh interval. At 15 minutes or less, LibreDisplay also checks current conditions shortly after each quarter hour when needed.',
   's-bg-top':'Darkens or lightens the upper portion of the background overlay so calendar text remains readable over bright photos.',
   's-bg-bottom':'Darkens or lightens the lower portion of the background overlay behind weather, clock and forecast content.',
   's-bg-transition':'Controls the cross-fade duration when the background image changes. Set lower for faster transitions or higher for a softer slideshow.',

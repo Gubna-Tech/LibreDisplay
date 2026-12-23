@@ -2505,6 +2505,8 @@ html.ld-reduce-motion body.ld-weather-respect-reduced-motion #weather-effects-ov
 .weather-fx-dog-v2 .dogv2-dirt{position:absolute;right:32px;bottom:0;width:46px;height:16px;opacity:0;--dog-dirt-x:-17px;background:radial-gradient(circle at 15% 65%,#7c5c3f 0 2px,transparent 3px),radial-gradient(circle at 45% 35%,#8a6746 0 2px,transparent 3px),radial-gradient(circle at 75% 72%,#694c34 0 2px,transparent 3px)}.weather-fx-dog-v2.dog-facing-left .dogv2-dirt{right:auto;left:32px;--dog-dirt-x:17px}.weather-fx-dog-v2.dog-state-dig .dogv2-dirt{opacity:1;animation:ld1822Dirt .72s ease-out infinite}
 .weather-fx-dog-v2.dog-moving .dogv2-leg{animation:ldPawCycle var(--dog-step-duration,.58s) linear var(--paw-phase,0s) infinite}
 .weather-fx-dog-v2.dog-moving .dogv2-leg-front-far,.weather-fx-dog-v2.dog-moving .dogv2-leg-rear-near{--paw-phase:var(--dog-step-delay,-.29s)}
+.weather-fx-dog-v2.dog-moving:not(.dog-trot) .dogv2-leg-rear-near{--paw-phase:calc(var(--dog-step-duration,.58s) * -.71)}
+.weather-fx-dog-v2.dog-moving:not(.dog-trot) .dogv2-leg-rear-far{--paw-phase:calc(var(--dog-step-duration,.58s) * -.21)}
 .weather-fx-dog-v2.dog-state-sniff .dogv2-head-group{transform:translate(6px,10px) rotate(15deg)}
 .weather-fx-dog-v2.dog-state-sit .dogv2-body-group{transform:translateY(9px) rotate(4deg)}.weather-fx-dog-v2.dog-state-sit .dogv2-leg-rear-near,.weather-fx-dog-v2.dog-state-sit .dogv2-leg-rear-far{transform:translate(-8px,8px) rotate(46deg)}.weather-fx-dog-v2.dog-state-sit .dogv2-head-group{transform:translateY(-2px) rotate(-3deg)}
 .weather-fx-dog-v2.dog-state-rest .dogv2-pose-stage{transform:translateY(10px) scaleY(.92)}.weather-fx-dog-v2.dog-state-rest .dogv2-body-group{transform:translateY(6px) scaleY(.95)}.weather-fx-dog-v2.dog-state-rest .dogv2-leg-front-near,.weather-fx-dog-v2.dog-state-rest .dogv2-leg-front-far{transform:translate(-5px,12px) rotate(18deg)}.weather-fx-dog-v2.dog-state-rest .dogv2-leg-rear-near,.weather-fx-dog-v2.dog-state-rest .dogv2-leg-rear-far{transform:translate(-10px,11px) rotate(34deg)}.weather-fx-dog-v2.dog-state-rest .dogv2-head-group{transform:translate(-1px,8px) rotate(7deg)}
@@ -2513,7 +2515,7 @@ html.ld-reduce-motion body.ld-weather-respect-reduced-motion #weather-effects-ov
 .weather-fx-dog-v2.dog-state-roll .dogv2-pose-stage{animation:ld1822PlayFlop 3.8s ease-in-out 1}.weather-fx-dog-v2.dog-state-bird .dogv2-head-group,.weather-fx-dog-v2.dog-state-watch-bird .dogv2-head-group{transform:translate(1px,-6px) rotate(-14deg)}.weather-fx-dog-v2.dog-state-chase-bird .dogv2-head-group{transform:translate(3px,-3px) rotate(-9deg)}.weather-fx-dog-v2.dog-state-watch-bird .dogv2-tail{animation-duration:1.15s}.weather-fx-dog-v2.dog-state-chase-bird .dogv2-tail{animation-duration:.72s}.weather-fx-dog-v2.dog-state-chase-bird .dogv2-pose-stage{animation:ld1822ChaseBob var(--dog-step-duration,.40s) ease-in-out infinite}
 .weather-fx-dog-v2.dog-state-shelter .dogv2-pose-stage{transform:translateY(9px) scale(.94)}.weather-fx-dog-v2.dog-state-shelter .dogv2-head-group{transform:translateY(5px) rotate(9deg)}.weather-fx-dog-v2.dog-state-shelter .dogv2-tail{transform:rotate(18deg)}
 .weather-fx-dog-v2 .dogv2-tail{animation:ld1822Tail 2.4s ease-in-out infinite alternate}.weather-fx-dog-v2.dog-state-sleep .dogv2-tail,.weather-fx-dog-v2.dog-state-shelter .dogv2-tail{animation:none}
-@keyframes ldPawCycle{0%,100%{transform:rotate(calc(-14deg * var(--dog-stride,1)))}54%{transform:rotate(calc(14deg * var(--dog-stride,1)))}78%{transform:translateY(-4px) rotate(1deg)}}
+@keyframes ldPawCycle{0%,100%{transform:rotate(calc(-14deg * var(--dog-stride,1)))}27%{transform:translateY(1px) rotate(0)}55%{transform:rotate(calc(14deg * var(--dog-stride,1)))}68%{transform:translateY(-2px) rotate(calc(10deg * var(--dog-stride,1)))}81%{transform:translateY(-4px) rotate(calc(-4deg * var(--dog-stride,1)))}92%{transform:translateY(-2px) rotate(calc(-12deg * var(--dog-stride,1)))}}
 @keyframes ld1822WalkBob{0%,100%{transform:translateY(0) rotate(.2deg)}50%{transform:translateY(-2.2px) rotate(-.35deg)}}
 @keyframes ld1822ChaseBob{0%,100%{transform:translateY(0) rotate(.6deg)}50%{transform:translateY(-3px) rotate(-.8deg)}}
 @keyframes ld1822Tail{from{transform:rotate(-5deg)}to{transform:rotate(8deg)}}
@@ -2626,7 +2628,7 @@ html.ld-constrained-device #weather-effects-overlay .weather-fx-fog-bank{filter:
 .weather-fx-dog-v2 .dogv2-house-head svg{display:block;width:100%;height:100%;overflow:visible}
 .weather-fx-dog-v2 .dogv2-doghouse-front{position:absolute;left:22px;bottom:-1px;width:150px;height:34px;z-index:6;border-radius:3px;background:linear-gradient(180deg,#9f6539,#7d4a29);box-shadow:inset 0 2px 0 rgba(255,255,255,.08)}
 
-.weather-fx-dog-v2.dog-shelter-house .dogv2-ball,.weather-fx-dog-v2.dog-shelter-house .dogv2-dirt,.weather-fx-dog-v2.dog-shelter-house .dogv2-sleep{display:none!important}
+.weather-fx-dog-v2.dog-shelter-house .dogv2-ball,.weather-fx-dog-v2.dog-shelter-house .dogv2-dirt,.weather-fx-dog-v2.dog-shelter-house:not(.dog-bedtime) .dogv2-sleep{display:none!important}
 @keyframes ldDogHouseLook{0%,35%,100%{transform:translateY(1px) rotate(1deg)}52%{transform:translateY(-2px) rotate(-5deg)}72%{transform:translateY(0) rotate(4deg)}}
 
 .weather-fx-dog-v2.dog-shelter-flood .dogv2-floaty{display:block;left:33px;bottom:5px;width:145px;height:42px;z-index:5;border:12px solid #f4b64d;border-radius:50%;box-sizing:border-box;background:rgba(116,190,211,.10);box-shadow:inset 0 0 0 4px rgba(255,255,255,.28),0 4px 8px rgba(0,0,0,.18);animation:ld1827Floaty 3.4s ease-in-out infinite}
@@ -2666,7 +2668,7 @@ html.ld-constrained-device #weather-effects-overlay :is(.hazard-fire-distance-gl
 html.ld-constrained-device #weather-effects-overlay .weather-fx-hazard{backface-visibility:hidden}
 html.ld-constrained-device #weather-effects-overlay .weather-fx-dog-v2 .dogv2-leg .dogv2-upper-limb,
 html.ld-constrained-device #weather-effects-overlay .weather-fx-dog-v2 .dogv2-leg .dogv2-lower-limb{will-change:auto}
-.weather-fx-dog-v2.dog-moving .dogv2-leg{transform-box:fill-box;transform-origin:50% 6%}
+.weather-fx-dog-v2.dog-moving .dogv2-leg{transform-box:fill-box;transform-origin:50% var(--pivot,6%)}
 .weather-fx-dog-v2 .dogv2-leg-root-front{opacity:.98}
 .weather-fx-dog-v2 .dogv2-leg-root-rear{opacity:.98}
 .weather-fx-dog-v2.dog-state-rest .dogv2-rest-limbs,.weather-fx-dog-v2.dog-state-sleep .dogv2-rest-limbs{opacity:1}
@@ -4432,7 +4434,7 @@ html.ld-pi3-static .fe-bit,html.ld-reduce-motion body.ld-weather-respect-reduced
 .at-scene .at-drift{animation-name:atDrift}
 .at-scene g.at-traverse{animation-name:atTraverse;animation-direction:var(--at-course,normal);animation-timing-function:linear;animation-duration:calc(var(--period) / var(--at-flow,1));animation-delay:calc(-1 * var(--phase) * var(--period) / var(--at-flow,1))}
 .at-scene.at-westward g.at-traverse{animation-delay:calc(-1 * var(--reverse-phase) * var(--period) / var(--at-flow,1))}
-@keyframes atTraverse{from{transform:translateX(-450px)}to{transform:translateX(2050px)}}
+@keyframes atTraverse{from{transform:translateX(calc(var(--origin,0px) - 450px))}to{transform:translateX(calc(var(--origin,0px) + 2050px))}}
 .at-scene .at-ripple{animation-name:atRipple}
 .at-scene .at-twinkle{animation-name:atTwinkle}
 .at-scene .at-bob{animation-name:atBob}
@@ -4467,10 +4469,15 @@ html.ld-pi3-static .fe-bit,html.ld-reduce-motion body.ld-weather-respect-reduced
 #weather-effects-overlay.at-dry-heat .hazard-heat-sun{display:none!important}
 .weather-fx-dog-v2.dog-shelter-house.dog-bedtime .dogv2-shelter-head-anchor{translate:0 19px}
 .weather-fx-dog-v2.dog-bedtime .dogv2-doghouse::after{content:"";position:absolute;inset:-20px -10px 0;background:radial-gradient(ellipse at 50% 72%,#ffcd7545,transparent 52%);pointer-events:none}
-.weather-fx-dog-v2.dog-bedtime::after{content:"z  Z";position:absolute;bottom:108%;left:65%;font:bold 16px system-ui;color:#f6f9ff;text-shadow:0 1px 4px #123;animation:atRest 5s ease-in-out infinite alternate}
-@keyframes atRest{from{opacity:.45;transform:translate(0,0)}to{opacity:.96;transform:translate(6px,-9px)}}
-:is(.weather-fx-static,.weather-fx-pi-static) .dog-bedtime::after,html.ld-pi3-static .dog-bedtime::after{animation:none}
-@media(prefers-reduced-motion:reduce){body.ld-weather-respect-reduced-motion .dog-bedtime::after{animation:none}}
+#weather-effects-overlay .weather-fx-dog-v2:is(.dog-bedtime,.dog-state-sleep) .dogv2-sleep{display:block!important;opacity:1!important;overflow:visible;z-index:44;line-height:1}
+.weather-fx-dog-v2.dog-bedtime{--dog-zzz-x:130px;--dog-zzz-y:83px}
+.weather-fx-dog-v2.dog-bedtime.dog-shelter-facing-left{--dog-zzz-x:65px}
+.weather-fx-dog-v2.dog-bedtime .dogv2-sleep .dogv2-z{animation:ld1153SleepZ 3.15s ease-out infinite}
+.weather-fx-dog-v2.dog-bedtime.dog-shelter-facing-left .dogv2-sleep .dogv2-z{--zdx:-18px}
+.weather-fx-dog-v2.dog-bedtime.dog-shelter-facing-right .dogv2-sleep .dogv2-z{--zdx:18px}
+.weather-fx-dog-v2 .dogv2-sleep .dogv2-z-b{animation-delay:-1.05s!important}
+.weather-fx-dog-v2 .dogv2-sleep .dogv2-z-c{animation-delay:-2.10s!important}
+:is(.weather-fx-static,.weather-fx-pi-static,html.ld-pi3-static,html.ld-reduce-motion) .weather-fx-dog-v2 .dogv2-sleep .dogv2-z{animation:none!important;opacity:1!important;transform:translate(var(--zdx),var(--zdy))}
 #weather-effects-overlay .weather-fx-hazard-tropical{inset:0;background:linear-gradient(156deg,#0e1d3277,transparent 52%,#08243733);animation:none}
 #weather-effects-overlay .weather-fx-hazard-wind{background:none}
 .at-scene g:is(.at-sweep,.at-tumble,.at-scud,.at-spray,.at-slant,.at-bounce){animation-direction:normal;animation-timing-function:linear}
@@ -4495,3 +4502,43 @@ html.ld-pi3-static .fe-bit,html.ld-reduce-motion body.ld-weather-respect-reduced
 @keyframes atSlant{0%{opacity:0;transform:translate(-158px,-103px)}26%,70%{opacity:.88}to{opacity:0;transform:translate(173px,112px)}}
 @keyframes atHeave{from{transform:translate(-61px,-14px)}to{transform:translate(62px,11px)}}
 @keyframes atBounce{0%{opacity:0;transform:translate(-55px,-540px)}25%{opacity:1}47%{transform:translateY(0)}60%{transform:translate(21px,-46px)}73%{transform:translate(40px,0)}85%,to{opacity:0;transform:translate(55px,-8px)}}
+.weather-fx-bird-species-american-kestrel{--bird-body:#995438;--bird-belly:#ebd5a5;--bird-wing:#557291;--bird-head:#7b8894;--bird-tail:#914424;--bird-accent:#2b2321;--bird-tail-l:15px;--bird-wing-rate:.47s}
+.weather-fx-bird-species-indigo-bunting{--bird-body:#166dc1;--bird-belly:#248de4;--bird-wing:#163972;--bird-head:#155298;--bird-tail:#12335a;--bird-accent:#8ec2e4;--bird-body-w:19px;--bird-wing-w:14px;--bird-wing-rate:.23s}
+.weather-fx-bird-species-carolina-wren{--bird-body:#994b29;--bird-belly:#e8b676;--bird-wing:#764227;--bird-head:#84442c;--bird-tail:#703d29;--bird-accent:#fff1ca;--bird-body-w:19px;--bird-wing-w:14px;--bird-wing-rate:.23s}
+.weather-fx-bird-species-rose-breasted-grosbeak{--bird-body:#201f26;--bird-belly:#faf1da;--bird-wing:#24242c;--bird-head:#161a1d;--bird-tail:#292930;--bird-accent:#cd1a3d;--bird-body-w:24px;--bird-tail-l:14px;--bird-wing-rate:.4s}
+.weather-fx-bird-species-vermilion-flycatcher{--bird-body:#c73529;--bird-belly:#f05b39;--bird-wing:#422b24;--bird-head:#ef442b;--bird-tail:#301e24;--bird-accent:#221e20;--bird-tail-l:16px;--bird-wing-rate:.25s}
+.weather-fx-bird-species-saffron-finch{--bird-body:#e4ad17;--bird-belly:#fbd037;--bird-wing:#a78329;--bird-head:#f09b16;--bird-tail:#88722a;--bird-accent:#e4831a;--bird-body-w:19px;--bird-wing-w:14px;--bird-wing-rate:.23s}
+.weather-fx-bird-species-european-bee-eater{--bird-body:#269b98;--bird-belly:#57cec3;--bird-wing:#b67739;--bird-head:#983522;--bird-tail:#268286;--bird-accent:#ffbe35;--bird-tail-l:16px;--bird-wing-rate:.25s}
+.weather-fx-bird-species-eurasian-jay{--bird-body:#b38c7a;--bird-belly:#d5b69b;--bird-wing:#303949;--bird-head:#d5b298;--bird-tail:#211f24;--bird-accent:#42abdd;--bird-body-w:24px;--bird-tail-l:14px;--bird-wing-rate:.4s}
+.weather-fx-bird-species-half-collared-kingfisher{--bird-body:#1267a6;--bird-belly:#ef8839;--bird-wing:#144177;--bird-head:#0da3c1;--bird-tail:#064678;--bird-accent:#f2eeda;--bird-body-w:21px;--bird-tail-l:6px;--bird-wing-rate:.22s}
+.weather-fx-bird-species-southern-carmine-bee-eater{--bird-body:#bf254e;--bird-belly:#e44065;--bird-wing:#a42e55;--bird-head:#178799;--bird-tail:#682535;--bird-accent:#24abb4;--bird-tail-l:16px;--bird-wing-rate:.25s}
+.weather-fx-bird-species-black-naped-oriole{--bird-body:#e6bf17;--bird-belly:#ffee30;--bird-wing:#202126;--bird-head:#f5d626;--bird-tail:#252427;--bird-accent:#191920;--bird-body-w:24px;--bird-tail-l:14px;--bird-wing-rate:.4s}
+.weather-fx-bird-species-asian-koel{--bird-body:#162439;--bird-belly:#28344a;--bird-wing:#101b28;--bird-head:#142132;--bird-tail:#142032;--bird-accent:#b73c2a;--bird-body-w:24px;--bird-tail-l:14px;--bird-wing-rate:.4s}
+.weather-fx-bird-species-rainbow-bee-eater{--bird-body:#398c66;--bird-belly:#5dc9be;--bird-wing:#d99341;--bird-head:#b28839;--bird-tail:#157679;--bird-accent:#fde090;--bird-tail-l:16px;--bird-wing-rate:.25s}
+.weather-fx-bird-species-spotted-pardalote{--bird-body:#63646a;--bird-belly:#f5d06e;--bird-wing:#222933;--bird-head:#1e2329;--bird-tail:#172433;--bird-accent:#f5efcf;--bird-body-w:19px;--bird-wing-w:14px;--bird-wing-rate:.23s}
+.weather-fx-bird-species-northern-saw-whet-owl{--bird-body:#765039;--bird-belly:#d7c3a5;--bird-wing:#694631;--bird-head:#855f49;--bird-tail:#563827;--bird-accent:#f7e4c5;--owl-head-w:12px;--owl-head-h:13px;--bird-body-w:23px;--bird-wing-w:23px;--bird-wing-rate:.6s;--owl-face-fill:#f7e4c5;--owl-face-edge:#694631;--owl-eye:#e9bb52}
+.weather-fx-bird-species-great-gray-owl{--bird-body:#676564;--bird-belly:#c6c0b8;--bird-wing:#4c4845;--bird-head:#8b8680;--bird-tail:#4b4948;--bird-accent:#bab6af;--owl-head-w:16px;--owl-head-h:16px;--bird-body-w:30px;--bird-wing-w:31px;--bird-wing-rate:1s;--owl-face-fill:#bab6af;--owl-face-edge:#4c4845;--owl-eye:#e9bb52}
+.weather-fx-bird-species-ferruginous-pygmy-owl{--bird-body:#8c5031;--bird-belly:#ebca99;--bird-wing:#744529;--bird-head:#965332;--bird-tail:#693721;--bird-accent:#e5c699;--owl-head-w:12px;--owl-head-h:13px;--bird-body-w:23px;--bird-wing-w:23px;--bird-wing-rate:.6s;--owl-face-fill:#e5c699;--owl-face-edge:#744529;--owl-eye:#e9bb52}
+.weather-fx-bird-species-boreal-owl{--bird-body:#745844;--bird-belly:#e4d3b5;--bird-wing:#594635;--bird-head:#786857;--bird-tail:#503826;--bird-accent:#f0e8d9;--owl-head-w:16px;--owl-head-h:16px;--bird-body-w:30px;--bird-wing-w:31px;--bird-wing-rate:1s;--owl-face-fill:#f0e8d9;--owl-face-edge:#594635;--owl-eye:#e9bb52}
+.weather-fx-bird-species-african-wood-owl{--bird-body:#643c2d;--bird-belly:#d4aa84;--bird-wing:#462c26;--bird-head:#884f32;--bird-tail:#563632;--bird-accent:#e4b68c;--owl-head-w:16px;--owl-head-h:16px;--bird-body-w:30px;--bird-wing-w:31px;--bird-wing-rate:1s;--owl-face-fill:#e4b68c;--owl-face-edge:#462c26;--owl-eye:#211813}
+.weather-fx-bird-species-brown-boobook{--bird-body:#623d29;--bird-belly:#dcb788;--bird-wing:#47332c;--bird-head:#584133;--bird-tail:#533629;--bird-accent:#d8ab78;--owl-head-w:12px;--owl-head-h:13px;--bird-body-w:23px;--bird-wing-w:23px;--bird-wing-rate:.6s;--owl-face-fill:#d8ab78;--owl-face-edge:#47332c;--owl-eye:#e9bb52}
+.weather-fx-bird-species-rufous-owl{--bird-body:#783f2c;--bird-belly:#b45b34;--bird-wing:#502d27;--bird-head:#794436;--bird-tail:#46261c;--bird-accent:#d8915a;--owl-head-w:16px;--owl-head-h:16px;--bird-body-w:30px;--bird-wing-w:31px;--bird-wing-rate:1s;--owl-face-fill:#d8915a;--owl-face-edge:#502d27;--owl-eye:#211813}
+.weather-fx-bird-species-morepork{--bird-body:#524230;--bird-belly:#c3925f;--bird-wing:#4d3228;--bird-head:#6c5142;--bird-tail:#47342a;--bird-accent:#e0b87f;--owl-head-w:12px;--owl-head-h:13px;--bird-body-w:23px;--bird-wing-w:23px;--bird-wing-rate:.6s;--owl-face-fill:#e0b87f;--owl-face-edge:#4d3228;--owl-eye:#e9bb52}
+.weather-fx-bird-species-half-collared-kingfisher .weather-fx-bird-beak{width:12px;right:-12px;height:4px}
+.weather-fx-bird-species-spotted-pardalote .weather-fx-bird-wing-near{background:radial-gradient(circle,#faf7da 1px,transparent 1.2px) 0 0/5px 5px,var(--bird-wing)}
+.weather-fx-bird-species-carolina-wren .weather-fx-bird-head::before{content:"";position:absolute;inset:1px 0 auto -2px;height:1px;background:#fff2cd}
+.weather-fx-bird-species-rose-breasted-grosbeak .weather-fx-bird-mark{width:9px;height:6px;clip-path:polygon(0 0,100% 0,65% 100%)}
+.weather-fx-bird[data-flight="bank"]{animation-name:ldFlightBank}
+@keyframes ldFlightBank{0%{opacity:0;transform:translate3d(-12vw,2vh,0) scale(var(--bird-scale,1)) rotate(0deg)}22%{opacity:1;transform:translate3d(21vw,-3vh,0) scale(var(--bird-scale,1)) rotate(-4deg)}41%{opacity:1;transform:translate3d(45vw,-6vh,0) scale(var(--bird-scale,1)) rotate(1deg)}52%{opacity:1;transform:translate3d(50vw,-5vh,0) scale(var(--bird-scale,1)) rotate(6deg)}61%{opacity:1;transform:translate3d(57vw,3vh,0) scale(var(--bird-scale,1)) rotate(10deg)}72%{opacity:1;transform:translate3d(72vw,5vh,0) scale(var(--bird-scale,1)) rotate(-4deg)}90%{opacity:1;transform:translate3d(100vw,-3vh,0) scale(var(--bird-scale,1)) rotate(-5deg)}100%{opacity:0;transform:translate3d(119vw,-4vh,0) scale(var(--bird-scale,1)) rotate(0deg)}}
+.weather-fx-bird[data-flight="bound"]{animation-name:ldFlightBound}
+@keyframes ldFlightBound{0%{opacity:0;transform:translate3d(-10vw,2vh,0) scale(var(--bird-scale,1)) rotate(-5deg)}12%{opacity:1;transform:translate3d(6vw,-2vh,0) scale(var(--bird-scale,1)) rotate(-4deg)}23%{opacity:1;transform:translate3d(19vw,3vh,0) scale(var(--bird-scale,1)) rotate(6deg)}35%{opacity:1;transform:translate3d(34vw,-3vh,0) scale(var(--bird-scale,1)) rotate(-6deg)}49%{opacity:1;transform:translate3d(51vw,1vh,0) scale(var(--bird-scale,1)) rotate(4deg)}60%{opacity:1;transform:translate3d(68vw,-2vh,0) scale(var(--bird-scale,1)) rotate(-6deg)}73%{opacity:1;transform:translate3d(83vw,4vh,0) scale(var(--bird-scale,1)) rotate(4deg)}91%{opacity:1;transform:translate3d(107vw,0vh,0) scale(var(--bird-scale,1)) rotate(-2deg)}100%{opacity:0;transform:translate3d(119vw,-2vh,0) scale(var(--bird-scale,1)) rotate(0deg)}}
+.weather-fx-bird[data-flight="sally"]{animation-name:ldFlightSally}
+@keyframes ldFlightSally{0%{opacity:0;transform:translate3d(-10vw,3vh,0) scale(var(--bird-scale,1)) rotate(0deg)}23%{opacity:1;transform:translate3d(24vw,2vh,0) scale(var(--bird-scale,1)) rotate(-2deg)}40%{opacity:1;transform:translate3d(46vw,-6vh,0) scale(var(--bird-scale,1)) rotate(-9deg)}49%{opacity:1;transform:translate3d(52vw,-5vh,0) scale(var(--bird-scale,1)) rotate(6deg)}59%{opacity:1;transform:translate3d(58vw,1vh,0) scale(var(--bird-scale,1)) rotate(10deg)}71%{opacity:1;transform:translate3d(77vw,4vh,0) scale(var(--bird-scale,1)) rotate(-1deg)}84%{opacity:1;transform:translate3d(96vw,-2vh,0) scale(var(--bird-scale,1)) rotate(-5deg)}100%{opacity:0;transform:translate3d(120vw,1vh,0) scale(var(--bird-scale,1)) rotate(1deg)}}
+.weather-fx-bird[data-flight="skim"]{animation-name:ldFlightSkim}
+@keyframes ldFlightSkim{0%{opacity:0;transform:translate3d(-10vw,-3vh,0) scale(var(--bird-scale,1)) rotate(3deg)}27%{opacity:1;transform:translate3d(26vw,6vh,0) scale(var(--bird-scale,1)) rotate(6deg)}52%{opacity:1;transform:translate3d(58vw,7vh,0) scale(var(--bird-scale,1)) rotate(0deg)}70%{opacity:1;transform:translate3d(84vw,5vh,0) scale(var(--bird-scale,1)) rotate(-3deg)}83%{opacity:1;transform:translate3d(98vw,6vh,0) scale(var(--bird-scale,1)) rotate(1deg)}100%{opacity:0;transform:translate3d(118vw,-2vh,0) scale(var(--bird-scale,1)) rotate(-5deg)}}
+.weather-fx-bird[data-flight="arc"]{animation-name:ldFlightArc}
+@keyframes ldFlightArc{0%{opacity:0;transform:translate3d(-12vw,1vh,0) scale(var(--bird-scale,1)) rotate(0deg)}17%{opacity:1;transform:translate3d(12vw,0vh,0) scale(var(--bird-scale,1)) rotate(-1deg)}46%{opacity:1;transform:translate3d(51vw,-5vh,0) scale(var(--bird-scale,1)) rotate(-2deg)}63%{opacity:1;transform:translate3d(72vw,-4vh,0) scale(var(--bird-scale,1)) rotate(2deg)}81%{opacity:1;transform:translate3d(95vw,1vh,0) scale(var(--bird-scale,1)) rotate(3deg)}100%{opacity:0;transform:translate3d(120vw,0vh,0) scale(var(--bird-scale,1)) rotate(0deg)}}
+.weather-fx-bird[data-flight="hunt"]{animation-name:ldFlightHunt}
+@keyframes ldFlightHunt{0%{opacity:0;transform:translate3d(-10vw,-3vh,0) scale(var(--bird-scale,1)) rotate(0deg)}31%{opacity:1;transform:translate3d(32vw,-2vh,0) scale(var(--bird-scale,1)) rotate(2deg)}48%{opacity:1;transform:translate3d(49vw,3vh,0) scale(var(--bird-scale,1)) rotate(10deg)}58%{opacity:1;transform:translate3d(61vw,11vh,0) scale(var(--bird-scale,1)) rotate(7deg)}65%{opacity:1;transform:translate3d(70vw,12vh,0) scale(var(--bird-scale,1)) rotate(-1deg)}79%{opacity:1;transform:translate3d(88vw,4vh,0) scale(var(--bird-scale,1)) rotate(-8deg)}100%{opacity:0;transform:translate3d(120vw,-1vh,0) scale(var(--bird-scale,1)) rotate(0deg)}}
+.weather-fx-bird[data-flight="float"]{animation-name:ldFlightFloat}
+@keyframes ldFlightFloat{0%{opacity:0;transform:translate3d(-10vw,1vh,0) scale(var(--bird-scale,1)) rotate(0deg)}32%{opacity:1;transform:translate3d(33vw,-3vh,0) scale(var(--bird-scale,1)) rotate(-1deg)}53%{opacity:1;transform:translate3d(63vw,0vh,0) scale(var(--bird-scale,1)) rotate(2deg)}75%{opacity:1;transform:translate3d(89vw,2vh,0) scale(var(--bird-scale,1)) rotate(0deg)}100%{opacity:0;transform:translate3d(120vw,-2vh,0) scale(var(--bird-scale,1)) rotate(-2deg)}}

@@ -1089,7 +1089,7 @@ def broker_fetch(key, ttl_seconds, fetcher, source="", force=False, max_bytes=MA
             return cached[0], cached[1], "stale", age
         raise RuntimeError(f"Provider temporarily unavailable; automatic retry in {retry_at-now}s")
 
-    if not force and cached and not str(source).startswith("https://api.weather.gov/alerts/active?"):
+    if not force and cached and not str(source).startswith(("https://api.weather.gov/alerts/active?", "https://api.open-meteo.com/v1/forecast?")):
         age = max(0, now - cached[2])
         recovering = max(0, int(status.get("consecutiveFailures") or 0)) > 0 or bool(status.get("error"))
         soft_recovery = recovering and broker_transient_grace_active(status, cached, ttl, now)
