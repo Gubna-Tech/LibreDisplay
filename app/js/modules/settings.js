@@ -546,7 +546,7 @@ const SETTINGS_CONTROL_HELP={
   'integration-directory-state':'Filters the integration directory to all, configured, or not-yet-configured providers.',
   'integration-directory-search':'Searches installed integration providers by name and description. It does not contact external services.',
   's-alert-test':'Creates simulated weather alerts locally so you can preview alert layout and motion without waiting for a real warning.',
-  's-alert-size':'Sets the minimum card height. Long bulletins grow to fit. Select an alert to open a stationary reader.',
+  's-alert-size':'A single alert stays in a compact strip. Select it to read the full message. With multiple alerts this sets the minimum card height.',
   's-alert-motion':'Step shows overlapping sections of long alerts. Continuous scrolls through the whole list. Static allows manual scrolling.',
   's-alert-motion-speed':'Sets the continuous-scroll speed in pixels per second. It is used only when Alert motion is Continuous.',
   's-alert-scroll':'Sets how long each stepped alert position remains visible before advancing.',

@@ -516,10 +516,10 @@ function dogHeadPathData(p){const [hx,hy,hrx,hry]=p.head,h=p.headShape||p.family
  if(h==='dachshund')return `M ${hx-hrx*.95} ${hy+hry*.28} Q ${hx-hrx*.86} ${hy-hry*.57} ${hx-hrx*.18} ${hy-hry*.94} Q ${hx+hrx*.53} ${hy-hry*.91} ${hx+hrx*.91} ${hy-hry*.28} L ${hx+hrx*.84} ${hy+hry*.48} Q ${hx+hrx*.17} ${hy+hry*.90} ${hx-hrx*.65} ${hy+hry*.72} Z`;
  if(h==='poodle')return `M ${hx-hrx*.92} ${hy+hry*.27} Q ${hx-hrx*.82} ${hy-hry*.65} ${hx-hrx*.12} ${hy-hry*.95} Q ${hx+hrx*.54} ${hy-hry*.91} ${hx+hrx*.90} ${hy-hry*.30} L ${hx+hrx*.82} ${hy+hry*.44} Q ${hx+hrx*.15} ${hy+hry*.86} ${hx-hrx*.62} ${hy+hry*.69} Z`;
  return `M ${hx-hrx*.95} ${hy+hry*.28} Q ${hx-hrx*.87} ${hy-hry*.62} ${hx-hrx*.16} ${hy-hry*.96} Q ${hx+hrx*.59} ${hy-hry*.92} ${hx+hrx*.95} ${hy-hry*.24} Q ${hx+hrx*.94} ${hy+hry*.46} ${hx+hrx*.28} ${hy+hry*.92} Q ${hx-hrx*.56} ${hy+hry*.88} ${hx-hrx*.95} ${hy+hry*.28} Z`;}
-function dogHeadSvg(p,palette){return `<path class="dogv2-head" d="${dogHeadPathData(p)}" fill="${palette.coat}"/>`;}
+function dogHeadSvg(p,palette){const [x,y,rx,ry]=p.head;return `<path class="dogv2-head" d="${dogHeadPathData(p)}" fill="${palette.coat}"/><path d="M${x-rx*.49} ${y-ry*.66}q${rx*.47} ${-ry*.46} ${rx*.94} ${ry*.06}q${-rx*.38} ${-ry*.22} ${-rx*.94} ${-ry*.06}Z" fill="${palette.light}" opacity=".45"/>`;}
 function dogMuzzleContract(p){const shape=p.muzzleShape||p.family,contracts={retriever:{scale:.61,height:1.10,base:.25,bridge:.15,tipInset:3,nose:[4.9,4.0],kind:'broad'},shepherd:{scale:.52,height:1.15,base:.16,bridge:.16,tipInset:4,nose:[5.0,4.0],kind:'wedge'},collie:{scale:.54,height:1.06,base:.17,bridge:.15,tipInset:4,nose:[4.7,3.8],kind:'taper'},husky:{scale:.47,height:1.16,base:.14,bridge:.16,tipInset:4,nose:[4.9,3.9],kind:'wedge'},shiba:{scale:.43,height:1.14,base:.14,bridge:.16,tipInset:4,nose:[4.5,3.7],kind:'wedge'},corgi:{scale:.47,height:1.14,base:.14,bridge:.16,tipInset:4,nose:[4.6,3.7],kind:'wedge'},beagle:{scale:.61,height:1.16,base:.22,bridge:.14,tipInset:3,nose:[5.0,4.1],kind:'broad'},dachshund:{scale:.67,height:1.00,base:.25,bridge:.13,tipInset:3,nose:[4.5,3.6],kind:'long'},brachy:{scale:.34,height:1.22,base:.03,bridge:.04,tipInset:2,nose:[5.4,4.5],kind:'brachy'},poodle:{scale:.69,height:.94,base:.27,bridge:.13,tipInset:3,nose:[4.2,3.4],kind:'long'},'great-dane':{scale:.72,height:1.22,base:.20,bridge:.14,tipInset:2,nose:[5.4,4.3],kind:'square'},toy:{scale:.34,height:1.12,base:.12,bridge:.11,tipInset:3,nose:[3.8,3.2],kind:'toy'},mountain:{scale:.62,height:1.13,base:.24,bridge:.14,tipInset:3,nose:[5.1,4.2],kind:'broad'}};return contracts[shape]||{scale:.57,height:1.10,base:.24,bridge:.13,tipInset:3,nose:[4.5,3.7],kind:'broad'};}
 function dogMuzzleSvg(p,palette){
- if(p.family==='shepherd')return `<g class="dogv2-muzzle-group dogv2-muzzle-shepherd"><path class="dogv2-muzzle" d="M180 57Q191 56 199 44Q200 46 204 46L224 50L224 56Q221 66 214 67L202 67Q191 67 180 57Z" fill="${p.muzzleTone==='dark'?palette.dark:palette.light}"/><path class="dogv2-nose" d="M217 50Q225 47 227 51Q227 56 222 58L218 55Z" fill="#181719"/><path class="dogv2-nose-highlight" d="M221 51L225 50" stroke="#aba49f" stroke-width="1.2"/><path class="dogv2-mouth" d="M188 58Q201 63 220 60Q218 62 212 63Q196 64 188 58" fill="#161519"/></g>`;
+ if(p.family==='shepherd')return `<g class="dogv2-muzzle-group dogv2-muzzle-shepherd"><path class="dogv2-muzzle" d="M180 57Q191 56 199 44Q200 46 204 46L224 50L224 56Q221 66 214 67L202 67Q191 67 180 57Z" fill="${p.muzzleTone==='dark'?palette.dark:palette.light}"/><path class="dogv2-nose" d="M217 50Q225 47 227 51Q227 56 222 58L218 55Z" fill="#181719"/><path class="dogv2-nose-highlight" d="M221 51L225 50" stroke="#aba49f" stroke-width="1.2"/><path class="dogv2-freckles" d="M205 54h.2m5 2h.2m1-4h.2" stroke="#251e19" stroke-width="1.65" opacity=".48" stroke-linecap="round"/><path class="dogv2-mouth" d="M188 58Q201 63 220 60Q218 62 212 63Q196 64 188 58" fill="#161519"/></g>`;
 const [hx,hy,hrx,hry]=p.head,[mx,my,mw,mh]=p.muzzle,c=dogMuzzleContract(p),scale=(Number.isFinite(p.muzzleScale)?p.muzzleScale:c.scale)*(c.kind==='brachy'?1:['dachshund','collie','spitz','hound','poodle'].includes(p.family)?1.55:1.27),effW=mw*scale,effH=mh*c.height,baseX=Math.min(mx-2,hx+hrx*c.base),tipX=mx+effW,topY=my-effH*.23,midY=my+effH*.47,bottomY=my+effH*.88,bridgeY=hy+hry*c.bridge,coat=palette.coat,dark=palette.dark,muzzleFill=p.muzzleTone==='dark'?dark:(p.muzzleTone==='light'||p.mark==='black-tan'?palette.light:((p.mark==='mask'||p.mark==='boxer')?dark:coat)),k=c.kind;let upper;if(['spitz','spitz-small','corgi','collie','aussie'].includes(p.family))upper=`M${hx-4} ${hy+3} Q${hx+9} ${hy+8} ${mx} ${hy-1} L${tipX} ${my-effH*.12} L${tipX-2} ${bottomY-4} Q${mx+2} ${bottomY+5} ${hx} ${hy+hry*.72}Z`;else if(k==='brachy')upper=`M ${baseX} ${bridgeY} Q ${baseX+effW*.16} ${topY} ${tipX-2} ${topY+2} Q ${tipX+1} ${midY} ${tipX-2} ${bottomY} Q ${baseX+effW*.45} ${bottomY+3} ${baseX+1} ${bottomY+1} Q ${baseX-3} ${hy+hry*.51} ${baseX} ${bridgeY} Z`;else if(k==='square')upper=`M ${baseX} ${bridgeY} L ${tipX-c.tipInset} ${topY} Q ${tipX+1} ${topY+2} ${tipX-1} ${midY} L ${tipX-2} ${bottomY} Q ${baseX+effW*.52} ${bottomY+2} ${baseX+2} ${bottomY} Q ${baseX-2} ${hy+hry*.48} ${baseX} ${bridgeY} Z`;else if(k==='long')upper=`M ${baseX} ${bridgeY} C ${baseX+effW*.13} ${topY-1} ${baseX+effW*.63} ${topY} ${tipX-3} ${topY+1} Q ${tipX+1} ${midY} ${tipX-2} ${bottomY-1} C ${baseX+effW*.66} ${bottomY+1.4} ${baseX+effW*.20} ${bottomY+2} ${baseX+2} ${bottomY-1} Q ${baseX-3} ${hy+hry*.44} ${baseX} ${bridgeY} Z`;else if(k==='taper')upper=`M ${baseX} ${bridgeY} C ${baseX+effW*.20} ${topY-1} ${baseX+effW*.57} ${topY} ${tipX-4} ${topY+2} Q ${tipX} ${midY} ${tipX-3} ${bottomY-1} C ${baseX+effW*.58} ${bottomY+2} ${baseX+effW*.21} ${bottomY+2} ${baseX+2} ${bottomY} Q ${baseX-3} ${hy+hry*.47} ${baseX} ${bridgeY} Z`;else if(k==='wedge')upper=`M ${baseX} ${bridgeY} C ${baseX+effW*.17} ${topY-1} ${baseX+effW*.58} ${topY-1} ${tipX-4} ${topY+1} Q ${tipX+1} ${midY} ${tipX-3} ${bottomY-1} C ${baseX+effW*.63} ${bottomY+2.4} ${baseX+effW*.24} ${bottomY+2.6} ${baseX+2} ${bottomY} Q ${baseX-3} ${hy+hry*.50} ${baseX} ${bridgeY} Z`;else upper=`M ${baseX} ${bridgeY} C ${baseX+effW*.12} ${topY-2} ${baseX+effW*.56} ${topY-1} ${tipX-3} ${topY+1} Q ${tipX+1} ${midY} ${tipX-2} ${bottomY-1} C ${baseX+effW*.61} ${bottomY+2.7} ${baseX+effW*.18} ${bottomY+2.8} ${baseX+2} ${bottomY} Q ${baseX-4} ${hy+hry*.48} ${baseX} ${bridgeY} Z`;const [noseRx,noseRy]=c.nose,noseX=tipX-1.5,noseY=midY-effH*.33,mouthStart=baseX+Math.max(5,effW*.18);return `<g class="dogv2-muzzle-group dogv2-muzzle-${k}"><path class="dogv2-muzzle" d="${upper}" fill="${muzzleFill}"/><path class="dogv2-nose" transform="translate(${noseX} ${noseY}) scale(${noseRx} ${noseRy})" d="M-1 -.42Q-.85 -1.08 .26 -.94Q1.18 -.9 .97 -.15Q.89 .49 .18 1Q-.76 .88 -1 -.42Z" fill="#191719"/><ellipse class="dogv2-nose-highlight" cx="${noseX+noseRx*.28}" cy="${noseY-noseRy*.25}" rx="${Math.max(.7,noseRx*.18)}" ry="${Math.max(.5,noseRy*.15)}" fill="rgba(255,255,255,.24)"/><path class="dogv2-mouth" d="M ${mouthStart} ${bottomY-2} Q ${baseX+effW*.61} ${bottomY+1} ${tipX-6} ${bottomY-2}" fill="none" stroke="#36272a" stroke-width="1.35" stroke-linecap="round" opacity=".78"/></g>`;}
 function dogTailRoot(p){const [cx,cy,rx,ry]=p.body,t=p.tail;let x=cx-rx*.78,y=cy-ry*.12;if(['curl','curl-high','upright-tip'].includes(t))y=cy-ry*.34;else if(['low-bushy','thin-low','long-thin','plume-low','feather-low'].includes(t))y=cy+ry*.02;else if(['bob','stub','short'].includes(t))y=cy-ry*.08;else if(t==='pom')y=cy-ry*.22;return {x,y,rx:Math.max(5,rx*.12),ry:Math.max(4,ry*.18)};}
 function dogTailSvg(p,palette){const root=dogTailRoot(p),x=root.x,y=root.y,len=Math.min(p.tailLen,x-4),c=palette.coat,l=palette.light;let tail;if(p.family==='retriever-longcoat')tail=`<path class="dogv2-tail" d="M64 63Q48 66 32 62Q12 55 2 60L11 64L4 66Q14 73 24 72L19 75L39 76L35 79L59 76Z" fill="${c}"/>`;else if(p.family==='shepherd')tail=`<path class="dogv2-tail" d="M69 57C39 54 37 99 5 105L13 108L6 111L21 111L18 114Q40 111 47 96L46 101L62 79Z" fill="${p.mark==='saddle'?palette.dark:c}"/>`;else switch(p.tail){case 'curl':case 'curl-high':tail=`<path class="dogv2-tail" d="M ${x} ${y} C ${x-len*.18} ${y-20}, ${x-len*.72} ${y-30}, ${x-len*.70} ${y-5} C ${x-len*.68} ${y+12}, ${x-len*.31} ${y+8}, ${x-len*.37} ${y-8}" fill="none" stroke="${c}" stroke-width="10" stroke-linecap="round"/>`;break;case 'upright-tip':tail=`<path class="dogv2-tail" d="M ${x} ${y} Q ${x-len*.38} ${y-15} ${x-len*.30} ${y-len*.78}" fill="none" stroke="${c}" stroke-width="8" stroke-linecap="round"/><path d="M ${x-len*.30} ${y-len*.78} l -4 -11" stroke="${l}" stroke-width="8" stroke-linecap="round"/>`;break;case 'bob':case 'stub':tail=`<path class="dogv2-tail" d="M ${x} ${y} q -${len} -3 -${len+2} 3" fill="none" stroke="${c}" stroke-width="9" stroke-linecap="round"/>`;break;case 'pom':tail=`<path class="dogv2-tail" d="M ${x} ${y} q -17 -15 -26 -25" fill="none" stroke="${c}" stroke-width="6"/><circle cx="${x-30}" cy="${y-30}" r="10" fill="${c}"/>`;break;case 'plume':case 'plume-low':case 'feather-low':tail=`<path class="dogv2-tail" d="M ${x} ${y} Q ${x-len*.40} ${y+7} ${x-len} ${y+(p.tail==='plume'?3:18)}" fill="none" stroke="${c}" stroke-width="13" stroke-linecap="round"/><path d="M ${x-4} ${y+3} Q ${x-len*.47} ${y+12} ${x-len*.94} ${y+(p.tail==='plume'?9:23)}" fill="none" stroke="${l}" stroke-width="4.5" stroke-linecap="round" opacity=".68"/>`;break;case 'low-bushy':tail=`<path class="dogv2-tail" d="M ${x+4} ${y-5} Q ${x-len*.32} ${y-8} ${x-len*.66} ${y+18} Q ${x-len*.82} ${y+30} ${x-len} ${y+22} Q ${x-len*.82} ${y+43} ${x-len*.5} ${y+27} T ${x+3} ${y+8}Z" fill="${c}"/>`;break;case 'thin-low':case 'long-thin':tail=`<path class="dogv2-tail" d="M ${x} ${y} Q ${x-len*.42} ${y+8} ${x-len} ${y+17}" fill="none" stroke="${c}" stroke-width="${p.tail==='long-thin'?5.5:6.5}" stroke-linecap="round"/>`;break;case 'short':tail=`<path class="dogv2-tail" d="M ${x} ${y} q -${len*.6} 3 -${len} -5" fill="none" stroke="${c}" stroke-width="8" stroke-linecap="round"/>`;break;default:tail=`<path class="dogv2-tail" d="M ${x+2} ${y-5} C ${x-20} ${y-11} ${x-len*.72} ${y+10} ${x-len} ${y+7} Q ${x-len*.9} ${y+15} ${x-len*.54} ${y+8} T ${x+3} ${y+7}Z" fill="${c}"/>`;}return `<g class="dogv2-tail-assembly"><ellipse class="dogv2-tail-root" cx="${x+root.rx*.35}" cy="${y}" rx="${root.rx}" ry="${root.ry}" fill="${c}"/>${tail}</g>`;}
@@ -535,6 +535,8 @@ function dogLegSvg(p,palette,x,name,far=false){
  return `<g class="dogv2-leg dogv2-leg-${name}${far?' dogv2-leg-far':''}" data-limb="${front?'front':'rear'}" style="--pivot:${(hip*.68).toFixed(1)}px"><path class="dogv2-upper-limb" d="${thigh}" fill="${fill}"/><g class="dogv2-lower-limb"><path d="${shin}" fill="${fill}"/><path d="${paw}" fill="${fill}"/><path d="M${toe+w*.58} ${ground+pad*.65}l-1 -1.6m${w*.39} 1.6l-1 -1.5" stroke="#281f1f" stroke-opacity=".38" stroke-width="1" fill="none"/></g></g>`;
 }
 function dogRestLegSvg(p,palette,rearX,frontX,far=false){const [cx,cy,rx,ry]=p.body,fill=far?palette.dark:palette.coat,dark=palette.dark,y=cy+ry*.48,ground=125,w=Math.max(4.2,p.legs[5]*.65),alpha=far?.72:1;return `<g class="dogv2-rest-limbs${far?' dogv2-rest-limbs-far':''}" opacity="${alpha}"><path class="dogv2-rest-rear" d="M ${rearX} ${y-3} C ${rearX-8} ${y+5} ${rearX-10} ${ground-10} ${rearX+2} ${ground-7} Q ${rearX+12} ${ground-3} ${rearX+20} ${ground-5}" fill="none" stroke="${fill}" stroke-width="${w*1.06}" stroke-linecap="round"/><ellipse cx="${rearX+21}" cy="${ground-3}" rx="${w*.76}" ry="3" fill="${dark}"/><path class="dogv2-rest-front" d="M ${frontX} ${y-6} C ${frontX+3} ${y+5} ${frontX+5} ${ground-11} ${frontX+15} ${ground-8} Q ${frontX+26} ${ground-4} ${frontX+34} ${ground-6}" fill="none" stroke="${fill}" stroke-width="${w}" stroke-linecap="round"/><ellipse cx="${frontX+35}" cy="${ground-4}" rx="${w*.74}" ry="3" fill="${dark}"/></g>`;}
+function dogClosedEye(p){const [x,y,rx,ry]=p.head,d=`M${p.family==='shepherd'?182:x+rx*.43-4.8} ${p.family==='shepherd'?46.6:y-ry*.15-1.2}q4.8 4.3 9.6 0`;return `<g class="dogv2-closed-eye" fill="none" stroke-linecap="round"><path d="${d}" stroke="#ffe5be" stroke-width="3.8" opacity=".45"/><path d="${d}" stroke="#211a18" stroke-width="2.2"/></g>`;}
+function dogEyes(p,pal){return `<g class="dogv2-open-eye">${dogEyeSvg(p,pal)}</g>${dogClosedEye(p)}`;}
 function dogEyeSvg(p,palette){if(p.family==='shepherd')return `<g class="dogv2-eye-group"><path class="dogv2-eye-rim" d="M182 47Q187 42 193 47Q190 54 182 47Z" fill="#201c1d"/><circle class="dogv2-eye" cx="188" cy="48.2" r="2.35" fill="#794321"/><circle class="dogv2-eye-pupil" cx="188.6" cy="48.2" r="1.65" fill="#181518"/><circle class="dogv2-eye-shine" cx="189" cy="47.4" r=".7" fill="#fff"/></g>`;const [hx,hy,hrx,hry]=p.head,x=hx+hrx*.43,y=hy-hry*.15,pointed=['spitz','spitz-small','collie','aussie','corgi'].includes(p.family);return `<g class="dogv2-eye-group" transform="translate(${x} ${y}) scale(${pointed?1.23:p.family==='toy'?1.38:1} ${pointed?.84:p.family==='toy'?1.38:1}) translate(${-x} ${-y})"><path class="dogv2-eye-rim" transform="translate(${x} ${y})" d="${pointed?'M-4 -.7Q-.5 -5.2 3.7 -.6Q1 5.8 -4 -.7Z':'M-3.55 -.92C-2 -4.45 3.35 -3.76 3.18 .11C2.76 4.7 -2.96 4.2 -3.55 -.92Z'}" fill="#241b18" stroke="#ffebca" stroke-width=".68" stroke-opacity=".57"/><path d="M${x-5} ${y-3}q3 -4 7 -1q-3 -1 -7 1" fill="${palette.dark}" opacity=".46"/><circle class="dogv2-eye" cx="${x}" cy="${y}" r="2.3" fill="#965422"/><circle class="dogv2-eye-pupil" cx="${x+.18}" cy="${y+.08}" r="1.78" fill="#151312"/><circle class="dogv2-eye-shine" cx="${x+.72}" cy="${y-.68}" r=".86" fill="#fff" opacity=".88"/></g>`;}
 function dogCollarSvg(p,color){
  const [hx,hy,rx,ry]=p.head;
@@ -549,14 +551,15 @@ function dogBandanaSvg(p,color,layer='all'){
 function dogAccessorySvg(p,type,color){if(type==='bandana')return dogBandanaSvg(p,color);if(type==='collar')return dogCollarSvg(p,color);return '';}
 function dogAccessoryBackSvg(p,type,color){return type==='bandana'?dogBandanaSvg(p,color,'back'):'';}
 function dogAccessoryFrontSvg(p,type,color){if(type==='bandana')return dogBandanaSvg(p,color,'front');if(type==='collar')return dogCollarSvg(p,color);return '';}
-function dogSvgMarkup(breed,coat,accessory='collar',accessoryColor=DOG_ACCESSORY_DEFAULT_COLOR){const variant=dogVariantKey(breed,coat),p=dogResolvedProfile(breed,variant),pal=dogPalette(breed,variant),[cx,cy,rx,ry]=p.body,[hx,hy,hrx,hry]=p.head,legacy=DOG_COLLARS.has(accessory)&&!DOG_ACCESSORIES.has(accessory),type=legacy?(accessory==='none'?'none':'collar'):(DOG_ACCESSORIES.has(accessory)?accessory:'collar'),color=dogAccessoryColor(accessoryColor,legacy?dogLegacyAccessoryColor(accessory):DOG_ACCESSORY_DEFAULT_COLOR),legDepth=Math.min(14,rx*.226),rearAnchor=cx-rx*.57,frontAnchor=cx+rx*.575,rearNear=rearAnchor-legDepth*.47,rearFar=rearAnchor+legDepth*.47,frontNear=frontAnchor+legDepth*.52,frontFar=frontAnchor-legDepth*.52,earY=hy-hry*.70,bodyPath=dogBodyPathData(p),headPath=dogHeadPathData(p);const ruff=['mountain','retriever-longcoat','collie','aussie'].includes(p.family)?`<path class="dogv2-ruff" fill="${pal.light}" opacity=".74" d="M${hx-28} ${hy-5}q18 16 28 14l-8 15 -1 -5 -10 18 1 -6 -16 9 3 -9 -8 3 7 -15Z"/>`:p.family==='shepherd'?`<path class="dogv2-ruff" d="M172 59L181 63Q176 80 163 88L165 82L150 94L155 82L149 84Q158 71 158 56Z" fill="${pal.light}"/>`:p.ruff>.2?`<path class="dogv2-ruff" d="M ${cx+rx*.43} ${cy-ry*.72} Q ${cx+rx*.71} ${cy-ry*.46} ${cx+rx*.67} ${cy+ry*.30} Q ${cx+rx*.50} ${cy+ry*.58} ${cx+rx*.31} ${cy+ry*.26} Q ${cx+rx*.48} ${cy-ry*.08} ${cx+rx*.43} ${cy-ry*.72} Z" fill="${pal.light}" opacity="${Math.min(.58,.12+p.ruff*.30)}"/>`:'';const poodle=p.family==='poodle'?`<g class="dogv2-poodle-puffs" fill="${pal.coat}"><circle cx="${hx-5}" cy="${hy-18}" r="12.5"/><circle cx="${hx-14}" cy="${hy+4}" r="9" opacity=".96"/><ellipse cx="${cx-rx*.58}" cy="${cy-1}" rx="13" ry="17"/><ellipse cx="${cx+rx*.54}" cy="${cy-2}" rx="12" ry="16"/><circle cx="${rearNear+3}" cy="120" r="7.5"/><circle cx="${rearFar+3}" cy="120" r="7.5"/><circle cx="${frontNear+5}" cy="120" r="7.5"/><circle cx="${frontFar+5}" cy="120" r="7.5"/></g>`:'';return `<svg class="dogv2-svg" viewBox="0 0 240 140" role="presentation" aria-hidden="true"><defs><clipPath id="dogv2-body-clip"><path d="${bodyPath}"/></clipPath><clipPath id="dogv2-head-clip"><path d="${headPath}"/></clipPath></defs><g class="dogv2-facing-stage"><g class="dogv2-pose-stage">${dogTailSvg(p,pal)}<ellipse class="dogv2-shadow" cx="117" cy="130" rx="${Math.max(36,rx*.88)}" ry="4.5"/>${dogLegSvg(p,pal,frontFar,'front-far',true)}${dogLegSvg(p,pal,rearFar,'rear-far',true)}<g class="dogv2-body-group">${dogBodySvg(p,pal)}<g class="dogv2-body-markings" clip-path="url(#dogv2-body-clip)">${dogMarkingSvg(p,pal)}</g>${dogNeckSvg(p,pal)}<path class="dogv2-shoulder" d="M${cx-rx*.85} ${cy} Q${cx} ${cy+ry*.65} ${cx+rx*.91} ${cy-.18*ry} Q${cx+rx*.72} ${cy+ry*1.08} ${cx} ${cy+ry*.8} T${cx-rx*.85} ${cy}Z" clip-path="url(#dogv2-body-clip)" fill="${pal.dark}" opacity="${p.family==='shepherd'&&p.mark!=='saddle'?.23:.14}"/>${ruff}</g>${dogLegSvg(p,pal,frontNear,'front-near')}${dogLegSvg(p,pal,rearNear,'rear-near')}${dogRestLegSvg(p,pal,rearFar,frontFar,true)}${dogRestLegSvg(p,pal,rearNear,frontNear,false)}<g class="dogv2-head-group">${dogEarSvg(p.ear,hx,earY,p.earSize,pal.dark,1,p,pal)}${dogHeadSvg(p,pal)}<g class="dogv2-head-markings" clip-path="url(#dogv2-head-clip)">${dogHeadMarkingSvg(p,pal)}</g>${dogEarSvg(p.ear,hx,earY,p.earSize,pal.dark,0,p,pal)}${dogMuzzleSvg(p,pal)}${dogEyeSvg(p,pal)}</g>${poodle}${dogAccessoryBackSvg(p,type,color)}${dogAccessoryFrontSvg(p,type,color)}</g></g></svg>`;}
+function dogSvgMarkup(breed,coat,accessory='collar',accessoryColor=DOG_ACCESSORY_DEFAULT_COLOR){const variant=dogVariantKey(breed,coat),p=dogResolvedProfile(breed,variant),pal=dogPalette(breed,variant),[cx,cy,rx,ry]=p.body,[hx,hy,hrx,hry]=p.head,legacy=DOG_COLLARS.has(accessory)&&!DOG_ACCESSORIES.has(accessory),type=legacy?(accessory==='none'?'none':'collar'):(DOG_ACCESSORIES.has(accessory)?accessory:'collar'),color=dogAccessoryColor(accessoryColor,legacy?dogLegacyAccessoryColor(accessory):DOG_ACCESSORY_DEFAULT_COLOR),legDepth=Math.min(14,rx*.226),rearAnchor=cx-rx*.57,frontAnchor=cx+rx*.575,rearNear=rearAnchor-legDepth*.47,rearFar=rearAnchor+legDepth*.47,frontNear=frontAnchor+legDepth*.52,frontFar=frontAnchor-legDepth*.52,earY=hy-hry*.70,bodyPath=dogBodyPathData(p),headPath=dogHeadPathData(p);const ruff=['mountain','retriever-longcoat','collie','aussie'].includes(p.family)?`<path class="dogv2-ruff" fill="${pal.light}" opacity=".74" d="M${hx-28} ${hy-5}q18 16 28 14l-8 15 -1 -5 -10 18 1 -6 -16 9 3 -9 -8 3 7 -15Z"/>`:p.family==='shepherd'?`<path class="dogv2-ruff" d="M172 59L181 63Q176 80 163 88L165 82L150 94L155 82L149 84Q158 71 158 56Z" fill="${pal.light}"/>`:p.ruff>.2?`<path class="dogv2-ruff" d="M ${cx+rx*.43} ${cy-ry*.72} Q ${cx+rx*.71} ${cy-ry*.46} ${cx+rx*.67} ${cy+ry*.30} Q ${cx+rx*.50} ${cy+ry*.58} ${cx+rx*.31} ${cy+ry*.26} Q ${cx+rx*.48} ${cy-ry*.08} ${cx+rx*.43} ${cy-ry*.72} Z" fill="${pal.light}" opacity="${Math.min(.58,.12+p.ruff*.30)}"/>`:'';const poodle=p.family==='poodle'?`<g class="dogv2-poodle-puffs" fill="${pal.coat}"><circle cx="${hx-5}" cy="${hy-18}" r="12.5"/><circle cx="${hx-14}" cy="${hy+4}" r="9" opacity=".96"/><ellipse cx="${cx-rx*.58}" cy="${cy-1}" rx="13" ry="17"/><ellipse cx="${cx+rx*.54}" cy="${cy-2}" rx="12" ry="16"/><circle cx="${rearNear+3}" cy="120" r="7.5"/><circle cx="${rearFar+3}" cy="120" r="7.5"/><circle cx="${frontNear+5}" cy="120" r="7.5"/><circle cx="${frontFar+5}" cy="120" r="7.5"/></g>`:'';return `<svg class="dogv2-svg" viewBox="0 0 240 140" role="presentation" aria-hidden="true"><defs><clipPath id="dogv2-body-clip"><path d="${bodyPath}"/></clipPath><clipPath id="dogv2-head-clip"><path d="${headPath}"/></clipPath></defs><g class="dogv2-facing-stage"><g class="dogv2-pose-stage">${dogTailSvg(p,pal)}<ellipse class="dogv2-shadow" cx="117" cy="130" rx="${Math.max(36,rx*.88)}" ry="4.5"/>${dogLegSvg(p,pal,frontFar,'front-far',true)}${dogLegSvg(p,pal,rearFar,'rear-far',true)}<g class="dogv2-body-group">${dogBodySvg(p,pal)}<g class="dogv2-body-markings" clip-path="url(#dogv2-body-clip)">${dogMarkingSvg(p,pal)}</g>${dogNeckSvg(p,pal)}<path class="dogv2-shoulder" d="M${cx-rx*.85} ${cy} Q${cx} ${cy+ry*.65} ${cx+rx*.91} ${cy-.18*ry} Q${cx+rx*.72} ${cy+ry*1.08} ${cx} ${cy+ry*.8} T${cx-rx*.85} ${cy}Z" clip-path="url(#dogv2-body-clip)" fill="${pal.dark}" opacity="${p.family==='shepherd'&&p.mark!=='saddle'?.23:.14}"/>${ruff}</g>${dogLegSvg(p,pal,frontNear,'front-near')}${dogLegSvg(p,pal,rearNear,'rear-near')}${dogRestLegSvg(p,pal,rearFar,frontFar,true)}${dogRestLegSvg(p,pal,rearNear,frontNear,false)}<g class="dogv2-head-group">${dogEarSvg(p.ear,hx,earY,p.earSize,pal.dark,1,p,pal)}${dogHeadSvg(p,pal)}<g class="dogv2-head-markings" clip-path="url(#dogv2-head-clip)">${dogHeadMarkingSvg(p,pal)}</g>${dogEarSvg(p.ear,hx,earY,p.earSize,pal.dark,0,p,pal)}${dogMuzzleSvg(p,pal)}${dogEyes(p,pal)}</g>${poodle}${dogAccessoryBackSvg(p,type,color)}${dogAccessoryFrontSvg(p,type,color)}</g></g></svg>`;}
 function dogBedtime(source,now=new Date()){
   if(source.weatherDogSchedule===false)return false;
   const minute=(v,fallback)=>typeof v==='string'&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(v)?Number(v.slice(0,2))*60+Number(v.slice(3)):fallback;
   const start=minute(source.weatherDogBedtime,1320),end=minute(source.weatherDogWake,360),time=now.getHours()*60+now.getMinutes();
   return start>end?time>=start||time<end:time>=start&&time<end;
 }
-function dogShelterHeadSvg(breed,coat,accessory='none',accessoryColor=DOG_ACCESSORY_DEFAULT_COLOR,sleeping=false){const variant=dogVariantKey(breed,coat),p=dogResolvedProfile(breed,variant),pal=dogPalette(breed,variant),[hx,hy,hrx,hry]=p.head,earY=hy-hry*.70,legacy=DOG_COLLARS.has(accessory)&&!DOG_ACCESSORIES.has(accessory),type=legacy?(accessory==='none'?'none':'collar'):(DOG_ACCESSORIES.has(accessory)?accessory:'none'),color=dogAccessoryColor(accessoryColor,legacy?dogLegacyAccessoryColor(accessory):DOG_ACCESSORY_DEFAULT_COLOR),headPath=dogHeadPathData(p),peekAccessory=type==='collar'?dogCollarSvg(p,color):'',headScale=sceneryClamp(26/Math.max(20,hrx),.76,1.08,1),headTx=72-hx*headScale,headTy=50-hy*headScale,pose=`<path class="dogv2-shelter-tucked-body" d="M10 108 C12 90 23 77 38 71 C49 67 59 68 66 73 C71 78 73 87 74 108 Z" fill="${pal.coat}"/><path class="dogv2-shelter-tucked-shade" d="M12 108 C18 94 28 84 41 79 C51 76 60 77 67 82 C71 88 73 97 74 108 Z" fill="${pal.dark}" opacity=".18"/><g class="dogv2-shelter-head-anchor" transform="translate(${headTx.toFixed(2)} ${headTy.toFixed(2)}) scale(${headScale.toFixed(4)})"><g class="dogv2-shelter-head-group">${dogEarSvg(p.ear,hx,earY,p.earSize,pal.dark,1,p,pal)}${dogHeadSvg(p,pal)}<g class="dogv2-shelter-head-markings" clip-path="url(#dogv2-shelter-head-clip)">${dogHeadMarkingSvg(p,pal)}</g>${dogEarSvg(p.ear,hx,earY,p.earSize,pal.dark,0,p,pal)}${dogMuzzleSvg(p,pal)}${sleeping?`<path d="M${p.family==='shepherd'?184:hx+hrx*.48-3} ${p.family==='shepherd'?47:hy-hry*.17}q3 3 6 0" fill="none" stroke="#211a18" stroke-width="1.8" stroke-linecap="round"/>`:dogEyeSvg(p,pal)}</g>${peekAccessory}</g>`;return `<svg class="dogv2-shelter-head-svg" viewBox="0 0 120 110" role="presentation" aria-hidden="true"><defs><clipPath id="dogv2-shelter-head-clip"><path d="${headPath}"/></clipPath></defs><g class="dogv2-shelter-variant dogv2-shelter-variant-right">${pose}</g><g class="dogv2-shelter-variant dogv2-shelter-variant-left" transform="translate(120 0) scale(-1 1)">${pose}</g></svg>`;}
+function dogHouseSvg(breed,coat,accessory,color,sleeping){const pal=dogPalette(breed,dogVariantKey(breed,coat)),head=dogShelterHeadSvg(breed,coat,accessory,color,sleeping);return `<svg class="dogv2-cabin" viewBox="0 0 194 144" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="ld-cedar" x2="0" y2="1"><stop stop-color="#773921"/><stop offset=".44" stop-color="#c77a44"/><stop offset="1" stop-color="#92502d"/></linearGradient><linearGradient id="ld-slate" x2=".7" y2="1"><stop stop-color="#59747c"/><stop offset=".64" stop-color="#324952"/><stop offset="1" stop-color="#192e39"/></linearGradient><radialGradient id="ld-den" cy=".95" r=".88"><stop stop-color="#bc6936"/><stop offset=".56" stop-color="#583325"/><stop offset="1" stop-color="#211a1a"/></radialGradient><clipPath id="ld-door"><path d="M48 124V88a49 46 0 0 1 98 0v36Z"/></clipPath></defs><ellipse cx="97" cy="136" rx="94" ry="7" fill="#0b1219" opacity=".32"/><path d="M19 53 97 10 175 54V134H19Z" fill="url(#ld-cedar)" stroke="#553323" stroke-width="3"/><path d="M30 57H164M21 73H173M20 91H174M20 109H174M24 125H170" stroke="#652e20" opacity=".63" stroke-width="2"/><path d="M30 59H164M22 75H173M21 93H173M21 111H173" stroke="#ffbf7e" opacity=".58" stroke-width="2"/><path d="M21 52V127M173 52V127" stroke="#6a3724" stroke-width="12"/><path d="M23 53V125M171 53V125" stroke="#edac68" stroke-width="6"/><path d="M16 54 98 12 178 54 170 72 97 30 21 71Z" fill="#361716" opacity=".32"/><path d="M43 124V87a54 51 0 0 1 108 0v37" fill="url(#ld-den)" stroke="#683822" stroke-width="10"/><path d="M44 124V88a53 50 0 0 1 106 0v36" fill="none" stroke="#f0b878" stroke-width="7"/><path d="M11 55 97 5 185 56 182 66 97 20 14 66Z" fill="#522b20"/><path d="M5 52 91 3Q97 0 103 3L190 52 186 61 97 14 9 62Z" fill="url(#ld-slate)" stroke="#1e3338" stroke-width="3" stroke-linejoin="round"/><path d="M7 52 96 3 188 52" fill="none" stroke="#98b2ab" stroke-width="3" stroke-linecap="round"/><path d="M27 42l5 8M47 31l5 8M68 19l5 8M167 42l-5 8M147 31l-5 8M126 19l-5 8" stroke="#20323a" stroke-width="2"/><path d="M86 27c-6-6-11 1-7 5-4 6 3 10 7 5h22c5 5 11 1 7-5 4-5-2-10-7-5Z" fill="#ffe2a3" stroke="#794428" stroke-width="2"/><path d="M31 71h10v14H31zM153 71h10v14h-10z" fill="#ffda84" stroke="#543524" stroke-width="2.5"/><path d="M28 71l8-7 8 7ZM150 71l8-7 8 7Z" fill="#334850"/><g clip-path="url(#ld-door)"><path d="M42 116Q61 103 96 110T153 110V129H42Z" fill="#48636a"/><g class="dogv2-house-head" transform="translate(48 35) scale(.81667)">${head}</g></g><path d="M19 122H175L181 130V137H13V130Z" fill="#6c3927" stroke="#4b2d20" stroke-width="2"/><path d="M17 121H177L181 129H13Z" fill="#d59257"/><path d="M14 130H180" stroke="#f5ba77" stroke-width="2"/><path d="M47 120Q65 111 92 117T147 118L144 127H50Z" fill="#47636a"/><path d="M53 122Q77 119 98 122T140 122" stroke="#f2d3a1" stroke-dasharray="4 4" fill="none"/><g class="dogv2-porch-paws" transform="translate(93 125) scale(${['toy','dachshund','spitz-small'].includes(dogBreedProfile(breed).family)?.78:1}) translate(-93 -125)" fill="${pal.coat}" stroke="${pal.dark}" stroke-width="1.4"><path d="M69 120q1-11 11-10t10 11q-1 6-11 5t-10-6ZM95 120q2-10 11-10t11 11q-1 6-11 5t-11-6Z"/><path d="M76 125v-5m7 5v-4m19 4v-5m7 5v-4" stroke="#342524" opacity=".48"/></g></svg>`;}
+function dogShelterHeadSvg(breed,coat,accessory='none',accessoryColor=DOG_ACCESSORY_DEFAULT_COLOR,sleeping=false){const variant=dogVariantKey(breed,coat),p=dogResolvedProfile(breed,variant),pal=dogPalette(breed,variant),[hx,hy,hrx,hry]=p.head,earY=hy-hry*.70,legacy=DOG_COLLARS.has(accessory)&&!DOG_ACCESSORIES.has(accessory),type=legacy?(accessory==='none'?'none':'collar'):(DOG_ACCESSORIES.has(accessory)?accessory:'none'),color=dogAccessoryColor(accessoryColor,legacy?dogLegacyAccessoryColor(accessory):DOG_ACCESSORY_DEFAULT_COLOR),headPath=dogHeadPathData(p),peekAccessory=dogAccessoryFrontSvg(p,type,color),headScale=sceneryClamp(26/Math.max(20,hrx),.76,1.08,1),headTx=61-hx*headScale,headTy=(sleeping?76:p.family==='shepherd'?60:54)-hy*headScale,pose=`<path class="dogv2-shelter-tucked-body" d="M10 108 C12 90 23 77 38 71 C49 67 59 68 66 73 C71 78 73 87 74 108 Z" fill="${pal.coat}"/><path class="dogv2-shelter-tucked-shade" d="M12 108 C18 94 28 84 41 79 C51 76 60 77 67 82 C71 88 73 97 74 108 Z" fill="${pal.dark}" opacity=".18"/><g class="dogv2-shelter-head-anchor" transform="translate(${headTx.toFixed(2)} ${headTy.toFixed(2)}) scale(${headScale.toFixed(4)})"><g class="dogv2-shelter-head-group"><path fill="${pal.coat}" d="M${hx-hrx*.8} ${hy+2}q-17 13 -19 31l-3 7 5 -2 -2 13 53 3 -8 -15 5 1 -9 -16 2 1 -6 -18Z"/>${dogEarSvg(p.ear,hx,earY,p.earSize,pal.dark,1,p,pal)}${dogHeadSvg(p,pal)}<g class="dogv2-shelter-head-markings" clip-path="url(#dogv2-shelter-head-clip)">${dogHeadMarkingSvg(p,pal)}</g>${dogEarSvg(p.ear,hx,earY,p.earSize,pal.dark,0,p,pal)}${dogMuzzleSvg(p,pal)}${sleeping?dogClosedEye(p):dogEyes(p,pal)}</g>${peekAccessory}</g>`;return `<svg class="dogv2-shelter-head-svg" width="120" height="110" viewBox="0 0 120 110" role="presentation" aria-hidden="true"><defs><clipPath id="dogv2-shelter-head-clip"><path d="${headPath}"/></clipPath></defs><g class="dogv2-shelter-variant dogv2-shelter-variant-right">${pose}</g><g class="dogv2-shelter-variant dogv2-shelter-variant-left" transform="translate(120 0) scale(-1 1)">${pose}</g></svg>`;}
 function dogTravel(t){return t<.12?t*t/.2112:t>.88?1-(1-t)*(1-t)/.2112:(t-.06)/.88;}
 function dogSampleWalk(){const a=dogRuntime.motionAnimation,p=a?.effect?.getComputedTiming?.()?.progress;if(!dogRuntime.moving||!Number.isFinite(p)||!a?._ldPath)return;const [x,y]=a._ldPath(p);dogRuntime.x=dogContinuity.x=x;dogRuntime.bottom=dogContinuity.bottom=y;}
 function stopDogRuntime(){dogSampleWalk();if(dogRuntime.timer)clearTimeout(dogRuntime.timer);if(dogRuntime.frame)cancelAnimationFrame(dogRuntime.frame);if(dogRuntime.motionAnimation){try{dogRuntime.motionAnimation.cancel();}catch(_e){}dogRuntime.motionAnimation=null;}if(dogRuntime.watchdog)performanceApi.stopManagedInterval('dog-watchdog');if(Number.isFinite(dogRuntime.x)&&dogRuntime.x>0){dogContinuity.x=dogRuntime.x;dogContinuity.bottom=dogRuntime.bottom;}if(dogRuntime.lastState&&!['shelter','recover'].includes(dogRuntime.lastState))dogContinuity.lastState=dogRuntime.lastState;dogContinuity.lastHazardMode=dogRuntime.hazardMode||dogContinuity.lastHazardMode;dogContinuity.shelterTarget=dogRuntime.shelterTarget||dogContinuity.shelterTarget;dogRuntime={timer:0,frame:0,watchdog:0,motionAnimation:null,motionCreates:0,motionReuses:0,node:null,serial:dogRuntime.serial+1,lastState:'rest',x:0,bottom:0,moving:false,lastMotionAt:0,idleStreak:0,reducedMotion:false,source:null,birdsPresent:false,hazardKeys:[],hazardMode:'normal',shelterTarget:null,recovering:false,staticSceneMode:false,sceneBucket:0,placementMode:'animated'};}
@@ -632,8 +635,8 @@ function startDogRuntime(node,source,birdsPresent=false,reducedMotion=false,haza
  }
  if(source?._pi3StaticScene===true){dogApplyPi3StaticScene(node,source,hazardKeys);return;}if(reducedMotion){if(dogRuntime.hazardMode==='shelter'||dogRuntime.hazardMode==='flood'){const safe=dogShelterTarget(node,dogRuntime.hazardMode);dogApplyPosition(node,safe.x,safe.bottom);node.classList.toggle('dog-shelter-flood',dogRuntime.hazardMode==='flood');node.classList.toggle('dog-shelter-house',dogRuntime.hazardMode==='shelter');{const focus=dogHazardFocusX(hazardKeys),faceRight=focus>safe.x;node.dataset.direction=faceRight?'right':'left';node.classList.toggle('dog-facing-right',faceRight);node.classList.toggle('dog-facing-left',!faceRight);dogSetShelterFacing(node,faceRight);}dogContinuity.lastHazardMode=dogRuntime.hazardMode;dogSetState(node,'shelter');}else{node.classList.remove('dog-shelter-flood','dog-shelter-house');const bucket=Math.abs(Number(source?._pi3StaticSceneBucket)||0),states=['sit','rest','sleep','rest'];dogSetState(node,states[bucket%states.length]);}return;}dogStartWatchdog(node,source,birdsPresent,serial,hazardKeys);if(dogRuntime.hazardMode==='shelter'||dogRuntime.hazardMode==='flood'){dogNextState(node,source,birdsPresent,serial,hazardKeys);return;}if(resumeFromHazard){dogRecoverFromHazard(node,source,birdsPresent,serial,hazardKeys);return;}dogContinuity.lastHazardMode=dogRuntime.hazardMode;dogSetState(node,'sniff');dogRuntime.timer=setTimeout(()=>dogForceVisibleWalk(node,source,birdsPresent,serial,hazardKeys),Math.round(rand(700,1300)));}
 function appendDogCompanion(frag,source,counts=null,reducedMotion=false,hazardKeys=[]){if(source.weatherDogCompanion!==true){stopDogRuntime();return false;}const breed=DOG_BREEDS.has(source.weatherDogBreed)?source.weatherDogBreed:'labrador',coat=dogVariantKey(breed,source.weatherDogVariant||source.weatherDogLabradorCoat),accessory=dogAccessorySettings(source),size=sceneryClamp(source.weatherDogSize,60,160,100)/100,opacity=sceneryClamp(source.weatherDogOpacity,20,100,100)/100,birds=Number(counts?.birds||0)+Number(counts?.owls||0),dog=document.createElement('span');dog.dataset.strideHeight=String(125-dogBreedProfile(breed).body[1]);dog.className=`weather-fx-dog weather-fx-dog-v2 weather-fx-dog-${breed}${breed==='labrador'?` weather-fx-dog-lab-${coat}`:''} dog-accessory-${accessory.type}`;dog.dataset.breed=breed;dog.dataset.family=dogBreedProfile(breed).family;dog.dataset.breedSignature=dogBreedSignature(breed,coat);dog.dataset.coat=coat;dog.dataset.variant=coat;dog.dataset.accessory=accessory.type;dog.dataset.accessoryColor=accessory.color;dog.dataset.collar=accessory.type==='none'?'none':(accessory.type==='bandana'?'bandana':'custom');dog.style.setProperty('--dog-size',size.toFixed(2));dog.style.setProperty('--dog-opacity',opacity.toFixed(2));dog.innerHTML=dogSvgMarkup(breed,coat,accessory.type,accessory.color);const hazardMode=dogHazardMode(hazardKeys),sleeping=hazardMode!=='flood'&&dogBedtime(source);
- dog.dataset.bedtime=sleeping?'yes':'no';
- if(sleeping||hazardMode==='shelter'){const house=document.createElement('span');house.className='dogv2-doghouse';house.innerHTML=`<i class="dogv2-doghouse-back"></i><span class="dogv2-house-head">${dogShelterHeadSvg(breed,coat,accessory.type,accessory.color,sleeping)}</span><i class="dogv2-doghouse-front"></i>`;dog.appendChild(house);}if(hazardMode==='flood'){const floaty=document.createElement('span');floaty.className='dogv2-floaty';dog.appendChild(floaty);}const bed=document.createElement('span');bed.className='dogv2-bed';bed.innerHTML='<i class="dogv2-bed-cushion"></i><i class="dogv2-bed-rim"></i>';dog.appendChild(bed);const ball=document.createElement('b');ball.className='dogv2-ball';dog.appendChild(ball);const sleep=document.createElement('em');sleep.className='dogv2-sleep';sleep.innerHTML='<i class="dogv2-z dogv2-z-a">z</i><i class="dogv2-z dogv2-z-b">z</i><i class="dogv2-z dogv2-z-c">z</i>';dog.appendChild(sleep);const dirt=document.createElement('span');dirt.className='dogv2-dirt';dog.appendChild(dirt);frag.appendChild(dog);requestAnimationFrame(()=>{if(dog.isConnected!==false)startDogRuntime(dog,source,birds>0,reducedMotion||dogReducedMotion(source),hazardKeys);});return true;}
+ dog.dataset.bedtime=sleeping?'yes':'no';dog.classList.toggle('dog-still',!!(reducedMotion||source._pi3StaticScene||dogReducedMotion(source)));
+ if(sleeping||hazardMode==='shelter'){const house=document.createElement('span');house.className='dogv2-doghouse';house.innerHTML=dogHouseSvg(breed,coat,accessory.type,accessory.color,sleeping);dog.appendChild(house);}if(hazardMode==='flood'){const floaty=document.createElement('span');floaty.className='dogv2-floaty';dog.appendChild(floaty);}const bed=document.createElement('span');bed.className='dogv2-bed';bed.innerHTML='<i class="dogv2-bed-cushion"></i><i class="dogv2-bed-rim"></i>';dog.appendChild(bed);const ball=document.createElement('b');ball.className='dogv2-ball';dog.appendChild(ball);const sleep=document.createElement('em');sleep.className='dogv2-sleep';sleep.innerHTML='<i class="dogv2-z dogv2-z-a">z</i><i class="dogv2-z dogv2-z-b">z</i><i class="dogv2-z dogv2-z-c">z</i>';dog.appendChild(sleep);const dirt=document.createElement('span');dirt.className='dogv2-dirt';dog.appendChild(dirt);frag.appendChild(dog);requestAnimationFrame(()=>{if(dog.isConnected!==false)startDogRuntime(dog,source,birds>0,reducedMotion||dogReducedMotion(source),hazardKeys);});return true;}
 function holidayLocalDate(now=new Date()){return new Date(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate(),12));}
 function nthWeekday(year,month,weekday,n){const d=new Date(Date.UTC(year,month-1,1,12)),delta=(weekday-d.getUTCDay()+7)%7;return 1+delta+(n-1)*7;}
 function lastWeekday(year,month,weekday){const d=new Date(Date.UTC(year,month,0,12));return d.getUTCDate()-((d.getUTCDay()-weekday+7)%7);}
@@ -1380,7 +1383,7 @@ function watchBedtime(source,active){
   const sleeping=sceneryApi.dogBedtime(source);
   performanceApi.startManagedInterval(key,()=>{
     if(sceneryApi.dogBedtime(source)!==sleeping)refreshWeatherEffects();
-  },60000,{initialDelay:60000-Date.now()%60000,resumeOnVisible:true});
+  },60000,{initialDelayMs:60000-Date.now()%60000,resumeOnVisible:true});
 }
 function applyWeatherEffects(data=configApi.wxData,source=null){
   const host=document.getElementById('weather-effects-overlay');if(!host)return;
@@ -1477,19 +1480,14 @@ function syncAlertRuntimeStateFromForm(){
   };
   return configApi.alertRuntimeState;
 }
-function currentAlertMotionSpeed(){
-  return effectiveAlertRuntimeState().speed;
-}
+function currentAlertMotionSpeed(){return effectiveAlertRuntimeState().speed;}
 function previewAlertMotionSpeed(value){
   const speed=Math.min(120,Math.max(4,Number(value)||36));
   const out=document.getElementById('s-alert-motion-speed-value');
   if(out)out.textContent=speed+' px/s';
   if(configApi.alertRuntimeState)configApi.alertRuntimeState.speed=speed;
 }
-function handleAlertMotionChange(){
-  syncAlertRuntimeStateFromForm();
-  restartAlertScroller();
-}
+function handleAlertMotionChange(){syncAlertRuntimeStateFromForm();restartAlertScroller();}
 function previewAlertTestFullScreen(){
   const test=document.getElementById('s-alert-test');
   if(test&&!test.checked)test.checked=true;
@@ -1546,12 +1544,9 @@ function normalizeNwsAlerts(data){
     const p=feature?.properties||{};
     return {
       id:feature?.id||p.id||'nws-'+i,location:String(cfg.lat)+','+cfg.lon,
-      event:p.event||'Weather Alert',
-      severity:p.severity||'Unknown',
-      headline:p.headline||'',
+      event:p.event||'Weather Alert',severity:p.severity||'Unknown',headline:p.headline||'',
       description:p.description||'',instruction:p.instruction||'',
-      areaDesc:p.areaDesc||'',
-      senderName:p.senderName||'National Weather Service',
+      areaDesc:p.areaDesc||'',senderName:p.senderName||'National Weather Service',
       expires:p.ends||p.expires||'',ends:p.ends||'',productExpires:p.expires||'',sent:p.sent||'',messageType:p.messageType||'',
       test:false
     };
@@ -1569,7 +1564,7 @@ function alertDisplayCopy(a){
   if(instruction&&!parts.includes(instruction))parts.push('Instructions\n'+instruction);
   return {title,detail:parts.join('\n\n')||'No further details were included in this bulletin.'};
 }
-function alertCardHtml(a){
+function alertCardHtml(a,single=false){
   const sev=String(a.severity||'Unknown').toLowerCase();
   const safeSev=['extreme','severe','moderate','minor'].includes(sev)?sev:'severe';
   const {title,detail}=alertDisplayCopy(a);
@@ -1581,8 +1576,8 @@ function alertCardHtml(a){
     <div class="alert-icon">!</div>
     <div class="alert-content">
       <div class="alert-head"><div class="alert-title">${a.stale?'Last known · ':''}${esc(title)}</div><div class="alert-expiry">${expires?timeLabel+esc(expires):''}</div></div>
-      <div class="alert-text">${esc(detail)}</div>
-      <div class="alert-meta">${esc(meta)}</div>
+      ${single?'<div class="alert-window"><div class="alert-roll"><div class="alert-copy">':''}<div class="alert-text">${esc(detail)}</div>
+      <div class="alert-meta">${esc(meta)}</div>${single?'</div></div></div>':''}
     </div>
   </section>`;
 }
@@ -1590,41 +1585,43 @@ let alertGeneration=0,alertObserver=null,alertExpiryTimer=null;
 function alertDeadline(alert){
   return Math.min(...[alert.ends,alert.productExpires,alert.expires].map(v=>Date.parse(v)).filter(Number.isFinite));
 }
-function activeBulletins(alerts,now=Date.now()){
-  return alerts.filter(a=>a.test||alertDeadline(a)>now);
+function activeBulletins(alerts,now=Date.now()){return alerts.filter(a=>a.test||alertDeadline(a)>now);}
+function bulletinFlow(){
+  const root=document.getElementById('alert-track'),windowEl=root?.dataset?.single==='1'?root.querySelector('.alert-window'):null;
+  return windowEl?{viewport:windowEl,track:windowEl.querySelector('.alert-roll'),single:true}:{viewport:document.getElementById('alert-viewport'),track:root,single:false};
 }
 function stopAlertScroller(){
   alertGeneration++;
   if(configApi.alertScrollTimer){clearInterval(configApi.alertScrollTimer);configApi.alertScrollTimer=null;}
   if(configApi.alertScrollRaf){cancelAnimationFrame(configApi.alertScrollRaf);configApi.alertScrollRaf=null;}
   configApi.alertScrollIndex=0; configApi.alertLoopHeight=0; configApi.alertLastFrame=0;
-  const track=document.getElementById('alert-track');
+  const {track,viewport}=bulletinFlow();
   if(track){
     track.querySelectorAll('.alert-clone').forEach(el=>el.remove());
     track.style.transform='';
     track.style.willChange='';
   }
-  const viewport=document.getElementById('alert-viewport');
   if(viewport){viewport.style.scrollBehavior='auto';viewport.scrollTop=0;}
 }
 function getAlertScrollPositions(){
-  const viewport=document.getElementById('alert-viewport');
-  const cards=[...document.querySelectorAll('#alert-track .alert-card:not(.alert-clone)')];
+  const {viewport,single,track}=bulletinFlow();
+  const cards=single?[track]:[...document.querySelectorAll('#alert-track .alert-card:not(.alert-clone)')];
   if(!viewport||!cards.length||!viewport.clientHeight)return [0];
-  const max=Math.max(0,viewport.scrollHeight-viewport.clientHeight),positions=[0],stride=Math.max(1,Math.floor(viewport.clientHeight*.75));
+  const height=viewport.clientHeight,max=Math.max(0,viewport.scrollHeight-height),positions=[0];
+  const line=single?parseFloat(getComputedStyle(track.querySelector('.alert-text')).lineHeight)||0:0;
+  const stride=Math.max(1,Math.floor(Math.min(height*.75,Math.max(height*.45,height-line))));
   for(let i=0;i<cards.length;i++){
     const start=positions.at(-1),next=Math.min(max,cards[i+1]?.offsetTop??max),distance=next-start;
-    const pages=distance<=viewport.clientHeight?1:Math.ceil(distance/stride);
+    const pages=!single&&distance<=height?1:Math.ceil(distance/stride);
     for(let j=1;j<=pages&&distance>0;j++)positions.push(start+Math.round(distance*j/pages));
     if(next===max)break;
   }
   return positions;
 }
 function startContinuousAlertScroll(){
-  const viewport=document.getElementById('alert-viewport');
-  const track=document.getElementById('alert-track');
+  const {viewport,track,single}=bulletinFlow();
   if(!viewport||!track)return;
-  const originals=[...track.querySelectorAll('.alert-card:not(.alert-clone)')];
+  const originals=[...track.querySelectorAll(single?'.alert-copy:not(.alert-clone)':'.alert-card:not(.alert-clone)')];
   if(!originals.length||track.scrollHeight<=viewport.clientHeight+2)return;
   let firstClone=null;
   for(const card of originals){
@@ -1658,28 +1655,35 @@ function startContinuousAlertScroll(){
   configApi.alertScrollRaf=requestAnimationFrame(frame);
 }
 function restartAlertScroller(){
-  const viewport=document.getElementById('alert-viewport'),track=document.getElementById('alert-track');
+  const {viewport,track,single}=bulletinFlow();
   if(!viewport||!track)return;
   const previous=viewport.scrollTop;
   stopAlertScroller();
   const generation=alertGeneration;
   requestAnimationFrame(()=>{
-    if(generation!==alertGeneration||!viewport.clientHeight)return;
+    if(generation!==alertGeneration)return;
+    if(single){
+      const content=viewport.parentElement,head=content.querySelector('.alert-head'),copy=track.firstElementChild;
+      if(head&&copy){
+        const room=viewport.clientHeight+(head.parentElement===content?head.offsetHeight+4:0);
+        const parent=room-head.offsetHeight>=Math.max(40,(parseFloat(getComputedStyle(copy.querySelector('.alert-text')).lineHeight)||0)*1.85)?content:copy;
+        if(head.parentElement!==parent)parent.prepend(head);
+      }
+    }
+    if(!viewport.clientHeight)return;
     const state=effectiveAlertRuntimeState();
     const manual=state.mode==='static'||document.documentElement.classList.contains('ld-reduce-motion');
     viewport.classList.toggle('alert-manual',manual);
+    if(single){viewport.tabIndex=manual?0:-1;viewport.setAttribute('aria-label','Bulletin details');}
     if(manual){viewport.scrollTop=previous;return;}
     if(track.scrollHeight<=viewport.clientHeight+2)return;
-    if(state.mode==='continuous'){
-      startContinuousAlertScroll();
-      return;
-    }
+    if(state.mode==='continuous'){startContinuousAlertScroll();return;}
     viewport.style.scrollBehavior='smooth';
     const positions=getAlertScrollPositions();
     if(positions.length<=1)return;
     configApi.alertScrollTimer=setInterval(()=>{
       configApi.alertScrollIndex=(configApi.alertScrollIndex+1)%positions.length;
-      viewport.scrollTo({top:positions[configApi.alertScrollIndex],behavior:'smooth'});
+      viewport.scrollTo({top:positions[configApi.alertScrollIndex],behavior:configApi.alertScrollIndex?'smooth':'instant'});
     },Math.max(3,state.delay||8)*1000);
   });
 }
@@ -1699,23 +1703,22 @@ function renderWeatherAlerts(alerts){
   const previewAlert={id:'arrange-preview-alert',event:'Weather Alert',severity:'Severe',headline:'Arrange preview — alert appearance and placement',areaDesc:'Physical display preview',senderName:'LibreDisplay',expires:'',description:'Preview alert used only while arranging the physical display.'};
   const displayAlerts=configApi.activeWeatherAlerts.length?configApi.activeWeatherAlerts:(globalThis.LAYOUT_PREVIEW_MODE?[previewAlert]:[]);
   if(LibreDisplayRuntime.getModule('bootstrap').PAGE_PARAMS.get('nativeLive')==='1'&&window.frameElement?.id==='ld-native-live-frame')window.frameElement.classList.toggle('ld-alert-interactive',displayAlerts.length>0);
-  const markup=displayAlerts.map(alertCardHtml).join('');
+  const single=displayAlerts.length===1,markup=displayAlerts.map(a=>alertCardHtml(a,single)).join('');
   if(markup&&track.ldAlertMarkup===markup&&zone.classList.contains('show')){ensureAlertMotionRunning();return;}
   const reader=document.getElementById('bulletin-reader');
   if(reader?.open===true)reader.close();
   stopAlertScroller();track.ldAlertMarkup=markup;
   if(alertObserver)alertObserver.disconnect();
-  if(!displayAlerts.length){
-    track.innerHTML='';
-    zone.classList.remove('show');
-    return;
-  }
+  zone.classList.toggle('alert-single',single);track.dataset.single=single?'1':'0';
+  const outer=document.getElementById('alert-viewport');
+  if(outer){outer.classList.remove('alert-manual');outer.scrollTop=0;outer.tabIndex=single?-1:0;}
+  if(!displayAlerts.length){track.innerHTML='';zone.classList.remove('show');return;}
   track.innerHTML=markup;
   if(typeof ResizeObserver==='function'){
     let measured=false;
     alertObserver=new ResizeObserver(()=>{if(measured)restartAlertScroller();measured=true;});
     alertObserver.observe(track);
-    for(const card of track.querySelectorAll('.alert-card'))alertObserver.observe(card);
+    for(const card of track.querySelectorAll('.alert-card,.alert-copy,.alert-head'))alertObserver.observe(card);
   }
   zone.classList.add('show');
   const reapplyAlertPartGeometry=()=>{try{LibreDisplayRuntime.getModule('layout').applyBuiltInPartFlowOffsets?.(cfg);}catch(_e){}};
