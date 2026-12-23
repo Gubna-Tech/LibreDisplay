@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Collect a privacy-safe LibreDisplay hardware/browser soak report.
-
-Run this on the LibreDisplay host while the kiosk is open. It samples the same
-local system-health payload used by Settings, so no owner token, private feed
-URL, coordinates, credentials, or browser history are written to the report.
-
-Extended checks use an append-only journal so deliberate reboots or power
-cycles do not discard the soak. Re-run the same command with --resume after the
-host returns to continue the original wall-clock test window.
-"""
 
 import argparse
 import json

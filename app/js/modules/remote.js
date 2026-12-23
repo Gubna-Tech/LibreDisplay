@@ -270,18 +270,24 @@ async function clearOfflineCache(){
     setTimeout(loadCacheStatus,500);
   }catch(e){if(el){el.style.display='block';el.textContent='Could not clear the offline cache: '+e.message;}}
 }
+let configPollSerial=0;
+function configPollingPaused(setupOpen){
+  return document.hidden||layoutEditorActive||remoteLayoutProxyActive||document.getElementById('remote-layout-preview-shell')?.classList.contains('show')||
+    (setupOpen&&(!bootstrapApi.REMOTE_SETTINGS_MODE||LibreDisplayRuntime.getModule('system').settingsDirty||LibreDisplayRuntime.getModule('settings').settingsPreviewMode));
+}
 async function pollServerConfig(options={}){
   const force=options?.force===true;
-  if(!force&&document.hidden)return false;
   const configWasAvailable=configApi.serverConfigAvailable;
   const setup=document.getElementById('setup');
-  const setupOpen=!!setup&&!setup.classList.contains('hidden');
-  if(!force&&(layoutEditorActive||remoteLayoutProxyActive||document.getElementById('remote-layout-preview-shell')?.classList.contains('show')))return false;
-  if(!force&&setupOpen&&(!bootstrapApi.REMOTE_SETTINGS_MODE||LibreDisplayRuntime.getModule('system').settingsDirty||LibreDisplayRuntime.getModule('settings').settingsPreviewMode))return false;
+  const settingsOpen=()=>!!setup&&!setup.classList.contains('hidden');
+  if(!force&&configPollingPaused(settingsOpen()))return false;
+  const serial=++configPollSerial,initialVersion=cfg?._savedAt;
   try{
     const res=await resilientFetch(serverPath('/api/config'),{cache:'no-store'});
     if(!res.ok)return false;
-    const data=await res.json();configApi.serverConfigAvailable=true;configApi.serverConfigLastError='';
+    const data=await res.json(),setupOpen=settingsOpen();
+    if(serial!==configPollSerial||initialVersion!==(cfg?._savedAt)||(!force&&configPollingPaused(setupOpen)))return false;
+    configApi.serverConfigAvailable=true;configApi.serverConfigLastError='';
     const remote=data?.config;
     const remoteSaved=Number(remote?._savedAt||data?.savedAt||0);
     const localSaved=Number(cfg?._savedAt||0);
@@ -296,7 +302,7 @@ async function pollServerConfig(options={}){
       window.__uiPreviewCfg=null;
       applySettings();
       if(setupOpen&&bootstrapApi.REMOTE_SETTINGS_MODE&&!LibreDisplayRuntime.getModule('system').settingsDirty){
-        setTimeout(()=>{openSetup(false);setTimeout(ensureAlertMotionRunning,120);},0);
+        setTimeout(()=>{if(serial===configPollSerial&&settingsOpen()&&!configPollingPaused(true))openSetup(false);setTimeout(ensureAlertMotionRunning,120);},0);
       }else{
         setTimeout(ensureAlertMotionRunning,120);
       }

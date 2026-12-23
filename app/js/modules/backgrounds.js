@@ -474,8 +474,8 @@ function addCurrentMediaFolder(){
 async function loadFolderBackgrounds(paths=cfg.mediaFolders,recursive=cfg.mediaRecursive,motionEnabled=cfg.backgroundMotionEnabled){
   paths=[...new Set((paths||[]).map(x=>String(x||'').trim()).filter(Boolean))].slice(0,32);
   if(!paths.length){setBackgroundStatus('Add at least one local or mounted NAS picture folder.',true);return;}
+  const sourceSerial=++configApi.bgSourceSerial;
   try{
-    const sourceSerial=++configApi.bgSourceSerial;
     if(bgTimer){clearInterval(bgTimer);bgTimer=null;}
     clearBackgroundPrepared(true);
     configApi.bgImages=[];configApi.bgSourceImages=[];configApi.bgIdx=0;configApi.bgLastUrl='';
@@ -497,7 +497,7 @@ async function loadFolderBackgrounds(paths=cfg.mediaFolders,recursive=cfg.mediaR
     const shown=await showBg(configApi.bgIdx,0,sourceSerial);
     if(sourceSerial===configApi.bgSourceSerial){if(!shown)scheduleBackgroundRecovery('folder image load failed');scheduleBackgroundRotation();scheduleBackgroundCacheFill(configApi.bgImages);}
   }catch(e){
-    if(await restoreBackgroundsFromOfflineCache())return;
+    if(sourceSerial!==configApi.bgSourceSerial||await restoreBackgroundsFromOfflineCache()||sourceSerial!==configApi.bgSourceSerial)return;
     console.warn('folder background error',e);
     setBackgroundStatus('Folder background error: '+(e?.message||String(e))+' · retrying automatically',true);
     scheduleBackgroundRecovery('folder scan failed');
@@ -690,10 +690,13 @@ function stockSearchTerm(category=cfg.stockCategory,custom=cfg.stockQuery){
   const q=String(custom||'').trim();
   return c==='custom'?(q||'nature'):c;
 }
+let stockRequest=null;
 async function loadStockBackground(category=cfg.stockCategory,custom=cfg.stockQuery,resolution=cfg.stockResolution){
-  if(configApi.stockFetchInFlight)return;
-  configApi.stockFetchInFlight=true;
+  const key=JSON.stringify([category,custom,resolution]);
+  if(stockRequest?.key===key&&stockRequest.serial===configApi.bgSourceSerial)return;
   const sourceSerial=++configApi.bgSourceSerial;
+  stockRequest={key,serial:sourceSerial};
+  configApi.stockFetchInFlight=true;
   try{
     if(bgTimer){clearInterval(bgTimer);bgTimer=null;}
     clearBackgroundPrepared(true);
@@ -722,18 +725,19 @@ async function loadStockBackground(category=cfg.stockCategory,custom=cfg.stockQu
     if(!shown){scheduleBackgroundRecovery('stock image load failed');return;}
     setBackgroundStatus(`Stock background · ${query} · ${w}×${h} requested · ${cfg.photoIntervalSec?formatBackgroundInterval(cfg.photoIntervalSec):'rotation off'}`);
   }catch(e){
+    if(sourceSerial!==configApi.bgSourceSerial)return;
     console.warn('stock background error',e);
     setBackgroundStatus('Stock background error: '+(e?.message||String(e))+' · retrying automatically',true);
     scheduleBackgroundRecovery('stock provider failed');
   }finally{
-    configApi.stockFetchInFlight=false;
+    if(stockRequest?.serial===sourceSerial){stockRequest=null;configApi.stockFetchInFlight=false;}
     if(sourceSerial===configApi.bgSourceSerial)scheduleBackgroundRotation();
   }
 }
 async function loadPhotos(albumUrl){
   if(!albumUrl){setBackgroundStatus('No Google Photos album configured.');return;}
+  const sourceSerial=++configApi.bgSourceSerial;
   try{
-    const sourceSerial=++configApi.bgSourceSerial;
     if(bgTimer){clearInterval(bgTimer);bgTimer=null;}
     clearBackgroundPrepared(true);
     configApi.bgImages=[];configApi.bgSourceImages=[];configApi.bgIdx=0;configApi.bgLastUrl='';
@@ -747,6 +751,7 @@ async function loadPhotos(albumUrl){
     }
     let album;try{album=await extractAllGooglePhotoUrls(html);}
     catch(error){
+      if(sourceSerial!==configApi.bgSourceSerial)return;
       if(!firstPage.length)throw error;
       console.warn('Google Photos continuation unavailable; displaying first page',error);album={urls:firstPage,paginated:false,pages:1,limitReached:false,partial:true};
       scheduleGoogleProviderRecovery(albumUrl);
@@ -766,8 +771,9 @@ async function loadPhotos(albumUrl){
     if(!visibleBackgroundReady()&&!backgroundRecoveryPending())await showBg(configApi.bgIdx,0,sourceSerial);
     if(sourceSerial===configApi.bgSourceSerial){if(!visibleBackgroundReady())scheduleBackgroundRecovery('album photos unavailable');scheduleBackgroundRotation();scheduleBackgroundCacheFill(configApi.bgImages);if(googleProviderCacheStale(albumUrl))scheduleGoogleProviderRecovery(albumUrl);else stopGoogleProviderRecovery();}
   }catch(e){
+    if(sourceSerial!==configApi.bgSourceSerial)return;
     if(googleProviderCacheStale(albumUrl))scheduleGoogleProviderRecovery(albumUrl);
-    if(await restoreBackgroundsFromOfflineCache())return;
+    if(sourceSerial!==configApi.bgSourceSerial||await restoreBackgroundsFromOfflineCache()||sourceSerial!==configApi.bgSourceSerial)return;
     console.warn('photos err',e);
     setBackgroundStatus('Background error: '+(e?.message||String(e))+' · retrying automatically',true);
     scheduleBackgroundRecovery('Google album load failed');

@@ -391,9 +391,9 @@ if [ "$NO_REBOOT" -eq 1 ]; then
 else
   printf 'Rebooting to start the updated release...\n'
   if [ "${helper_ready:-0}" -eq 1 ] && sudo -n "$PRIV_HELPER" reboot; then
-    : # Reboot initiated; the off-tree bridge completes or reverts the update.
+    :
   elif [ "${helper_ready:-0}" -ne 1 ] && sudo reboot; then
-    : # Legacy privileged helper path.
+    :
   else
     printf 'Automatic reboot unavailable; restarting the server through protected recovery. Reboot the kiosk when practical.\n' >&2
     DASHBOARD_NO_BROWSER=1 nohup /bin/sh "$HOME/libredisplay-recovery/launch.sh" >>"$DATA_DIR/start.log" 2>&1 </dev/null &

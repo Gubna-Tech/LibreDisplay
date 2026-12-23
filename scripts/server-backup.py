@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""LibreDisplay sensitive server backup/restore.
-
-The archive is deliberately unencrypted so it can be restored with Python's
-standard library on a clean Pi. It is therefore marked sensitive, written with
-0600 permissions, and contains checksums for every payload file.
-"""
 from __future__ import annotations
 
 import argparse
@@ -79,6 +73,10 @@ def safe_rel(value: str) -> PurePosixPath:
     return p
 
 
+def raise_walk_error(error):
+    raise error
+
+
 def iter_regular_files(root: Path, prefix: str, *, skip_top=None, skip_files=None, skip_symlink_rel=None):
     if not root.exists():
         return
@@ -87,7 +85,7 @@ def iter_regular_files(root: Path, prefix: str, *, skip_top=None, skip_files=Non
     skip_symlink_rel = {str(value) for value in (skip_symlink_rel or ())}
     skip_files = {str(value) for value in (skip_files or ())}
     count = 0
-    for current, dirs, files in os.walk(root, followlinks=False):
+    for current, dirs, files in os.walk(root, followlinks=False, onerror=raise_walk_error):
         cur = Path(current)
         rel_dir = cur.relative_to(root)
         if rel_dir == Path(".") and skip_top:
@@ -207,13 +205,16 @@ def backup(args) -> int:
         "files": [],
     }
 
-    tmp = dest.with_name(dest.name + f".tmp-{os.getpid()}")
+    fd, temp_name = tempfile.mkstemp(prefix=".libredisplay-backup-", dir=str(dest.parent))
+    os.close(fd)
+    tmp = Path(temp_name)
     try:
         with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=True) as zf:
             for src, rel in all_sources:
                 rel_str = rel.as_posix()
                 st = src.stat()
-                info = zipfile.ZipInfo(rel_str, date_time=dt.datetime.fromtimestamp(st.st_mtime).timetuple()[:6])
+                modified = dt.datetime.fromtimestamp(st.st_mtime).timetuple()[:6]
+                info = zipfile.ZipInfo(rel_str, date_time=max((1980, 1, 1, 0, 0, 0), min(modified, (2107, 12, 31, 23, 59, 58))))
                 info.compress_type = zipfile.ZIP_DEFLATED
                 info.external_attr = (stat.S_IFREG | (st.st_mode & 0o777)) << 16
                 digest = hashlib.sha256()
@@ -448,16 +449,6 @@ def restore_host_state(payload: Path):
             shutil.rmtree(host_backup, ignore_errors=True)
 
 
-def replace_tree(src: Path, dst: Path, rollback_root: Path):
-    backup = rollback_root / dst.name
-    if dst.exists():
-        os.replace(dst, backup)
-    if src.exists():
-        os.replace(src, dst)
-    else:
-        dst.mkdir(parents=True, exist_ok=True)
-
-
 def restore(args) -> int:
     archive = Path(args.archive).expanduser().resolve()
     if not archive.is_file():
@@ -487,37 +478,42 @@ def restore(args) -> int:
 
             rollback = Path(tempfile.mkdtemp(prefix=".restore-rollback-", dir=str(PROJECT_ROOT)))
             os.chmod(rollback, 0o700)
-            env_dst = PROJECT_ROOT / ".env"
-            env_existed = env_dst.exists()
+            changed = []
+            preserve = False
             try:
-                replace_tree(payload / "data", PROJECT_ROOT / "data", rollback)
-                replace_tree(payload / "media", PROJECT_ROOT / "media", rollback)
-                replace_tree(payload / "plugins", PROJECT_ROOT / "plugins", rollback)
-                env_src = payload / "project" / ".env"
-                if env_dst.exists():
-                    shutil.copy2(env_dst, rollback / ".env")
-                if env_src.exists():
-                    shutil.copy2(env_src, env_dst)
-                    os.chmod(env_dst, 0o600)
-                elif env_dst.exists():
-                    env_dst.unlink()
-                restore_host_state(payload)
-            except Exception:
-                for name in ("data", "media", "plugins"):
+                for name in ("data", "media", "plugins", ".env"):
                     dst = PROJECT_ROOT / name
-                    old = rollback / name
-                    if dst.exists():
-                        shutil.rmtree(dst)
-                    if old.exists():
-                        os.replace(old, dst)
-                old_env = rollback / ".env"
-                if old_env.exists():
-                    shutil.copy2(old_env, env_dst)
-                elif not env_existed:
-                    env_dst.unlink(missing_ok=True)
+                    src = payload / "project" / name if name == ".env" else payload / name
+                    if dst.is_symlink() or dst.is_mount():
+                        raise ValueError(f"Cannot replace a mounted or linked restore destination: {dst}")
+                    previous = rollback / name if dst.exists() else None
+                    if previous is not None:
+                        os.replace(dst, previous)
+                    changed.append((dst, previous))
+                    if src.exists():
+                        os.replace(src, dst)
+                        if name == ".env":
+                            os.chmod(dst, 0o600)
+                    elif name != ".env":
+                        dst.mkdir()
+                restore_host_state(payload)
+            except BaseException as error:
+                preserve = True
+                failures = []
+                for dst, previous in reversed(changed):
+                    try:
+                        if dst.exists():
+                            os.replace(dst, rollback / ("incoming-" + dst.name))
+                        if previous is not None:
+                            os.replace(previous, dst)
+                    except OSError as failure:
+                        failures.append(f"{dst.name} ({failure})")
+                if failures:
+                    raise RuntimeError(f"Restore recovery incomplete for {', '.join(failures)}. Recovery files remain in {rollback}") from error
+                preserve = False
                 raise
             finally:
-                if rollback.exists():
+                if not preserve:
                     shutil.rmtree(rollback, ignore_errors=True)
 
     print(f"LibreDisplay backup restored: {archive}")

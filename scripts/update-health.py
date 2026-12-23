@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Exercise the installed dashboard in an isolated local process before committing an update."""
 from __future__ import annotations
 import argparse
 import json
@@ -66,7 +65,7 @@ def probe(release: Path, timeout: float = 30.0) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description='Exercise the installed dashboard in an isolated local process before committing an update.')
     parser.add_argument("--release", required=True, type=Path)
     parser.add_argument("--timeout", type=float, default=30.0)
     args = parser.parse_args()

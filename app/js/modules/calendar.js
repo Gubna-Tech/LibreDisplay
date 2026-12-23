@@ -586,12 +586,12 @@ const {uiCfg,fetchRemoteText,resilientFetch,esc}=LibreDisplayRuntime.getModule('
 const integrationsApi=LibreDisplayRuntime.getModule('integrations');
 const weatherApi=LibreDisplayRuntime.getModule('weather');
 const {fmtTime,parseICS,normalizeCalendarUrl,expandCalendarFeed}=LibreDisplayRuntime.getModule('calendar');
-let calStatuses=[];
+let calStatuses=[],calendarRequest=0;
 const calendarFeedCache=new Map();
 let calendarAddonEventCache={key:'',events:[]};
 const calendarRuntime={fetches:0,cacheHits:0,parseRuns:0,expandRuns:0,lastParseMs:0,maxParseMs:0,lastExpandMs:0,maxExpandMs:0,lastRenderMs:0,maxRenderMs:0,lastRefreshMs:0,maxRefreshMs:0,lastFeedLabel:'',lastFeedRevision:'',lastEventCount:0};
 function calendarRuntimeSnapshot(){return {...calendarRuntime,feedCacheEntries:calendarFeedCache.size,addonCacheReady:!!calendarAddonEventCache.key};}
-function calendarFeedCacheKey(cal,url,calIdx){return String(cal?.id||url||('calendar-'+calIdx));}
+function calendarFeedCacheKey(cal,url,calIdx){return JSON.stringify([calIdx,cal?.id||'',url]);}
 function calendarAddonCacheKey(referenceDate=null){const d=referenceDate instanceof Date?referenceDate:new Date(),day=[d.getFullYear(),d.getMonth()+1,d.getDate()].join('-');return day+'|'+JSON.stringify([!!cfg.calendarAddonsEnabled,!!cfg.calendarAddonCivicUS,!!cfg.calendarAddonChristian,!!cfg.calendarAddonJewish,!!cfg.calendarAddonIslamic,!!cfg.calendarAddonAstronomy,!!cfg.calendarAddonCultural,cfg.calendarAddonCategorySettings||{},cfg.calendarAddonItemSettings||{},cfg.calendarAddonPassoverDays===7?7:8]);}
 function updateCalStatusUI(){
   const el=document.getElementById('cal-status');
@@ -616,7 +616,7 @@ function updateCalStatusUI(){
   }).join('<br>');
 }
 async function fetchCal(cal,calIdx,{preferFormUrl=false}={}){
-  const label=cal?.label||`Calendar ${calIdx+1}`;
+  const statuses=calStatuses,label=cal?.label||`Calendar ${calIdx+1}`;
   const url=normalizeCalendarUrl(cal?.url||'');
   const cacheKey=calendarFeedCacheKey(cal,url,calIdx);
   const now=new Date();now.setHours(0,0,0,0);
@@ -641,7 +641,7 @@ async function fetchCal(cal,calIdx,{preferFormUrl=false}={}){
       if(!res.ok){const msg=await res.text().catch(()=>res.statusText);throw new Error('Calendar source HTTP '+res.status+(msg?' — '+msg:''));}
       revision=String(res.headers.get('X-LibreDisplay-Calendar-Revision')||'');
       const cached=calendarFeedCache.get(cacheKey);
-      if(revision&&cached?.revision===revision&&cached?.rangeKey===rangeKey){calendarRuntime.cacheHits++;calendarRuntime.lastFeedRevision=revision;calStatuses[calIdx]={...cached.status,label,checkedAt:Date.now(),cached:true};updateCalStatusUI();return cached.events;}
+      if(revision&&cached?.revision===revision&&cached?.rangeKey===rangeKey){calendarRuntime.cacheHits++;calendarRuntime.lastFeedRevision=revision;statuses[calIdx]={...cached.status,label,checkedAt:Date.now(),cached:true};if(statuses===calStatuses)updateCalStatusUI();return cached.events;}
       calendarRuntime.lastFeedRevision=revision;
       text=await res.text();
     }else{
@@ -655,17 +655,17 @@ async function fetchCal(cal,calIdx,{preferFormUrl=false}={}){
     const expandStarted=performance.now(),expanded=expandCalendarFeed(parsed,rangeStart,cut,calIdx),expandMs=performance.now()-expandStarted;calendarRuntime.expandRuns++;calendarRuntime.lastExpandMs=Number(expandMs.toFixed(1));calendarRuntime.maxExpandMs=Math.max(calendarRuntime.maxExpandMs,calendarRuntime.lastExpandMs);
     const st=expanded.stats;
     const upcomingCount=expanded.events.filter(e=>(e.end||e.start)>=now).length;
-    calStatuses[calIdx]={
+    statuses[calIdx]={
       label,ok:true,raw:st.raw,upcoming:upcomingCount,
       recurring:st.recurring,overrides:st.overrides,multiDay:st.multiDay,
       timezones:st.timezones.size,warning:st.warnings.join('; '),checkedAt:Date.now(),parseMs:Number(parseMs.toFixed(1)),expandMs:Number(expandMs.toFixed(1))
     };
-    calendarFeedCache.set(cacheKey,{revision,rangeKey,events:expanded.events,status:{...calStatuses[calIdx],cached:false}});
-    updateCalStatusUI();
+    if(!preferFormUrl&&statuses===calStatuses)calendarFeedCache.set(cacheKey,{revision,rangeKey,events:expanded.events,status:{...statuses[calIdx],cached:false}});
+    if(statuses===calStatuses)updateCalStatusUI();
     return expanded.events;
   }catch(ex){
-    calStatuses[calIdx]={label,ok:false,error:String(ex?.message||ex),checkedAt:Date.now()};
-    updateCalStatusUI();
+    statuses[calIdx]={label,ok:false,error:String(ex?.message||ex),checkedAt:Date.now()};
+    if(statuses===calStatuses)updateCalStatusUI();
     console.warn('calendar error',label,ex);
     return [];
   }
@@ -758,13 +758,16 @@ function builtInCalendarEvents(referenceDate=null){
   const seen=new Set(),out=events.filter(e=>{const k=e.calendarAddonCategory+'|'+e.calendarAddonItem+'|'+e.start.toDateString();if(seen.has(k))return false;seen.add(k);return true;});if(!referenceDate)calendarAddonEventCache={key:cacheKey,events:out};return out;
 }
 async function loadCalendars(){
-  const refreshStarted=performance.now(),addons=builtInCalendarEvents();
+  const request=++calendarRequest,refreshStarted=performance.now(),addons=builtInCalendarEvents();
+  const keys=new Set((cfg.calendars||[]).map((cal,i)=>calendarFeedCacheKey(cal,normalizeCalendarUrl(cal.url||''),i)));
+  for(const key of calendarFeedCache.keys())if(!keys.has(key))calendarFeedCache.delete(key);
   if(!cfg.calendars||!cfg.calendars.length){calStatuses=[];updateCalStatusUI();renderCalendar(addons);updateSettingsOverview();return;}
   const active=cfg.calendars.map((c,i)=>({c,i})).filter(x=>x.c.enabled!==false);
   if(!active.length){calStatuses=cfg.calendars.map(c=>({label:c.label,disabled:true}));updateCalStatusUI();renderCalendar(addons);updateSettingsOverview();return;}
   calStatuses=cfg.calendars.map(c=>c.enabled===false?{label:c.label,disabled:true}:{label:c.label,pending:true});
   updateCalStatusUI();
   const results=await Promise.all(active.map(({c,i})=>fetchCal(c,i)));
+  if(request!==calendarRequest)return;
   const all=results.flat().concat(addons).sort((a,b)=>a.start-b.start||a.title.localeCompare(b.title));
   renderCalendar(all);
   updateSettingsOverview();

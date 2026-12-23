@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Create and restore private LibreDisplay pre-update rollback snapshots."""
 from __future__ import annotations
 
 import argparse

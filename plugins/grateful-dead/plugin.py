@@ -646,7 +646,7 @@ MANIFEST={"id":"grateful-dead",
                'type': 'textarea',
                'default': '',
                'section': 'Quotes',
-               'help': 'Optional lines: Member | Quote | Source URL. Keep quotes short and provide a source.'},
+               'help': 'Use one entry per line. Member | Quote | URL or Lyric: Song | Passage | URL. The URL is optional. A matching song title replaces its built-in excerpt.'},
               {'key': 'showFooter',
                'label': 'Show footer',
                'type': 'checkbox',
@@ -1042,7 +1042,7 @@ def _contextualize_quote_row(row):
     kind=str(out.get('kind') or 'quote')
     member=str(out.get('member') or '').strip()
     if kind=='lyric':
-        out['context']=LYRIC_CONTEXT.get(member) or f"This passage comes from {member}; the song title is kept visible so the excerpt stays connected to the larger narrative rather than reading like an isolated phrase."
+        out['context']=LYRIC_CONTEXT.get(member,'')
         out['contextLabel']='Passage context'
     else:
         topic=_quote_topic(out.get('quote'),out.get('source'),member)
@@ -2221,17 +2221,12 @@ def _custom_quotes(value):
         parts=[x.strip() for x in line.split('|',2)]
         if len(parts)<2 or not parts[0] or not parts[1]: continue
         url=parts[2] if len(parts)>2 and re.match(r'^https?://',parts[2],re.I) else ''
-        out.append({"key":"custom","kind":"quote","member":plain_text(parts[0],60),"quote":plain_text(parts[1],800),"source":"Personal quote pack","url":url})
+        label=re.sub(r'^lyric:\s*','',parts[0],flags=re.I)
+        if not label: continue
+        out.append({"key":"custom","kind":"lyric" if label!=parts[0] else "quote","member":plain_text(label,60),"quote":plain_text(parts[1],800),"source":"Personal quote pack","url":url})
     return out
 
 def _balanced_member_quote_rows(items,today,order):
-    """Round-robin the daily quote reel across represented members.
-
-    Catalog order remains literal for users who explicitly request it. Daily
-    shuffle first randomizes each member's own material, then rotates the
-    member starting point by date so no member permanently owns the first slot.
-    Unknown/custom member keys participate as their own buckets.
-    """
     items=list(items)
     if order=='catalog' or len(items)<2:
         return items
@@ -2261,19 +2256,31 @@ def _balanced_member_quote_rows(items,today,order):
 def _quote_word_count(value):
     return len(re.findall(r"\b[\w’'-]+\b",str(value or '')))
 
-LYRIC_COMPLETE_SHORT_ALLOWLIST={
-    'Touch of Grey',
-    "Truckin'",
-    'Deal',
-    'St. Stephen',
-    'Not Fade Away',
-    'Row Jimmy',
-    'Cosmic Charlie',
-    'Cream Puff War',
-    'Victim or the Crime',
-}
-
 CURATED_MEMBER_QUOTE_TEXTS={
+    'We fantasized about a different reality.',
+    'We concentrated on our own reality.',
+    "We don't respond to the press or television.",
+    "There are a lot of things that can't be preached.",
+    'I have no special place to guide anyone to.',
+    "I don't mind being a kind of guide.",
+    "Why should I know more than others about what's happening?",
+    'There is something greater than me.',
+    "I'm surprised at our success.",
+    "We've never spared the audience.",
+    'Making records is a concession to the music business.',
+    'I think that guitar playing is in an incredible state right now.',
+    "We've always been pretty free to do the things we want.",
+    "We've always had 100% artistic control.",
+    'Bicycles are almost as good as guitars for meeting girls.',
+    'The bulk of my input comes from my peers.',
+    'Bobby Weir used to call it electric Dixieland.',
+    'Rhythmic vibration is at the basis of all life.',
+    "I saw a drummer play and thought, that's really cool.",
+    "I'd rather play here in this small bar.",
+    'I love the farm, I love growing stuff.',
+    'The internet takes out the middle man.',
+    "We're all in our orbits.",
+    "There are people who like me and people who don't.",
     'All it takes to create another reality is people living in it.',
     'Whatever makes Grateful Dead run is something continuous.',
     'I approach interviews the same way I approach music.',
@@ -2353,14 +2360,16 @@ def _quote_has_standalone_context(row):
         return True
     words=_quote_word_count(row.get('quote'))
     if str(row.get('kind') or 'quote')=='lyric':
-        return words >= 8 or (words >= 7 and str(row.get('member') or '') in LYRIC_COMPLETE_SHORT_ALLOWLIST)
+        return words >= 8 or bool(LYRIC_CONTEXT.get(row.get('member')))
     return words >= 5
 
 def _quote_rows(settings,today):
     order=str(settings.get('quoteOrder') or 'daily-shuffle').lower()
     catalog=(order=='catalog')
     requested_member=str(settings.get('quoteMember') or 'all').lower()
-    source_rows=QUOTES+EXTRA_LYRIC_PASSAGES+_custom_quotes(settings.get('customQuotes'))
+    personal=_custom_quotes(settings.get('customQuotes'))
+    replaced={row['member'].casefold() for row in personal if row['kind']=='lyric'}
+    source_rows=[x for x in QUOTES+EXTRA_LYRIC_PASSAGES if x.get('kind')!='lyric' or x['member'].casefold() not in replaced]+personal
     rows=[_contextualize_quote_row(x) for x in source_rows if _quote_has_standalone_context(x) and (catalog or _quote_is_rotation_quality(x) or (requested_member!='all' and str(x.get('kind') or 'quote')=='quote' and str(x.get('key') or '').lower()==requested_member))]
     if not catalog:
         rows=_expand_contextual_rotation(rows)

@@ -128,9 +128,18 @@ function applyFrontendPerformanceClass(){
   root.classList.toggle('ld-pi-steady',caps.piClass&&(budget.targetFps||60)<=45);
   return caps;
 }
-function runExclusiveTask(key,task){
+const pendingRefreshes=new Map();
+function runExclusiveTask(key,task,refresh=false){
   const name=String(key||'task');
-  if(managedRuns.has(name))return managedRuns.get(name);
+  if(managedRuns.has(name)){
+    const current=managedRuns.get(name);
+    if(!refresh)return current;
+    if(pendingRefreshes.has(name))return pendingRefreshes.get(name);
+    const repeat=()=>{pendingRefreshes.delete(name);return runExclusiveTask(name,task);};
+    const next=current.then(repeat,repeat);
+    pendingRefreshes.set(name,next);
+    return next;
+  }
   const run=Promise.resolve().then(task);
   managedRuns.set(name,run);
   run.finally(()=>{if(managedRuns.get(name)===run)managedRuns.delete(name);}).catch(()=>{});

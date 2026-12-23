@@ -311,7 +311,6 @@ def _write_config_recovery_state(endpoint_id, recovered_from, quarantined):
 
 
 def load_endpoint_config_resilient(endpoint_id):
-    """Load one display config, restoring the last known-good copy if the primary is corrupt."""
     endpoint_id = endpoint_slug(endpoint_id or "main")
     path = endpoint_config_path(endpoint_id)
     backup = endpoint_backup_path(endpoint_id)
@@ -1745,11 +1744,6 @@ def create_owner_enrollment(created_by="owner"):
 
 
 def container_first_owner_account_pending():
-    """Fresh opt-in NAS deployments can use the log code to create an Owner.
-
-    Never offer an unauthenticated account-creation path for existing deployments,
-    even if the first-use marker is absent after a migration.
-    """
     return (CONTAINER_AUTO_OWNER_SETUP and remote_access_enabled()
             and not CONTAINER_OWNER_SETUP_PATH.exists()
             and not REMOTE_SESSIONS_PATH.exists()
@@ -1758,14 +1752,6 @@ def container_first_owner_account_pending():
 
 
 def offer_container_owner_first_use():
-    """Opt-in first-install enrollment hint for NAS operators viewing app logs.
-
-    Only applies when the NAS deployment explicitly enables it. A prior
-    remote-session store or completed marker is treated as an established
-    installation, even when all of those sessions have expired or were revoked.
-    Restarting an unpaired NAS app prints a new ten-minute code; no automatic
-    Owner codes are offered after a successful device enrollment.
-    """
     if not CONTAINER_AUTO_OWNER_SETUP:
         return
     if not remote_access_enabled():
@@ -2953,7 +2939,6 @@ def release_rollback_payload():
 
 
 def normalize_frontend_performance(value):
-    """Return the small privacy-safe browser performance subset accepted from a display heartbeat."""
     if not isinstance(value, dict):
         return {}
 
@@ -3136,7 +3121,6 @@ def normalize_frontend_performance(value):
     return payload
 
 def normalize_display_performance_benchmark(value):
-    """Bound the remotely reported physical-display benchmark to a compact, safe schema."""
     if not isinstance(value, dict):
         return {}
 
@@ -3659,7 +3643,6 @@ def integration_clean_settings(block, plugin):
 
 
 def integration_cache_settings(settings, manifest):
-    """Return only provider/data-affecting settings for broker cache identity."""
     field_map = {str(field.get("key") or ""): field for field in (manifest.get("settings") or []) if isinstance(field, dict)}
     return {
         key: value for key, value in settings.items()
@@ -3683,12 +3666,6 @@ def _integration_set_response_path(payload, path, value):
 
 
 def integration_apply_presentation(data, content_type, settings, manifest):
-    """Reapply presentation-only settings after broker lookup.
-
-    The broker stores provider data under an identity that deliberately excludes
-    visual-only fields. Those fields are overlaid onto the JSON response for the
-    requesting block so cache sharing never leaks another block's presentation.
-    """
     if not str(content_type or "").lower().startswith("application/json"):
         return data
     fields = [field for field in (manifest.get("settings") or []) if isinstance(field, dict) and field.get("cacheKey") is False and field.get("responsePaths")]
@@ -3778,7 +3755,6 @@ def safe_response_header_value(value, limit=512):
 
 
 def normalize_layout_fit_metrics(value):
-    """Bounded, non-persistent geometry metadata from the physical kiosk."""
     if not isinstance(value, dict):
         return {}
     try:
@@ -3864,7 +3840,6 @@ def normalize_provider_cache_status(value):
 
 
 def integration_status_rows(endpoint_id):
-    """Return display-safe integration health without exposing saved credentials."""
     data = load_endpoint_config_resilient(endpoint_id) or {}
     rows = []
     now = int(time.time())

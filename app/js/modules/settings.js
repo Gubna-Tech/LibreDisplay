@@ -226,7 +226,9 @@ function updateBackgroundReserveEstimate(){
   const typical=Math.max(1,Math.floor(cap/4)),small=Math.max(1,Math.floor(cap/1.5)),large=Math.max(1,Math.floor(cap/8));
   out.textContent=`${cap} MB is roughly ${typical} typical 4 MB photos (${small} optimized 1.5 MB photos or ${large} high-resolution 8 MB photos). LibreDisplay keeps storage headroom and may stop early if the browser quota is tight.`;
 }
+let backgroundStartupTimer=null;
 function applySettings(){
+  clearTimeout(backgroundStartupTimer);
   ensureCfgDefaults();
   configApi.staleCacheSources.clear();LibreDisplayRuntime.getModule('remote').updateOfflinePill();
   const performance=LibreDisplayRuntime.getModule('performance');
@@ -246,9 +248,9 @@ function applySettings(){
   appearance.applyUiCustomization(runtimeCfg);
   weather.startClock();
   weather.invalidateWeatherIfLocationChanged();
-  performance.runExclusiveTask('weather-refresh',weather.fetchWeather);
-  performance.runExclusiveTask('alert-refresh',weather.fetchWeatherAlerts);
-  performance.runExclusiveTask('calendar-refresh',calendar.loadCalendars);
+  performance.runExclusiveTask('weather-refresh',weather.fetchWeather,true);
+  performance.runExclusiveTask('alert-refresh',weather.fetchWeatherAlerts,true);
+  performance.runExclusiveTask('calendar-refresh',calendar.loadCalendars,true);
   const loadBackgroundSource=()=>{
     if(cfg.backgroundSource==='stock')backgrounds.loadStockBackground();
     else if(cfg.backgroundSource==='folders'&&cfg.mediaFolders?.length)backgrounds.loadFolderBackgrounds(cfg.mediaFolders,cfg.mediaRecursive,runtimeCfg.backgroundMotionEnabled);
@@ -257,7 +259,7 @@ function applySettings(){
   };
   if(cfg.backgroundSource!=='none'&&cfg.backgroundStartupPriority!==false){
     const backgroundDelay=Math.max(0,Number(cfg.backgroundStartupDelayMs)||0);
-    setTimeout(loadBackgroundSource,backgroundDelay);
+    backgroundStartupTimer=setTimeout(loadBackgroundSource,backgroundDelay);
     void backgrounds.restoreLastBackground(true).catch(()=>false);
   }else{
     if(cfg.backgroundSource!=='none')void backgrounds.restoreLastBackground(true);

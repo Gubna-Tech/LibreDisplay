@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Validate LibreDisplay's no-build frontend module contract."""
 from __future__ import annotations
 
 import json

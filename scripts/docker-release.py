@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Prepare and apply safe LibreDisplay Docker source updates.
-
-This helper is designed to run inside an existing LibreDisplay Docker image with
-its project directory mounted at /workspace. It only replaces release-managed
-source files; Docker state in data/, media/, .env, backups/, and custom plugin
-folders is preserved.
-"""
 from __future__ import annotations
 
 import argparse
@@ -377,17 +370,21 @@ def rollback_from_stage(workspace: Path, stage: Path, *, quiet=False) -> int:
     rows = manifest.get("items")
     if not isinstance(rows, list):
         raise ValueError("Docker update rollback manifest is invalid")
+    plan = []
     for row in reversed(rows):
         rel = str(row.get("path") or "")
         pure = PurePosixPath(rel)
-        if not rel or pure.is_absolute() or ".." in pure.parts:
+        if not pure.parts or pure.is_absolute() or ".." in pure.parts:
             raise ValueError("Docker update rollback manifest contains an unsafe path")
         dst = workspace.joinpath(*pure.parts)
         old = rollback.joinpath(*pure.parts)
+        existed = bool(row.get("existed"))
+        if existed and (not old.exists() or old.is_symlink()):
+            raise ValueError(f"Rollback copy is missing for {rel}")
+        plan.append((dst, old if existed else None))
+    for dst, old in plan:
         remove_path(dst)
-        if bool(row.get("existed")):
-            if not old.exists() or old.is_symlink():
-                raise ValueError(f"Rollback copy is missing for {rel}")
+        if old is not None:
             dst.parent.mkdir(parents=True, exist_ok=True)
             os.replace(old, dst)
     if not quiet:
@@ -409,7 +406,7 @@ def cleanup(args) -> int:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Prepare/apply safe LibreDisplay Docker releases.")
+    parser = argparse.ArgumentParser(description="Prepare or apply a LibreDisplay Docker release.", epilog="Docker state in data/, media/, .env, backups/, and custom plugin folders is preserved.")
     parser.add_argument("command", choices=("prepare", "apply", "rollback", "cleanup"))
     parser.add_argument("--workspace", default="/workspace")
     parser.add_argument("--stage", default="/workspace/.libredisplay-update")

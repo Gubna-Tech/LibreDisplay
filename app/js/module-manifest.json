@@ -36,7 +36,7 @@
     "module": "performance",
     "part": "bundle",
     "path": "/js/modules/performance.js",
-    "lines": 368,
+    "lines": 377,
     "functions": 45
   },
   {
@@ -52,7 +52,7 @@
     "module": "atmosphere",
     "part": "bundle",
     "path": "/js/modules/atmosphere.js",
-    "lines": 263,
+    "lines": 320,
     "functions": 1
   },
   {
@@ -60,15 +60,15 @@
     "module": "weather",
     "part": "bundle",
     "path": "/js/modules/weather.js",
-    "lines": 1795,
-    "functions": 340
+    "lines": 1800,
+    "functions": 344
   },
   {
     "order": 9,
     "module": "calendar",
     "part": "bundle",
     "path": "/js/modules/calendar.js",
-    "lines": 876,
+    "lines": 879,
     "functions": 60
   },
   {
@@ -76,7 +76,7 @@
     "module": "backgrounds",
     "part": "bundle",
     "path": "/js/modules/backgrounds.js",
-    "lines": 931,
+    "lines": 937,
     "functions": 113
   },
   {
@@ -84,8 +84,8 @@
     "module": "blocks",
     "part": "bundle",
     "path": "/js/modules/blocks.js",
-    "lines": 543,
-    "functions": 115
+    "lines": 558,
+    "functions": 116
   },
   {
     "order": 12,
@@ -108,8 +108,8 @@
     "module": "remote",
     "part": "bundle",
     "path": "/js/modules/remote.js",
-    "lines": 983,
-    "functions": 109
+    "lines": 989,
+    "functions": 110
   },
   {
     "order": 15,
@@ -132,7 +132,7 @@
     "module": "settings",
     "part": "bundle",
     "path": "/js/modules/settings.js",
-    "lines": 1686,
+    "lines": 1688,
     "functions": 133
   },
   {

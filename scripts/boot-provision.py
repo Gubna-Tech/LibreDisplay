@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Install LibreDisplay's independent recovery launcher without disrupting other autostart entries."""
 from __future__ import annotations
 import argparse,os,re,shutil,stat,tempfile
 from pathlib import Path
