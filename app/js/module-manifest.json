@@ -60,7 +60,7 @@
     "module": "weather",
     "part": "bundle",
     "path": "/js/modules/weather.js",
-    "lines": 1797,
+    "lines": 1800,
     "functions": 346
   },
   {
@@ -140,8 +140,8 @@
     "module": "qol",
     "part": "bundle",
     "path": "/js/modules/qol.js",
-    "lines": 143,
-    "functions": 47
+    "lines": 250,
+    "functions": 49
   },
   {
     "order": 19,

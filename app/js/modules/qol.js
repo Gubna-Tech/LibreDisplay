@@ -5,7 +5,7 @@ const sharedApi=LibreDisplayRuntime.getModule('shared');
 const {serverPath}=bootstrapApi;
 const {resilientFetch}=sharedApi;
 const DOG_BEHAVIORS=Object.freeze([
-  ['rest','Rest'],['sit','Sit'],['sleep','Sleep'],['sniff','Sniff'],['watch','Watch surroundings'],['wander','Wander'],['inspect','Inspect dashboard'],['survey','Survey room'],['stretch','Stretch'],['scratch','Scratch'],['dig','Dig'],['roll','Roll over'],['fetch','Fetch / chase ball'],['bird','Watch / chase birds']
+  ['rest','Rest'],['sit','Sit'],['sleep','Sleep'],['sniff','Sniff'],['watch','Watch surroundings'],['wander','Wander'],['inspect','Inspect dashboard'],['survey','Survey room'],['stretch','Stretch'],['scratch','Scratch'],['dig','Dig'],['roll','Roll over'],['fetch','Fetch toys'],['bird','Watch / chase birds']
 ]);
 const DOG_BEHAVIOR_DEFAULTS=Object.freeze(Object.fromEntries(DOG_BEHAVIORS.map(([key])=>[key,100])));
 const DOG_BEHAVIOR_CONTROL_IDS=Object.freeze(['s-weather-dog-behavior-rest', 's-weather-dog-behavior-sit', 's-weather-dog-behavior-sleep', 's-weather-dog-behavior-sniff', 's-weather-dog-behavior-watch', 's-weather-dog-behavior-wander', 's-weather-dog-behavior-inspect', 's-weather-dog-behavior-survey', 's-weather-dog-behavior-stretch', 's-weather-dog-behavior-scratch', 's-weather-dog-behavior-dig', 's-weather-dog-behavior-roll', 's-weather-dog-behavior-fetch', 's-weather-dog-behavior-bird']);
@@ -139,5 +139,112 @@ function applyDraftToConfig(target=configApi.cfg){target.settingsFavorites=norma
 function resetSettingsSession(){settingsEnhanced=false;favoriteDraft=[];eventRulesDraft=[];inheritanceDraft={parentEndpoint:'main',sections:[]};modifiedOnly=false;}
 function applyControlAliasesToSearchText(el,text=''){return `${text} ${el?.dataset?.searchAliases||''} ${currentValueLabel(el)}`.trim();}
 function hydrateSettings(){if(!settingsEnhanced)enhanceSettings();else{favoriteDraft=normalizeFavorites(configApi.cfg.settingsFavorites);inheritanceDraft=normalizeInheritance(configApi.cfg.settingsInheritance);eventRulesDraft=normalizeEventRules(configApi.cfg.calendarEventRules);renderFavorites();refreshFavoriteStars();renderEventRules();hydrateInheritanceUi();renderSectionCopyUi();for(const el of stableSettingsControls())refreshModifiedState(el);}}
-LibreDisplayRuntime.exposeModule('qol',{DOG_BEHAVIORS,DOG_BEHAVIOR_CONTROL_IDS,DOG_BEHAVIOR_DEFAULTS,DOG_BEHAVIOR_PRESETS,SECTION_GROUPS,normalizeDogBehaviorWeights,dogBehaviorWeight,normalizeFavorites,normalizeInheritance,normalizeEventRules,sectionKeys,copySectionConfig,applyInheritedConfig,prepareMountedSettings,enhanceSettings,hydrateSettings,applyDraftToConfig,resetSettingsSession,toggleFavorite,moveFavorite,renderFavorites,refreshModifiedState,applyModifiedFilter,applyDogBehaviorPreset,syncDogBehaviorPresetCustom,applyCalendarEventRules,addEventRule,copySectionBetweenDisplays,renderSectionCopyUi,applyControlAliasesToSearchText,currentValueLabel,searchControlProxy},{},{globals:false});
+let lastToy=-1;
+function playFetch(node,runtime,bounds,activity,move,face,state,next){
+ const mouth=node.querySelector('.dogv2-svg .dogv2-mouth'),stage=node.querySelector('.dogv2-facing-stage');
+ const start=runtime.x,dir=start>(bounds.minX+bounds.maxX)/2?-1:1,size=bounds.visualWidth/240;
+ const distance=Math.min(dir>0?bounds.maxX-start:start-bounds.minX,window.innerWidth*(.17+.09*Math.random()),520*size);
+ if(!mouth||!stage||distance<45*size||runtime.reducedMotion||runtime.staticSceneMode||node.classList.contains('dog-still'))return false;
+ const toys=[
+  '<circle r="9" fill="#c4ed48" stroke="#658a24"/><path d="M-6-6Q4-5-1 1T5 7" stroke="ivory" stroke-width="2" fill="none"/><path d="M-7 2Q0 10 8 0Q6 9-1 9Q-6 8-7 2" fill="#466422" opacity=".4"/>',
+  '<circle r="7" fill="none" stroke="#08586a" stroke-width="5"/><circle r="7" cy="-.7" fill="none" stroke="#45e6de" stroke-width="3.5"/><circle r="7" fill="none" stroke="ivory" stroke-width="3" stroke-dasharray="2 9"/>',
+  '<path d="M-10-4L10 4" stroke="#8c331d" stroke-width="6"/><path d="M-10-4L10 4" stroke="#ff784a" stroke-width="5"/><path d="M-10-4L10 4" stroke="#fff0cd" stroke-width="5" stroke-dasharray="2 2"/><g fill="#ff8347" stroke="#8c331d"><circle cx="-9" cy="-4" r="4"/><circle cx="9" cy="4" r="4"/></g>'
+ ];
+ lastToy=(lastToy+1)%toys.length;
+ const art=toys[lastToy],box=mouth.getBBox(),mx=box.x+box.width*.82,my=box.y+box.height+4;
+ const target=start+dir*distance,ground=runtime.bottom,offset=size*(dir>0?mx:240-mx);
+ const toy=document.createElement('span'),serial=runtime.serial;
+ toy.className='dog-fetch-toy';
+ toy.style.opacity=node.style.getPropertyValue('--dog-opacity')||1;
+ toy.innerHTML=`<svg viewBox="-14 -14 28 28">${art}</svg>`;
+ node.parentElement.appendChild(toy);
+ let carried,turn;
+ const cleanup=()=>{toy.remove();carried?.remove();turn?.cancel();runtime.endFetch=null;};
+ runtime.endFetch=cleanup;
+ function after(ms,fn){
+   runtime.timer=setTimeout(()=>{
+     if(runtime.endFetch!==cleanup)return;
+     if(serial!==runtime.serial||!node.isConnected){cleanup();return;}
+     runtime.lastMotionAt=Date.now();
+     fn();
+   },ms);
+ }
+ const frame=(x,y,angle=0)=>`translate3d(${x-14}px,${-y-14}px,0) scale(${size}) rotate(${angle}deg)`;
+ face(node,dir);
+ state('ball-throw');
+ const floor=ground+14*size,end=frame(target+offset,floor),duration=1250/Math.sqrt(activity);
+ toy.style.transform=end;
+ const bounce=lastToy===2 ? .12 : lastToy===1 ? .46 : 1;
+ const frames=Array.from({length:33},(_,i)=>{
+   const t=i/32,u=t<.625?t/.625:t<.875?(t-.625)*4:(t-.875)*8;
+   const height=t<.625?(140-my-14)*(1-u)+176*u*(1-u):bounce*(t<.875?94:26)*u*(1-u);
+   return {transform:frame(start+offset+dir*distance*t*(1.45-.45*t),floor+height*size,dir*360*(t-1))};
+ });
+ toy.animate?.(frames,duration);
+ function chase(){
+   state('ball-chase');
+   const travel=move(target,Math.min(165*size,95+activity*32));
+   after(Math.max(duration*.64,travel*1000)+90,pickup);
+ }
+ function pickup(){
+   if(runtime.moving){after(60,pickup);return;}
+   state('ball-pickup');
+   after(240,lift);
+ }
+ function lift(){
+   const r=mouth.getBoundingClientRect(),origin=node.parentElement.getBoundingClientRect();
+   const point=mouth.getScreenCTM?.();
+   const x=point?point.a*mx+point.c*my+point.e:r.left+r.width*(dir>0 ? .82 : .18);
+   const y=point?point.b*mx+point.d*my+point.f:r.bottom+4*size;
+   const grip=frame(x-origin.left,origin.bottom-y);
+   toy.style.transform=grip;
+   toy.animate?.([{transform:end},{transform:grip}],{duration:190,easing:'ease-in'});
+   after(190,carry);
+ }
+ function carry(){
+   toy.remove();
+   carried=document.createElementNS('http://www.w3.org/2000/svg','g');
+   carried.setAttribute('transform',`translate(${mx} ${my})`);
+   carried.innerHTML=art;
+   mouth.parentNode.appendChild(carried);
+   state('ball-carry');
+   after(310,pivot);
+ }
+ function pivot(){
+   turn=stage.animate?.([{transform:`scaleX(${dir})`},{transform:`scaleX(${dir*.78}) translateY(3px)`,offset:.49},{transform:`scaleX(${-dir*.78}) translateY(3px)`,offset:.51},{transform:`scaleX(${-dir})`}],{duration:270,easing:'ease-in-out',fill:'forwards'});
+   after(270,returnHome);
+ }
+ function returnHome(){
+   face(node,-dir);
+   turn?.cancel();
+   const back=move(start,Math.min(120*size,66+activity*17));
+   after(back*1000+220,settle);
+ }
+ function settle(){
+   if(runtime.moving){after(60,settle);return;}
+   state('sit');
+   after(1800,()=>{cleanup();next();});
+ }
+ after(duration*.36,chase);
+ return true;
+}
+function shelterPosition(x,ground,min,max){
+ const box=document.querySelector('#weather-effects-overlay')?.getBoundingClientRect();
+ const h=box?.height||window.innerHeight||720,left=box?.left||0,base=box?.bottom||h;
+ const rects=[];
+ for(const el of document.querySelectorAll('#clock-block,#clock-date,#wx-icon,#wx-temp,#wx-feels,#wx-cond,#wx-moon-info,#wx-details,#wx-forecast,#wx-hourly,.custom-block,#calendar-legend,#alert-zone.show .alert-viewport')){
+   const r=el.getBoundingClientRect();
+   if(r.width&&r.height&&r.bottom>base-h*.65)rects.push({l:r.left-left-10,r:r.right-left+10,b:base-r.bottom-10,t:base-r.top+10});
+ }
+ const xs=[x,min,max,...rects.flatMap(r=>[r.l-217,r.r-23])],ys=[ground,...rects.map(r=>r.t)];
+ let best={x,bottom:ground},score=Infinity;
+ for(const a of xs)for(const b of ys){
+   if(a<min||a>max||b<ground||b>h*.46||b+144>h)continue;
+   let cost=Math.abs(a-x)+(b-ground)*2;
+   for(const r of rects)cost+=Math.max(0,Math.min(r.r,a+217)-Math.max(r.l,a+23))*Math.max(0,Math.min(r.t,b+144)-Math.max(r.b,b));
+   if(cost<score){score=cost;best={x:a,bottom:b};}
+ }
+ return best;
+}
+LibreDisplayRuntime.exposeModule('qol',{playFetch,shelterPosition,DOG_BEHAVIORS,DOG_BEHAVIOR_CONTROL_IDS,DOG_BEHAVIOR_DEFAULTS,DOG_BEHAVIOR_PRESETS,SECTION_GROUPS,normalizeDogBehaviorWeights,dogBehaviorWeight,normalizeFavorites,normalizeInheritance,normalizeEventRules,sectionKeys,copySectionConfig,applyInheritedConfig,prepareMountedSettings,enhanceSettings,hydrateSettings,applyDraftToConfig,resetSettingsSession,toggleFavorite,moveFavorite,renderFavorites,refreshModifiedState,applyModifiedFilter,applyDogBehaviorPreset,syncDogBehaviorPresetCustom,applyCalendarEventRules,addEventRule,copySectionBetweenDisplays,renderSectionCopyUi,applyControlAliasesToSearchText,currentValueLabel,searchControlProxy},{},{globals:false});
 }
