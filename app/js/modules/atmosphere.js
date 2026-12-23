@@ -36,11 +36,91 @@ function createAtmosphere(){
     return ridges(night?'#404679':'#658eaa',night?'#182b50':'#2c6170',snow)+water+ripples+shine+
       path('M0 762Q181 766 459 865L200 900H0ZM1600 749Q1380 802 1310 871L1600 900Z',ink)+times(13,i=>fir(i<8?i*45:1600-(i-8)*49,790+i%8*10,176-(i%8)*17,ink,snow));
   }
+  function randomField(seed){
+    return ()=>{
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      return seed/4294967296;
+    };
+  }
   function stars(lite){
-    return times(lite?18:48,i=>{
-      const x=(i*283+29)%1597,y=35+i*97%364;
-      return i%7?oval(x,y,i%3+1,i%3+1,ice,.68):group(x,y,move('twinkle',glow(0,0,18,'moon')+path('M0 -12L2 -2L10 0L2 2L0 12L-2 2L-10 0L-2 -2Z',ice),3+i%3,i%9));
+    const rand=randomField(817255),points=[];
+    const field=times(lite?114:245,i=>{
+      const x=Math.round(rand()*1600),y=Math.round(Math.pow(rand(),1.18)*468);
+      if(Math.hypot(x-1235,y-152)<79||points.some(p=>Math.hypot(x-p[0],y-p[1])<10))return '';
+      points.push([x,y]);
+      const tint=['#c8dfff','#fff1ce','#fbfcff','#fff9f1','#d7eaff'][Math.floor(rand()*5)];
+      const r=+(.62+Math.pow(rand(),4)*1.85).toFixed(2),alpha=(.44+.52*rand())*(1-.75*Math.pow(y/468,2));
+      const star=(r>1.64?fade(glow(0,0,r*5,'moon'),.32):'')+oval(0,0,r,r,tint,1);
+      return group(x,y,fade(r>1.95&&!lite?move('twinkle',star,(2.5+rand()*6).toFixed(2),(rand()*7).toFixed(2)):star,alpha.toFixed(2)));
     });
+    return field+times(lite?52:153,()=>{
+      const x=rand()*1500,y=93+.17*x+(rand()+rand()+rand()-1.5)*121;
+      const r=.38+rand()*.61;
+      return oval(Math.round(x),Math.round(y),r.toFixed(2),r.toFixed(2),'#c3dbfc',(.15+rand()*.34).toFixed(2));
+    });
+  }
+  function downwind(body,reverse){
+    return reverse?`<g transform="translate(1600 0) scale(-1 1)">${body}</g>`:body;
+  }
+  function squallDeck(lite,violent,reverse){
+    const rand=randomField(violent?76206:31607);
+    const bank=(width,h)=>{
+      let x=0,y=0,d='M0 0';
+      while(x<width){
+        const a=Math.round(39+rand()*126),b=Math.round((.23+.77*rand())*h*Math.sin(Math.PI*Math.min(1,(x+a)/width)));
+        d+=`q${Math.round(a*.39)} ${Math.round(b-y+rand()*54)} ${a} ${b-y}`;
+        x+=a;y=b;
+      }
+      return d+`Q${Math.round(x*.48)} ${-h*2} 0 0Z`;
+    };
+    const shade=violent?'#122636':'#445c71';
+    const defs='<defs>'+gradient('ceiling',shade,violent?'#39596a':'#91a8b6',1,.86)+gradient('wisp','#547282','#c4dee3',.78,.03)+'</defs>';
+    const under=times(lite?4:7,i=>{
+      const width=Math.round(280+rand()*470),h=Math.round(38+rand()*88),y=Math.round(18+rand()*(violent?117:83));
+      const silhouette=bank(width,h),period=(violent?13:31)+rand()*(violent?19:36);
+      const position=Math.round(1600*(i+.35)/(lite?4:7));
+      const body=group(-width/2,y,group(0,8,path(silhouette,'url(#at-wisp)',.53))+path(silhouette,'url(#at-ceiling)',.55+rand()*.41));
+      const offset=((i+rand()*.6)*period/(lite?4:7)).toFixed(2);
+      return group(position,0,`<g class="at-scud" style="--bank:${-position}px;--period:${period.toFixed(2)}s;--offset:-${offset}s">${body}</g>`);
+    });
+    return defs+downwind(under,reverse);
+  }
+  function gusts(lite,reverse,strong=false){
+    const rand=randomField(strong?72481:5639);
+    const leaves=[
+      'M-17 2Q-3 -15 19 -4Q9 12 -17 2Z',
+      'M-15 6L-12 -3L-5 -1L-7 -12L1 -7L8 -16L8 -6L20 -10L13 1L17 5L6 6L5 11Z',
+      'M-26 4Q-1 -7 24 -2Q-3 6 -26 4Z',
+      'M-14 0Q-10 -11 -2 -6Q0 -15 7 -7Q16 -10 18 -2Q13 7 7 5Q0 11 -4 5Q-10 8 -14 0Z'
+    ];
+    const tints=['#cfa05b','#7b9355','#ae6437','#cfb755','#6e8149','#95734a','#b4ae68'];
+    const stream=times(strong?(lite?9:19):(lite?5:11),i=>{
+      const depth=rand(),r=()=>rand().toFixed(3),shape=Math.floor(rand()*leaves.length);
+      const y=Math.round(280+rand()*520),size=(.31+depth*.76).toFixed(2);
+      const leaf=path(leaves[shape],tints[Math.floor(rand()*tints.length)])+line('M-19 4Q-8 0 11 -3','#523826',1.1,.68);
+      const reed=path('M-29 1Q4 -5 32 -4L6 -1L26 1L-10 0Z','#dfcf93');
+      const sprig=line('M-28 5L-7 1L14 -8L25 -7M-7 1L6 3L14 0M6 -5L8 -13','#775b42',2.5);
+      const item=i%6===2?reed:strong&&i%5===1?sprig:leaf;
+      const travel=(strong?3.5:6.2)+(1-depth)*3.8+rand()*2.45;
+      const spin=move('tumble',group(0,0,item,size,Math.round(rand()*360)),(.76+rand()*2.7).toFixed(2),r());
+      const height=Math.round((strong?36:20)+rand()*(strong?109:70));
+      const float=`<g class="at-lift" style="--rise:${height}px;--period:${(1.3+rand()*3.6).toFixed(2)}s;--offset:-${(rand()*5).toFixed(2)}s">${spin}</g>`;
+      const phase=rand(),x=Math.round(phase*1600);
+      return group(x,y,`<g class="at-sweep" style="--start:${-x-135}px;--kick:${Math.round(rand()*275-135)}px;--drop:${Math.round(rand()*104-68)}px;--period:${travel.toFixed(2)}s;--offset:-${(phase*travel).toFixed(3)}s">${fade(float,(.42+.58*depth).toFixed(2))}</g>`);
+    });
+    return downwind(stream,reverse);
+  }
+  function windReeds(lite,reverse){
+    const rand=randomField(928451);
+    return downwind(times(lite?5:10,i=>{
+      const x=Math.round(i*1600/(lite?5:10)+rand()*115-78),h=42+rand()*86;
+      const tuft=times(lite?9:16,()=>{
+        const dx=Math.round(rand()*138),len=Math.round(h*(.44+rand()*.75)),reach=Math.round(len*(.36+rand()*.98));
+        const blade=path(`M${dx} 0q7 ${-len*.75} ${reach} ${-len}Q${dx+14} ${-len*.5} ${dx+6} 0Z`,rand()>.5?'#405c50':'#223f41',.91);
+        return blade+(rand()<.26?group(dx+reach,-len,oval(0,0,15,2.8,'#bca97c',.86),1,-24):'');
+      });
+      return group(x,914,move('bend',tuft,(1.67+rand()*2.21).toFixed(2),(rand()*3).toFixed(2)));
+    }),reverse);
   }
   function sunlight(data){
     const now=data?.current?.time,daily=data?.daily;
@@ -139,38 +219,47 @@ function createAtmosphere(){
     const palm=path('M-19 0Q-34 -178 -155 -260Q-42 -223 16 0Z','#1b2e38')+group(-148,-252,move('flutter',crown,3.2));
     return path('M1037 900Q1231 790 1615 752V939Z',ink)+group(1512,786,palm,1.1)+group(1357,819,palm,.66);
   }
-  function gusts(lite,reverse){
-    const leaf=path('M-23 0Q-7 -23 24 -3Q5 18 -23 0Z','#d59142')+path('M-22 0Q-6 -20 24 -3L-7 1Z','#f6ce79')+line('M-31 3Q-9 -1 15 -2M-6 0L2 -7M3 -1L12 4','#83512d',1.5);
-    const debris=times(lite?6:13,i=>{
-      const period=4.8+i%5*.83;
-      const wake=line('M-134 5Q-83 -6 -38 0M-92 9L-57 6',ice,2,.45);
-      return group(0,229+i*157%566,move('sweep',wake+move('tumble',group(0,0,leaf,.52+i%4*.18),1.1+i%3*.45,i*.37),period,period*((i*.618+.14)%1)));
+  function hurricaneSky(lite,reverse,rain){
+    const rand=randomField(40258);
+    const front='M-185 -180H1820V168Q1667 216 1534 153Q1420 183 1331 116Q1246 129 1157 96Q1054 123 998 96Q819 121 755 169Q683 211 594 194Q485 253 386 204Q296 235 245 203Q103 267 -185 190Z';
+    const squalls=times(lite?3:6,i=>{
+      const body=times(lite?10:19,()=>{
+        const x=Math.round(rand()*2010-320),y=Math.round(rand()*490-74),l=Math.round(19+rand()*106);
+        return line(`M${x} ${y}l${l} ${Math.round(l*.65)}`,'#dbeaf5',(rand()*1.3+.55).toFixed(2),(.1+rand()*.36).toFixed(2));
+      });
+      return move('slant',body,(.66+rand()*.64).toFixed(2),(rand()*1.9).toFixed(2));
     });
-    return reverse?`<g transform="translate(1600 0) scale(-1 1)">${debris}</g>`:debris;
+    const light=path('M-10 88L371 123L968 559L420 456Z','url(#at-shower)',.54)+path('M1100 40L1383 86L1888 482L1651 511Z','url(#at-shower)',.42);
+    const shelf=move('heave',group(0,8,path(front,'#9eb6ba',.29))+path(front,'url(#at-shelf)'),11.4,4);
+    return '<defs>'+gradient('shelf','#091425','#2b4658',.97,.88)+gradient('shower','#9cb6c2','#b3cfda',.78,0)+'</defs>'+downwind((rain?light:'')+shelf,reverse)+squallDeck(lite,true,reverse)+(rain?downwind(squalls,reverse):'');
   }
-  function cyclone(lite,south){
-    const tuft=oval(0,6,42,27,'#243e54',.56)+path('M-43 5Q-41 -7 -31 -9Q-28 -21 -16 -19Q-3 -31 9 -20Q22 -22 28 -11Q42 -12 45 7Q17 21 -9 16Q-30 20 -43 5Z','url(#at-wall)',.82)+oval(-9,-10,29,19,'url(#at-spindrift)',.6);
-    const curl=(i,j,n)=>{
-      const t=j/(n-1),angle=2.45*t,r=66+204*t*t+7*Math.sin(j*21+i*5);
-      const x=Math.round(Math.cos(angle)*r),y=Math.round(Math.sin(angle)*r);
-      return group(x,y,`<use href="#at-tuft"/>`+(lite?'':oval(0,-15,38,17,'url(#at-spindrift)',.35)),(.65+.45*t+.22*Math.cos(3*j+i)).toFixed(2),Math.round(87+111*t));
-    };
-    const bands=times(5,i=>group(0,0,fade(times(lite?10:16,j=>curl(i,j,lite?10:16)),.81-i%2*.15),.84+i%3*.13,i*72));
-    const wall=times(15,i=>group(0,0,group(65+i%3*3,0,'<use href="#at-tuft"/>',.8+i%4*.09,76),1,i*24));
-    const eye=oval(0,0,38,38,'url(#at-eye)')+line('M-29 -17Q-1 -49 28 -20','#def6ff',3,.58);
-    const defs='<defs><linearGradient id="at-wall" x2=".35" y2="1"><stop stop-color="#e1fbff"/><stop offset=".36" stop-color="#7e9fac"/><stop offset=".82" stop-color="#324f64"/><stop offset="1" stop-color="#25374b" stop-opacity="0"/></linearGradient><radialGradient id="at-eye"><stop stop-color="#071423"/><stop offset=".64" stop-color="#112a40"/><stop offset="1" stop-color="#96b7c1"/></radialGradient><radialGradient id="at-spindrift"><stop stop-color="#f3ffff"/><stop offset="1" stop-color="#d3e7ef" stop-opacity="0"/></radialGradient><g id="at-tuft">'+tuft+'</g></defs>';
-    const vortex=oval(0,0,238,218,'url(#at-spindrift)',.52)+oval(0,0,145,134,'url(#at-spindrift)',.72)+move('orbit',bands,39,8)+move('orbit',wall,21,3)+eye;
-    return defs+fade(clouds(true),.58)+`<g transform="translate(1020 179) scale(${south?-1.6:1.6} .81)">${vortex}</g>`;
-  }
-  function breakers(lite,reverse){
-    const water=times(lite?2:3,i=>{
-      const crest=path('M0 0C109 -4 158 -75 244 -46Q214 -40 215 -28Q247 -31 266 -15Q289 1 360 0V180H0Z',['#486e81','#21566b','#103247'][i])+
-        path('M91 -20Q192 -79 249 -46Q226 -47 217 -31L237 -35L230 -26Q262 -25 271 -11L234 -19L240 -12L205 -22L200 -13Q185 -41 91 -20Z','#b4dde3',.87)+
-        line('M26 17Q119 1 165 -18M148 11Q183 -2 221 8M254 -1Q280 12 322 13','#82b5c8',3,.64);
-      const spray=times(lite?4:10,j=>line('M'+(202+j*9)+' '+(-47-j*13%22)+'l'+(9+j*3)+' -5',ice,2+j%3,.81));
-      return group(-400-i*95,810+i*(lite?75:44),move('surf',times(8,j=>group(j*360,0,crest+spray)),5.4-i*1.3,i*.86));
+  function stormSurge(lite,reverse,landscape){
+    const rand=randomField(14053);
+    const sea=path('M-90 837Q148 778 239 807Q479 855 593 792Q699 752 840 813Q966 863 1105 810Q1382 721 1780 819V1000H-90Z','url(#at-deep)');
+    const surf=times(lite?5:8,i=>{
+      const x=[-72,248,685,1095,1457,432,925,1311][i],y=[875,857,866,828,876,912,899,928][i];
+      const scale=[1.08,.77,1.16,1.27,.97,.92,.73,1.14][i];
+      const spilling=i===1||i===4||i===6,plunging=i===0||i===3;
+      const body=spilling?path('M-267 93Q-149 -11 -26 -14Q40 -53 98 -8Q193 52 313 102V195H-267Z','url(#at-breaker)')+
+        path('M-111 0Q-70 -17 -18 -20Q-10 -30 13 -28Q42 -43 58 -31L67 -34Q105 -9 129 4L74 -12L86 -5L44 -17L22 -7L27 -17L-6 -13Z','#bedfdf',.84):
+        plunging?path('M-259 111C-110 100 -70 -64 57 -65Q126 -71 150 -17Q99 -50 79 -26C60 7 195 27 281 86V209H-259Z','url(#at-breaker)')+
+        path('M-127 19Q-16 -79 50 -68Q65 -79 84 -66Q132 -66 151 -15L135 -29L137 -11L122 -25L119 -19L110 -33Q51 -41 69 2Q34 -19 53 -43Q-12 -34 -58 8L-33 -20Z','#d6eff2',.87)+line('M-110 34Q-48 3 5 -34M34 -30Q-7 -16 -9 11',ice,2,.62):
+        path('M-241 80C-128 57 -70 -89 66 -51Q103 -40 112 -12Q65 -45 32 -13C91 -17 154 92 322 65V197H-241Z','url(#at-breaker)')+
+        path('M-154 32Q-59 -46 14 -40Q-61 -19 -70 33L-47 19Q-106 86 -154 32Z','#60a8a8',.35)+
+        path('M-105 -7Q-70 -40 -38 -44Q-25 -55 -13 -50Q12 -65 35 -56Q57 -67 69 -53Q93 -54 114 -16Q94 -25 88 -20L76 -29L68 -18Q47 -22 35 -5L33 -17L18 -3L25 -23Q29 -35 47 -37Q-26 -46 -105 -7Z','#ccede9',.89)+
+        line('M-169 44Q-109 16 -59 -14M-92 29Q-39 -17 0 -22M55 7Q115 37 148 39','#a7dbda',2,.57);
+      const mist=times(lite?9:20,()=>{
+        const x=Math.round(rand()*151-7),y=Math.round((spilling?-22:plunging?-63:-48)-rand()*(8+x*.29));
+        return oval(x,y,(.9+rand()*4.1).toFixed(2),(.5+rand()*1.9).toFixed(2),ice,(.28+rand()*.58).toFixed(2));
+      });
+      const ripples=times(lite?4:10,()=>{
+        const x=Math.round(rand()*297-130),y=Math.round(rand()*46+32),len=Math.round(16+rand()*71);
+        return line(`M${x} ${y}q${len/2} -7 ${len} ${Math.round(rand()*13-7)}`,ice,1.7,(.16+rand()*.42).toFixed(2));
+      });
+      const wave=body+ripples+move('spray',mist,(1.14+rand()*1.43).toFixed(2),(rand()*3).toFixed(2));
+      return group(x,y,move('surf',group(0,0,wave,scale,Math.round(rand()*18-9)),(3.8+rand()*4.2).toFixed(2),(rand()*6).toFixed(2)));
     });
-    return reverse?`<g transform="translate(1600 0) scale(-1 1)">${water}</g>`:water;
+    return '<defs>'+gradient('deep','#427782','#091b2d')+gradient('breaker','#429498','#102d43',.99,1)+'</defs>'+downwind(sea+surf+(landscape?palms():''),reverse);
   }
   function hail(lite){
     return times(lite?3:9,i=>group(180+i*381%1290,859-i*47%72,move('bounce',oval(0,0,9,7,ice)+oval(-3,-2,3,2,'white'),1.6+i%3*.22,i*.58)));
@@ -195,8 +284,7 @@ function createAtmosphere(){
   function windField(lite,reverse){
     const sock=line('M0 0V-263',ink,9)+line('M0 -255L46 -295M0 -255L45 -222',ice,3)+group(44,-255,move('flutter',path('M0 -40L243 1L243 32L0 38Z','#f76c39')+path('M42 -33L81 -26V36L42 37ZM123 -20L163 -13V34L123 35Z',ice)+oval(0,0,9,39,'#8d3223'),2.4));
     return path('M0 838Q438 769 883 833T1600 815V930H0Z','#274850')+`<g transform="translate(${reverse?1440:160} 837) scale(${reverse?-1:1} 1)">${sock}</g>`+
-      times(lite?5:11,i=>fir(i*239%1600,891-i*29%35,98+i*29%121,'#1e4647',false,reverse?-27:27))+
-      times(lite?2:5,i=>group(220+i*279,247+i*81,move('drift',line('M-231 0Q-94 -15 22 -1T195 -6Q232 -26 204 -39Q186 -43 183 -30M-82 11Q19 29 134 12',ice,3,.46),4+i,i*1.5)));
+      windReeds(lite,reverse);
   }
   function flood(lite,level){
     const gauge=path('M-23 70V-201H23V70Z',ice)+times(12,i=>path('M-22 '+(i*21-198)+'h'+(i%2?20:40)+'v8h-'+(i%2?20:40)+'Z',i<6?'#d7543c':ink));
@@ -216,7 +304,7 @@ function createAtmosphere(){
     const plume=times(lite?2:4,i=>group(230+i*330,757,move('thermal',path('M-130 28Q-22 -36 -65 -97T22 -211Q-47 -170 76 -94T106 24Z','url(#at-smoke)',.74),10+i,i*3)));
     return (!fire&&day?group(1207,232,glow(0,0,325,'fire')+glow(0,0,202,'sun')+oval(0,0,81,81,'#ffdf91')):'')+mesa+(fire?plume+times(5,i=>glow(90+354*i,762,235,'fire')):times(4,i=>group(0,731+i*14,move('drift',line('M-100 0Q339 -33 837 3T1710 0',gold,5,.55),5+i,i))))+brush;
   }
-  function art({condition,day,code,wind,south=false,moonPath,cover,warmth=0,lit=.5,dusk=0,settled=false,freezing=false,source:s={},hazard='',lite=false,holiday=false}){
+  function art({condition,day,code,wind,moonPath,cover,warmth=0,lit=.5,dusk=0,settled=false,freezing=false,source:s={},hazard='',lite=false,holiday=false}){
     const landscape=s.weatherLandscape===true;
     const key=hazard||(condition==='clear'&&!day?'night':condition);
     if(!Object.prototype.hasOwnProperty.call(palette,key)||s.weatherIllustrations===false)return '';
@@ -239,10 +327,10 @@ function createAtmosphere(){
       alpha=key==='partly'?Math.max(sun?skyLight:0,cloudsOn):sun?skyLight:0;
     }else if(key==='cloud'){
       const windy=wind.strength>0&&wind.fast;
-      sky=clouds(true);
+      sky=windy?fade(squallDeck(lite,false,wind.direction<0),cloudsOn):clouds(true);
       if(!landscape)ground=windy?gusts(lite,wind.direction<0):'';
       else ground=windy?windField(lite,wind.direction<0)+gusts(lite,wind.direction<0):ridges('#5a7784','#2c525d',settled)+times(lite?6:12,i=>fir(i*257%1600,889-i*13%59,115+i*37%126,ink));
-      alpha=cloudsOn;
+      alpha=windy?1:cloudsOn;
     }else if(key==='rain'){
       sky=fade(clouds(true),cloudsOn);
       ground=fade(rainGarden(freezing?code:({56:51,57:55,66:61,67:65}[code]??code),lite,op('RainSplash',70),landscape),rain);
@@ -264,11 +352,13 @@ function createAtmosphere(){
     }else if(key==='flood'){
       ground=flood(lite,op('HazardFloodLevel'));
     }else if(key==='wind'){
-      sky=clouds(true);ground=(landscape?windField(lite,wind.direction<0):'')+gusts(lite,wind.direction<0);alpha=op('HazardWindGusts');
+      sky=cloud?squallDeck(lite,true,wind.direction<0):'';
+      ground=(landscape?windField(lite,wind.direction<0):windReeds(lite,wind.direction<0))+gusts(lite,wind.direction<0,true);
+      alpha=op('HazardWindGusts');
     }else if(key==='tropical'){
       const bands=op('HazardTropicalBands'),surge=op('HazardTropicalSurge');
-      sky=fade(cyclone(lite,south),bands);
-      ground=fade(breakers(lite,wind.direction<0)+(landscape?palms():''),surge);
+      sky=fade(hurricaneSky(lite,wind.direction<0,wet&&s.weatherRainEnabled!==false),bands);
+      ground=fade(stormSurge(lite,wind.direction<0,landscape),surge);
       alpha=Math.max(bands,surge);
     }else if(key==='cold'){
       if(freezing){sky=icicles(lite?9:18);ground=(landscape?lake(true,settled):'')+frost(lite);}
@@ -283,7 +373,7 @@ function createAtmosphere(){
     const defs=nightDefs+gradient('sky',top,bottom,dark?.81:.69,0)+gradient('land',top,bottom,0,.84)+gradient('scud','#233344','#162238',0,.9)+gradient('cell',day?'#768b9d':'#445779',day?'#1b2d41':'#101c34')+gradient('vapor',day?'#fffdf4':'#8294b2',day?'#9cb5c4':'#283951',day?.97:.67,.69)+gradient('mist','#cfe1eb','#b3c9d3',.73,0)+gradient('water',dark?'#385673':'#6ca8b8','#152d4a')+gradient('steam','#fff','#fff',0,.74)+gradient('bank','#fffdf4','#82aaca')+gradient('ice','#eafcff','#82cbef',.97,.32)+gradient('smoke','#493948','#522a37',0,.91)+
       '<linearGradient id="at-beam"><stop stop-color="#fffbd0" stop-opacity=".89"/><stop offset="1" stop-color="#fff5b8" stop-opacity="0"/></linearGradient>'+
       Object.entries(colors).map(([id,color])=>`<radialGradient id="at-${id}"><stop stop-color="${color}"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`).join('');
-    const flow=Math.max(.38,Math.min(2.4,wind.strength||.48))*Math.max(.2,op('CloudSpeed'))*Math.max(.2,hazard?op('HazardSpeed'):op('EffectSpeed'));
+    const flow=Math.max(.38,Math.min(2.4,wind.strength||.48))*(key==='wind'?Math.max(.3,op('HazardWindSpeed')):1)*Math.max(.2,op('CloudSpeed'))*Math.max(.2,hazard?op('HazardSpeed'):op('EffectSpeed'));
     const layer=(cls,y,body)=>`<svg class="at-${cls}" viewBox="0 ${y} 1600 450" xmlns="http://www.w3.org/2000/svg" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
     return `<span class="at-scene at-scene-${key}${lite?' at-lite':''}${wind.direction<0?' at-westward':''}${holiday?' at-festive':''}" style="opacity:${Math.min(.97,alpha*opacity).toFixed(3)};--at-speed:${Math.max(.2,speed)};--at-wind:${wind.direction||1};--at-flow:${flow.toFixed(3)};--at-course:${wind.direction<0?'reverse':'normal'}" aria-hidden="true">${layer('sky',0,'<defs>'+defs+'</defs>'+path('M0 0H1600V399H0Z','url(#at-sky)')+sky)}${layer('land',450,(landscape&&ground?path('M0 508H1600V920H0Z','url(#at-land)'):'')+ground)}</span>`;
   }
@@ -306,7 +396,7 @@ function createAtmosphere(){
     const {lunarPhaseDetails,moonIlluminatedPath}=LibreDisplayRuntime.getModule('weather');
     const moon=day||hazard||!['clear','partly'].includes(condition)?null:lunarPhaseDetails(data?.current?.time,data?.latitude??source.lat??0,data?.utc_offset_seconds);
     const moonPath=moon?moonIlluminatedPath(moon):'';
-    const artwork=art({condition,day,south:Number(data?.latitude??source.lat)<0,moonPath,lit:moon?.illumination??0,dusk:day?0:twilight(data),warmth:day?sunlight(data):0,cover:data?.current?.cloud_cover,...weatherSurface(data?.current),code:Number(data?.current?.weather_code),source,hazard,lite,holiday:!!world.holidayKeys?.length,wind:{...wind,fast:weatherWindKmh(data)>=30}});
+    const artwork=art({condition,day,moonPath,lit:moon?.illumination??0,dusk:day?0:twilight(data),warmth:day?sunlight(data):0,cover:data?.current?.cloud_cover,...weatherSurface(data?.current),code:Number(data?.current?.weather_code),source,hazard,lite,holiday:!!world.holidayKeys?.length,wind:{...wind,fast:weatherWindKmh(data)>=30}});
     if(!artwork)return;
     const frame=document.createElement('span');
     frame.className='at-frame'+(hazard?' at-warning':'');
@@ -314,6 +404,7 @@ function createAtmosphere(){
     frag.appendChild(frame);
     host.classList.toggle('at-branched',artwork.includes('at-arc'));
     host.classList.toggle('at-dry-heat',hazard==='heat');
+    return artwork.includes('class="at-scud"');
   }
   return {art,sunlight,twilight,weatherWindKmh,weatherSurface,appendIllustration};
 }
