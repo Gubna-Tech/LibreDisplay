@@ -28,7 +28,7 @@
     "module": "config",
     "part": "bundle",
     "path": "/js/modules/config.js",
-    "lines": 599,
+    "lines": 600,
     "functions": 24
   },
   {
@@ -84,8 +84,8 @@
     "module": "blocks",
     "part": "bundle",
     "path": "/js/modules/blocks.js",
-    "lines": 566,
-    "functions": 116
+    "lines": 582,
+    "functions": 126
   },
   {
     "order": 12,

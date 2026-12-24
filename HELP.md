@@ -1448,6 +1448,19 @@ The block reads the one-day aggregate from **totals.success_percent** and **tota
 
 The [SiteWatcher](https://github.com/NikKurkov/sitewatcher) response is unversioned. If its format changes, compare the public JSON with these fields before relying on the block.
 
+### LibreWindmaps live wind map
+
+LibreWindmaps is a separate Gubna-Tech Libre application that provides animated regional wind maps from its locally available NOAA HRRR model snapshots. LibreDisplay can display one or more selected map regions without downloading those snapshots or running another wind service.
+
+1. Start LibreWindmaps on a computer reachable from the display and keep its automatic live updates enabled. For another LAN device, use `python3 LibreWindmaps.py --host 0.0.0.0 --no-browser` on the Windmaps host and use its LAN IP address and port (default 8766).
+2. In LibreWindmaps, pan and zoom Live Map to the region of interest, select **Display area**, configure the visualization and appearance, and copy the generated regional map URL. Use the LAN server address rather than localhost if the viewer is another device.
+3. On the Windmaps host, open **Trusted display access** and add the exact LibreDisplay page origin, including its scheme and port. The LibreDisplay block editor displays this origin for you. This is a framing permission, not authentication; use a trusted network. If using HTTPS, both pages must be available over HTTPS.
+4. In LibreDisplay, open **Arrange Layout → Add Block → LibreWindmaps**. Paste the generated link and select **Import map link**, or enter the server address, center coordinates, and zoom yourself. **Use display location** centers the map on your configured US weather location. Choose the wind mode, theme, speed units, city labels, rendering quality, animation and legend. Zoom 1 shows the contiguous USA; greater zoom values focus on the selected center. Economy quality is the default for Raspberry Pi displays.
+5. Select **Preview map** to inspect the settings. Save the block, drag and resize it in Arrange Layout, and select **Save & Apply**. The map adapts its viewing extent to its actual block aspect ratio. Duplicate it to show another region or mode on the same display. The block is optional and does not alter the default calendar layout.
+
+Windmaps continues to follow the latest available model snapshot while embedded, retaining its valid time and freshness information. These are model estimates, not live sensor readings. If the host is temporarily unreachable, the block retries its connection. If the frame remains blank, verify that the map opens directly on the viewing device, confirm the exact Trusted display access origin, check the HTTP/HTTPS schemes, and ensure the host is listening on its LAN address. The map is rendered in a read-only presentation frame; use the Windmaps application to pan and choose a different region. No Windmaps credentials are required.
+
+
 ## Bundled integration families
 
 The release includes provider modules for services and data categories such as:
@@ -2125,7 +2138,7 @@ Docker deployments serve LibreDisplay but do not use the native Pi Chromium/kios
 For a first-time Docker Engine/Desktop or NAS deployment, use the same one-command bootstrap shown in `README.md`:
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/Gubna-Tech/LibreDisplay/v1.16.72/scripts/docker-install-one-line.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Gubna-Tech/LibreDisplay/v1.16.73/scripts/docker-install-one-line.sh)"
 ```
 
 The bootstrap requires a running Docker Engine/Desktop with Compose v2. It creates `~/libredisplay-docker`, downloads `docker/docker-compose.deploy.yml` from the pinned release, writes a private `.env`, creates persistent `data/` and `media/` directories, and tries to pull the pinned multi-architecture LibreDisplay image. If the image is unavailable, it downloads the exact tagged source archive and builds a local image from `docker/Dockerfile` instead. It starts the container and requires a healthy status before reporting success. A published GitHub tag is required for either path. It defaults to port `8787` on the trusted LAN. Set `LIBREDISPLAY_DOCKER_HOME`, `DASHBOARD_BIND`, or `DASHBOARD_PORT` before the command when you need different host paths or binding. **First-use authentication:** Docker network forwarding does not grant the browser local Owner access, even when the user opens `127.0.0.1`. The one-line installer generates a one-time Owner enrollment code inside the container and prints the corresponding `/connect` URL. Open this link to pair your management browser before visiting the ordinary dashboard URL; it expires in approximately 10 minutes and must not be shared. If the installer cannot obtain a code, use the container-shell enrollment command in `README.md`.
@@ -2136,7 +2149,7 @@ For manual source builds, from the extracted release root use `./scripts/docker-
 
 ### TrueNAS SCALE — quick installation
 
-For TrueNAS SCALE 24.10+, LibreDisplay supports a **copy-paste YAML install without terminal commands**. In **Apps > Discover > ⋮ > Install via YAML**, name the app `libredisplay` and paste the complete `docker/truenas-compose.yml` from this release. This file uses `ghcr.io/gubna-tech/libredisplay:v1.16.72`, port `18787`, and Docker-managed volumes, with a secure, opt-in first-time Owner code printed in the NAS application's logs. The normal Docker image/deploy configurations do **not** automatically print enrollment codes.
+For TrueNAS SCALE 24.10+, LibreDisplay supports a **copy-paste YAML install without terminal commands**. In **Apps > Discover > ⋮ > Install via YAML**, name the app `libredisplay` and paste the complete `docker/truenas-compose.yml` from this release. This file uses `ghcr.io/gubna-tech/libredisplay:v1.16.73`, port `18787`, and Docker-managed volumes, with a secure, opt-in first-time Owner code printed in the NAS application's logs. The normal Docker image/deploy configurations do **not** automatically print enrollment codes.
 
 After TrueNAS reports the container as running/healthy, select the application and open **Logs**. Find **LibreDisplay NAS FIRST-TIME OWNER SETUP** and its **One-time Owner code**. From a browser on your trusted LAN, open `http://YOUR-NAS-IP:18787/` to reach first-time setup. Enter the one-time code, name this browser, and create your own Owner username and password (minimum 12 characters). No default username or password exists. The code can be used only once and expires in approximately 10 minutes. If it expires while the installation is still unpaired, **restart the TrueNAS app** and view the newest logs to receive a fresh code. Never share application logs while they contain a live code.
 

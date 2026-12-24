@@ -194,6 +194,7 @@ const BLOCK_TYPE_INFO={
   shape:{name:'Shape / Divider',icon:'□',desc:'Rectangle, oval, line, or translucent panel.'},
   button:{name:'Button / Link',icon:'↗',desc:'A touch-friendly button that opens a URL.'},
   rss:{name:'RSS / News',icon:'≋',desc:'Show headlines from a public RSS or Atom feed.'},
+  windmaps:{name:'LibreWindmaps',icon:'≋',desc:'Live regional US wind map from your LibreWindmaps server.'},
   iframe:{name:'Web Page',icon:'⌘',desc:'Embed a web page that permits iframe display.'},
   video:{name:'YouTube / Vimeo',icon:'▶',desc:'Embed a native video block from YouTube or Vimeo.'},
   json:{name:'JSON / Data',icon:'{}',desc:'Fetch JSON or text as a value, gauge, chart, progress bar, or table.'},
@@ -344,7 +345,7 @@ function ensureCfgDefaults(){
     cfg.layoutBlocks[key]={x,y,w,h};
   }
   if(!Array.isArray(cfg.customBlocks))cfg.customBlocks=[];
-  const allowedBlockTypes=new Set(['calendarview','weatherview','text','countdown','image','qr','shape','button','rss','iframe','video','json','todo','family','scheduled','daily','airquality','suntimes','icon','integration']);
+  const allowedBlockTypes=new Set(['calendarview','weatherview','text','countdown','image','qr','shape','button','rss','iframe','video','json','todo','family','scheduled','daily','airquality','suntimes','icon','windmaps','integration']);
   const seenBlockIds=new Set();
   cfg.customBlocks=cfg.customBlocks.slice(0,60).map((b,i)=>{
     if(!b||typeof b!=='object')return null;
@@ -352,7 +353,7 @@ function ensureCfgDefaults(){
     let id=String(b.id||('block-'+(i+1))).replace(/[^a-zA-Z0-9_-]/g,'').slice(0,48)||('block-'+(i+1));
     while(seenBlockIds.has(id))id=id+'x';seenBlockIds.add(id);
     const r=b.rect&&typeof b.rect==='object'?b.rect:{};
-    const x=Math.max(0,Math.min(.96,Number(r.x)||.30)),y=Math.max(0,Math.min(.96,Number(r.y)||.26));
+    const x=Math.max(0,Math.min(.96,Number.isFinite(Number(r.x))&&r.x!=null?Number(r.x):.30)),y=Math.max(0,Math.min(.96,Number.isFinite(Number(r.y))&&r.y!=null?Number(r.y):.26));
     const w=Math.max(.04,Math.min(1-x,Number(r.w)||.28)),h=Math.max(.04,Math.min(1-y,Number(r.h)||.20));
     const config=(b.config&&typeof b.config==='object'&&!Array.isArray(b.config))?b.config:{};
     config._contentScale=Math.min(200,Math.max(50,Number(config._contentScale)||100));
