@@ -433,7 +433,7 @@ const HOLIDAY_KEYS=['new-year','valentines','st-patrick','easter','memorial','ju
 const HOLIDAY_CONFIG={
   'new-year':'holidayOverlayNewYear','valentines':'holidayOverlayValentines','st-patrick':'holidayOverlayStPatrick','easter':'holidayOverlayEaster','memorial':'holidayOverlayMemorial','juneteenth':'holidayOverlayJuneteenth','independence':'holidayOverlayIndependence','labor':'holidayOverlayLabor','halloween':'holidayOverlayHalloween','day-of-dead':'holidayOverlayDayOfDead','veterans':'holidayOverlayVeterans','thanksgiving':'holidayOverlayThanksgiving','hanukkah':'holidayOverlayHanukkah','christmas':'holidayOverlayChristmas'
 };
-const HOLIDAY_LABELS={'new-year':"New Year's Day",valentines:"Valentine's Day",'st-patrick':"St. Patrick's Day",easter:'Easter',memorial:'Memorial Day',juneteenth:'Juneteenth',independence:'Independence Day',labor:'Labor Day',halloween:'Halloween','day-of-dead':'Day of the Dead',veterans:'Veterans Day',thanksgiving:'Thanksgiving',hanukkah:'Hanukkah',christmas:'Christmas'};
+const HOLIDAY_LABELS={'new-year':"New Year's Eve & Day",valentines:"Valentine's Day",'st-patrick':"St. Patrick's Day",easter:'Easter',memorial:'Memorial Day',juneteenth:'Juneteenth',independence:'Independence Day',labor:'Labor Day',halloween:'Halloween','day-of-dead':'Day of the Dead',veterans:'Veterans Day',thanksgiving:'Thanksgiving',hanukkah:'Hanukkah',christmas:'Christmas'};
 const HOLIDAY_NATURE_POLICIES={
   'new-year':{leaves:0,grass:0,petals:0,insects:0,birds:0,owls:0,snowmen:.55},
   valentines:{leaves:.2,grass:.25,petals:.2,insects:.35,birds:.55,owls:.55,snowmen:.45},
@@ -644,8 +644,8 @@ function holidayLocalDate(now=new Date()){return new Date(Date.UTC(now.getFullYe
 function nthWeekday(year,month,weekday,n){const d=new Date(Date.UTC(year,month-1,1,12)),delta=(weekday-d.getUTCDay()+7)%7;return 1+delta+(n-1)*7;}
 function lastWeekday(year,month,weekday){const d=new Date(Date.UTC(year,month,0,12));return d.getUTCDate()-((d.getUTCDay()-weekday+7)%7);}
 function easterDate(year){let a=year%19,b=Math.floor(year/100),c=year%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),month=Math.floor((h+l-7*m+114)/31),day=((h+l-7*m+114)%31)+1;return {month,day};}
-function isHanukkah(date){try{const fmt=new Intl.DateTimeFormat('en-u-ca-hebrew',{month:'long',day:'numeric'});for(let ago=0;ago<8;ago++){const d=new Date(date.getTime()-ago*86400000),parts=fmt.formatToParts(d),month=parts.find(p=>p.type==='month')?.value?.toLowerCase()||'',day=Number(parts.find(p=>p.type==='day')?.value);if(month.includes('kislev')&&day===25)return true;}}catch{}const starts={2025:[12,14],2026:[12,4],2027:[12,24],2028:[12,12],2029:[12,1],2030:[12,20],2031:[12,9],2032:[11,27],2033:[12,16],2034:[12,6],2035:[12,25]};const s=starts[date.getUTCFullYear()];if(!s)return false;const start=Date.UTC(date.getUTCFullYear(),s[0]-1,s[1],12),delta=Math.floor((date.getTime()-start)/86400000);return delta>=0&&delta<8;}
-function activeHolidayKeys(data,source){if(holidayTestProfile!=='live')return HOLIDAY_KEYS.includes(holidayTestProfile)?[holidayTestProfile]:[];if(source.holidayOverlaysEnabled!==true)return [];const date=holidayLocalDate(),y=date.getUTCFullYear(),m=date.getUTCMonth()+1,d=date.getUTCDate(),wd=date.getUTCDay(),enabled=k=>source[HOLIDAY_CONFIG[k]]!==false,out=[];const add=(k,yes)=>{if(yes&&enabled(k))out.push(k);};add('new-year',(m===1&&d===1)||(m===12&&d===31));add('valentines',m===2&&d===14);add('st-patrick',m===3&&d===17);const easter=easterDate(y);add('easter',m===easter.month&&d===easter.day);add('memorial',m===5&&d===lastWeekday(y,5,1));add('juneteenth',m===6&&d===19);add('independence',m===7&&d===4);add('labor',m===9&&d===nthWeekday(y,9,1,1));add('halloween',m===10&&d===31);add('day-of-dead',m===11&&(d===1||d===2));add('veterans',m===11&&d===11);add('thanksgiving',m===11&&d===nthWeekday(y,11,4,4));add('hanukkah',isHanukkah(date));add('christmas',m===12&&d===25);return out.slice(0,2);}
+function isHanukkah(date){try{const fmt=new Intl.DateTimeFormat('en-u-ca-hebrew',{month:'long',day:'numeric',timeZone:'UTC'});if(fmt.resolvedOptions().calendar!=='hebrew')throw Error('Hebrew calendar unavailable');for(let ago=-1;ago<8;ago++){const d=new Date(date.getTime()-ago*86400000),parts=fmt.formatToParts(d),month=parts.find(p=>p.type==='month')?.value?.toLowerCase()||'',day=Number(parts.find(p=>p.type==='day')?.value);if(month.includes('kislev')&&day===25)return true;}return false;}catch{}const starts={2025:[12,14],2026:[12,4],2027:[12,24],2028:[12,12],2029:[12,1],2030:[12,20],2031:[12,9],2032:[11,27],2033:[12,16],2034:[12,6],2035:[12,25]};for(const year of [date.getUTCFullYear()-1,date.getUTCFullYear()]){const s=starts[year];if(!s)continue;const delta=Math.floor((date.getTime()-Date.UTC(year,s[0]-1,s[1],12))/86400000);if(delta>=0&&delta<9)return true;}return false;}
+function activeHolidayKeys(data,source){if(holidayTestProfile!=='live')return HOLIDAY_KEYS.includes(holidayTestProfile)?[holidayTestProfile]:[];if(source.holidayOverlaysEnabled!==true)return [];const date=holidayLocalDate(),y=date.getUTCFullYear(),m=date.getUTCMonth()+1,d=date.getUTCDate(),wd=date.getUTCDay(),enabled=k=>source[HOLIDAY_CONFIG[k]]!==false,out=[];const add=(k,yes)=>{if(yes&&enabled(k))out.push(k);};add('new-year',(m===1&&d===1)||(m===12&&d===31));add('valentines',m===2&&d===14);add('st-patrick',m===3&&d===17);const easter=easterDate(y),holySaturday=new Date(Date.UTC(y,easter.month-1,easter.day-1,12));add('easter',(m===easter.month&&d===easter.day)||date.getTime()===holySaturday.getTime());add('memorial',m===5&&d===lastWeekday(y,5,1));add('juneteenth',m===6&&d===19);add('independence',m===7&&d===4);add('labor',m===9&&d===nthWeekday(y,9,1,1));add('halloween',m===10&&d===31);add('day-of-dead',m===11&&(d===1||d===2));add('veterans',m===11&&d===11);add('thanksgiving',m===11&&d===nthWeekday(y,11,4,4));add('hanukkah',isHanukkah(date));add('christmas',m===12&&(d===24||d===25));return out.slice(0,2);}
 function holidayOverlayActive(source,data){return holidayTestProfile!=='live'||(source.holidayOverlaysEnabled===true&&activeHolidayKeys(data,source).length>0);}
 function holidayNode(tag,cls){const el=document.createElement(tag);el.className=cls;return el;}
 function holidaySceneFoundation(key){return holidayNode('span',`holiday-foundation holiday-foundation-${key}`);}
@@ -1447,6 +1447,8 @@ const TEST_ALERT_TEMPLATES=[
 function previewAlertSize(value){
   const pct=Math.min(33,Math.max(25,Number(value)||29));
   document.documentElement.style.setProperty('--alert-card-height',pct+'%');
+  document.documentElement.style.setProperty('--alert-viewport-limit',(16*pct/33).toFixed(2)+'vh');
+  document.documentElement.style.setProperty('--alert-min-height',(96*pct/33).toFixed(1)+'px');
   const out=document.getElementById('s-alert-size-value');
   if(out)out.textContent=pct+'%';
   requestAnimationFrame(()=>restartAlertScroller());
@@ -1481,7 +1483,7 @@ function syncAlertRuntimeStateFromForm(){
     const output=document.getElementById('s-alert-'+id+'-value');if(output)output.textContent=label;
   }
   const reduced=document.documentElement.classList.contains('ld-reduce-motion');
-  if(guide)guide.textContent=reduced?'Reduced motion is on. Automatic scrolling is paused.':mode==='continuous'?'Text speed controls long descriptions. List speed moves between alerts.':mode==='step'?'Text page delay controls reading time. Rotation delay controls the wait before the next alert.':'Automatic scrolling is off. Scroll manually or select a bulletin to read it.';
+  if(guide)guide.textContent=reduced?'Reduced motion is on. Automatic scrolling is paused.':mode==='continuous'?'Text speed controls long descriptions. List speed changes transitions. Rotation delay holds the completed bulletin before advancing.':mode==='step'?'Text page delay controls reading time. Rotation delay holds the last page before the next bulletin.':'Automatic scrolling is off. Scroll manually or select a bulletin to read it.';
   return configApi.alertRuntimeState;
 }
 function currentAlertMotionSpeed(text=false){const state=effectiveAlertRuntimeState();return text?state.textSpeed||state.speed:state.speed;}
@@ -1497,8 +1499,7 @@ function ensureAlertMotionRunning(){
   if(!configApi.activeWeatherAlerts.length)return;
   const state=effectiveAlertRuntimeState();
   if(state.mode==='static'||document.documentElement.classList.contains('ld-reduce-motion'))return;
-  if(state.mode==='continuous'){if(!configApi.alertScrollRaf)restartAlertScroller();return;}
-  if(!configApi.alertScrollTimer)restartAlertScroller();
+  if(!configApi.alertScrollRaf&&!configApi.alertScrollTimer)restartAlertScroller();
 }
 function setAlertStatus(text,error=false){
   configApi.lastAlertStatus={text:String(text||''),error:!!error,updatedAt:Date.now()};
@@ -1518,23 +1519,7 @@ function formatAlertTime(iso){
   const now=new Date(),sameDay=d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth()&&d.getDate()===now.getDate();
   return `${sameDay?'':d.toLocaleDateString('en-US',{month:'short',day:'numeric'})+' · '}${h}:${m} ${ap}`;
 }
-function randomTestAlerts(count=10){
-  const pool=[...TEST_ALERT_TEMPLATES];
-  for(let i=pool.length-1;i>0;i--){
-    const j=Math.floor(Math.random()*(i+1));
-    [pool[i],pool[j]]=[pool[j],pool[i]];
-  }
-  const now=Date.now();
-  return pool.slice(0,Math.min(10,count)).map((x,i)=>({
-    id:'test-'+now+'-'+i,event:'TEST — '+x[0],severity:x[1],
-    headline:`Simulated ${x[0]} for ${cfg.locName||cfg.city||'the configured location'}`,
-    description:x[2],areaDesc:cfg.locName||cfg.city||'Test area',
-    senderName:'Dashboard Weather Alert Test Mode',
-    expires:new Date(now+(45+i*23)*60000).toISOString(),
-    ends:new Date(now+(45+i*23)*60000).toISOString(),
-    test:true
-  }));
-}
+function randomTestAlerts(count=10){ const pool=[...TEST_ALERT_TEMPLATES]; for(let i=pool.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [pool[i],pool[j]]=[pool[j],pool[i]]; } const now=Date.now(); return pool.slice(0,Math.min(10,count)).map((x,i)=>({ id:'test-'+now+'-'+i,event:'TEST — '+x[0],severity:x[1], headline:`Simulated ${x[0]} for ${cfg.locName||cfg.city||'the configured location'}`, description:x[2],areaDesc:cfg.locName||cfg.city||'Test area', senderName:'Dashboard Weather Alert Test Mode', expires:new Date(now+(45+i*23)*60000).toISOString(), ends:new Date(now+(45+i*23)*60000).toISOString(), test:true })); }
 function normalizeNwsAlerts(data){
   const rank={Extreme:0,Severe:1,Moderate:2,Minor:3,Unknown:4};
   return (Array.isArray(data?.features)?data.features:[]).map((feature,i)=>{
@@ -1578,72 +1563,89 @@ function alertCardHtml(a,single=false){
     </div>
   </section>`;
 }
-let alertGeneration=0,alertObserver=null,alertExpiryTimer=null;
+let alertGeneration=0,alertObserver=null,alertExpiryTimer=null,alertQueue=[],alertQueueIndex=0,alertTransition=null;
 function alertDeadline(alert){
   return Math.min(...[alert.ends,alert.productExpires,alert.expires].map(v=>Date.parse(v)).filter(Number.isFinite));
 }
 function activeBulletins(alerts,now=Date.now()){return alerts.filter(a=>a.test||alertDeadline(a)>now);}
-function bulletinFlow(){ const root=document.getElementById('alert-track'),windowEl=root?.dataset?.single==='1'?root.querySelector('.alert-window'):null; return windowEl?{viewport:windowEl,track:windowEl.querySelector('.alert-roll'),single:true}:{viewport:document.getElementById('alert-viewport'),track:root,single:false}; }
+function bulletinFlow(){
+  const root=document.getElementById('alert-track'),windowEl=root?.querySelector?.('.alert-window');
+  return windowEl?{viewport:windowEl,track:windowEl.querySelector('.alert-roll'),single:true}:{viewport:document.getElementById('alert-viewport'),track:root,single:false};
+}
 function stopAlertScroller(){
   alertGeneration++;
   if(configApi.alertScrollTimer){clearInterval(configApi.alertScrollTimer);configApi.alertScrollTimer=null;}
   if(configApi.alertScrollRaf){cancelAnimationFrame(configApi.alertScrollRaf);configApi.alertScrollRaf=null;}
-  configApi.alertScrollIndex=0; configApi.alertLoopHeight=0; configApi.alertLastFrame=0;
+  alertTransition?.cancel();alertTransition=null;
+  configApi.alertScrollIndex=0;configApi.alertLoopHeight=0;configApi.alertLastFrame=null;
   const {track,viewport}=bulletinFlow();
   if(track){
     track.querySelectorAll('.alert-clone').forEach(el=>el.remove());
-    track.style.transform='';
-    track.style.willChange='';
+    track.style.transform='';track.style.willChange='';
   }
   if(viewport){viewport.style.scrollBehavior='auto';viewport.scrollTop=0;}
 }
 function getAlertScrollPositions(){
-  const {viewport,single,track}=bulletinFlow();
-  const cards=single?[track]:[...document.querySelectorAll('#alert-track .alert-card:not(.alert-clone)')];
+  const {viewport,single,track}=bulletinFlow(),cards=single?[track]:[...document.querySelectorAll('#alert-track .alert-card:not(.alert-clone)')];
   if(!viewport||!cards.length||!viewport.clientHeight)return [0];
-  const height=viewport.clientHeight,max=Math.max(0,viewport.scrollHeight-height),positions=[0];
-  const line=single?parseFloat(getComputedStyle(track.querySelector('.alert-text')).lineHeight)||0:0;
+  const height=viewport.clientHeight,max=Math.max(0,viewport.scrollHeight-height),positions=[0],line=single?parseFloat(getComputedStyle(track.querySelector('.alert-text')).lineHeight)||0:0;
   const stride=Math.max(1,Math.floor(Math.min(height*.75,Math.max(height*.45,height-line))));
   for(let i=0;i<cards.length;i++){
-    const start=positions.at(-1),next=Math.min(max,cards[i+1]?.offsetTop??max),distance=next-start;
-    const pages=!single&&distance<=height?1:Math.ceil(distance/stride);
+    const start=positions.at(-1),next=Math.min(max,cards[i+1]?.offsetTop??max),distance=next-start,pages=!single&&distance<=height?1:Math.ceil(distance/stride);
     for(let j=1;j<=pages&&distance>0;j++)positions.push(start+Math.round(distance*j/pages));
     if(next===max)break;
   }
   return positions;
 }
+function showQueuedAlert(index,motion=false){
+  const root=document.getElementById('alert-track'),count=document.getElementById('alert-count');
+  if(!root||!alertQueue.length)return;
+  stopAlertScroller();
+  alertQueueIndex=(index+alertQueue.length)%alertQueue.length;
+  root.innerHTML=alertCardHtml(alertQueue[alertQueueIndex],true);
+  if(count)count.textContent=`${alertQueueIndex+1} / ${alertQueue.length}`;
+  restartAlertScroller();
+  if(motion&&typeof root.animate==='function'&&effectiveAlertRuntimeState().mode==='continuous'&&!document.documentElement.classList.contains('ld-reduce-motion')){
+    const speed=currentAlertMotionSpeed(),distance=Math.min(18,speed*.7);
+    alertTransition=root.animate([{transform:`translateY(${distance}px)`,opacity:.45},{transform:'translateY(0)',opacity:1}],{duration:distance/speed*1000,easing:'ease-out'});
+  }
+}
+function waitForAlert(delay,callback){
+  const generation=alertGeneration;
+  configApi.alertScrollTimer=setInterval(()=>{
+    clearInterval(configApi.alertScrollTimer);configApi.alertScrollTimer=null;
+    if(generation===alertGeneration)callback();
+  },1000*Math.max(3,delay||8));
+}
+function nextQueuedAlert(){showQueuedAlert(alertQueueIndex+1,true);}
 function startContinuousAlertScroll(){
   const {viewport,track,single}=bulletinFlow();
   if(!viewport||!track)return;
-  const originals=[...track.querySelectorAll(single?'.alert-copy:not(.alert-clone)':'.alert-card:not(.alert-clone)')];
-  if(!originals.length||track.scrollHeight<=viewport.clientHeight+2)return;
-  let firstClone=null;
-  for(const card of originals){
-    const clone=card.cloneNode(true);
-    clone.classList.add('alert-clone');clone.tabIndex=-1;
-    clone.setAttribute('aria-hidden','true');
-    track.appendChild(clone);
-    if(!firstClone)firstClone=clone;
+  const multiple=alertQueue.length>1,max=Math.max(0,track.scrollHeight-viewport.clientHeight);
+  if(max<=2){if(multiple)waitForAlert(effectiveAlertRuntimeState().delay,nextQueuedAlert);return;}
+  if(!multiple){
+    const originals=[...track.querySelectorAll(single?'.alert-copy:not(.alert-clone)':'.alert-card:not(.alert-clone)')];
+    let firstClone=null;
+    for(const card of originals){
+      const clone=card.cloneNode(true);clone.classList.add('alert-clone');clone.tabIndex=-1;clone.setAttribute('aria-hidden','true');track.appendChild(clone);
+      if(!firstClone)firstClone=clone;
+    }
+    configApi.alertLoopHeight=firstClone?firstClone.offsetTop-originals[0].offsetTop:0;
+    if(configApi.alertLoopHeight<=0){track.querySelectorAll('.alert-clone').forEach(el=>el.remove());return;}
   }
-  configApi.alertLoopHeight=firstClone?firstClone.offsetTop-originals[0].offsetTop:0;
-  if(configApi.alertLoopHeight<=0){
-    track.querySelectorAll('.alert-clone').forEach(el=>el.remove());
-    return;
-  }
-  viewport.style.scrollBehavior='auto';
-  viewport.scrollTop=0;
-  track.style.willChange='transform';
-  track.style.transform='translate3d(0,0,0)';
-  const spans=single?[]:originals.map(card=>[card.offsetTop-originals[0].offsetTop,card.offsetTop-originals[0].offsetTop+card.offsetHeight-viewport.clientHeight]).filter(([start,end])=>end>start);
+  viewport.style.scrollBehavior='auto';viewport.scrollTop=0;track.style.willChange='transform';track.style.transform='translate3d(0,0,0)';
   let scrollPos=0,lastPaint=-Infinity;
   const frameInterval=Math.max(28,Number(LibreDisplayRuntime.getModule("performance").visualPerformanceBudget()?.targetFrameMs)||33);
-  const frame=ts=>{
-    if(!configApi.alertScrollRaf)return;
-    if(!configApi.alertLastFrame)configApi.alertLastFrame=ts;
-    const dt=Math.min(80,ts-configApi.alertLastFrame);
+  const generation=alertGeneration,frame=ts=>{
+    if(generation!==alertGeneration||!configApi.alertScrollRaf)return;
+    const dt=configApi.alertLastFrame===null?0:Math.min(80,Math.max(0,ts-configApi.alertLastFrame));
     configApi.alertLastFrame=ts;
-    scrollPos+=currentAlertMotionSpeed(single||spans.some(([start,end])=>scrollPos>=start&&scrollPos<end))*dt/1000;
-    while(scrollPos>=configApi.alertLoopHeight)scrollPos-=configApi.alertLoopHeight;
+    scrollPos+=currentAlertMotionSpeed(single)*dt/1000;
+    if(multiple&&scrollPos>=max){
+      track.style.transform=`translate3d(0,${-max}px,0)`;configApi.alertScrollRaf=null;track.style.willChange='';
+      waitForAlert(effectiveAlertRuntimeState().delay,nextQueuedAlert);return;
+    }
+    if(!multiple)scrollPos%=configApi.alertLoopHeight;
     if(ts-lastPaint>=frameInterval){lastPaint=ts;track.style.transform=`translate3d(0,${-scrollPos}px,0)`;}
     configApi.alertScrollRaf=requestAnimationFrame(frame);
   };
@@ -1656,41 +1658,37 @@ function restartAlertScroller(){
   stopAlertScroller();
   const generation=alertGeneration;
   requestAnimationFrame(()=>{
-    if(generation!==alertGeneration)return;
+    if(generation!==alertGeneration||viewport.isConnected===false)return;
     if(single){
-      const content=viewport.parentElement,head=content.querySelector('.alert-head'),copy=track.firstElementChild;
+      const content=viewport.parentElement,head=content?.querySelector('.alert-head'),copy=track.firstElementChild;
       if(head&&copy){
-        const room=viewport.clientHeight+(head.parentElement===content?head.offsetHeight+4:0);
-        const parent=room-head.offsetHeight>=Math.max(40,(parseFloat(getComputedStyle(copy.querySelector('.alert-text')).lineHeight)||0)*1.85)?content:copy;
+        const room=viewport.clientHeight+(head.parentElement===content?head.offsetHeight+4:0),line=parseFloat(getComputedStyle(copy.querySelector('.alert-text')).lineHeight)||0;
+        const parent=room-head.offsetHeight>=Math.max(30,line*1.1)?content:copy;
         if(head.parentElement!==parent)parent.prepend(head);
       }
     }
     if(!viewport.clientHeight)return;
-    const state=effectiveAlertRuntimeState();
-    const manual=state.mode==='static'||document.documentElement.classList.contains('ld-reduce-motion');
-    viewport.classList.toggle('alert-manual',manual);
-    if(single){viewport.tabIndex=manual?0:-1;viewport.setAttribute('aria-label','Bulletin details');}
+    const state=effectiveAlertRuntimeState(),manual=state.mode==='static'||document.documentElement.classList.contains('ld-reduce-motion');
+    viewport.classList.toggle('alert-manual',manual);viewport.tabIndex=manual?0:-1;
+    if(single)viewport.setAttribute('aria-label','Bulletin details');
     if(manual){viewport.scrollTop=previous;return;}
-    if(track.scrollHeight<=viewport.clientHeight+2)return;
     if(state.mode==='continuous'){startContinuousAlertScroll();return;}
-    viewport.style.scrollBehavior='smooth';
     const positions=getAlertScrollPositions();
-    if(positions.length<=1)return;
-    const starts=single?[]:[...track.querySelectorAll('.alert-card')].slice(1).map(card=>Math.min(card.offsetTop,positions.at(-1)));
+    if(positions.length<=1&&alertQueue.length<=1)return;
+    viewport.style.scrollBehavior='smooth';
     const schedule=()=>{
-      const index=configApi.alertScrollIndex,following=positions[index+1],reading=single||(following!==undefined&&!starts.some(top=>top>positions[index]&&top<=following));
-      const delay=reading?state.textDelay:state.delay;
-      configApi.alertScrollTimer=setInterval(()=>{
-      if(generation!==alertGeneration)return;
-      clearInterval(configApi.alertScrollTimer);
-      configApi.alertScrollIndex=(configApi.alertScrollIndex+1)%positions.length;
-      viewport.scrollTo({top:positions[configApi.alertScrollIndex],behavior:configApi.alertScrollIndex?'smooth':'instant'});
-      schedule();
-      },Math.max(3,delay||8)*1000);
+      const atEnd=configApi.alertScrollIndex>=positions.length-1;
+      waitForAlert(atEnd&&alertQueue.length>1?effectiveAlertRuntimeState().delay:effectiveAlertRuntimeState().textDelay,()=>{
+        if(atEnd&&alertQueue.length>1){nextQueuedAlert();return;}
+        configApi.alertScrollIndex=(configApi.alertScrollIndex+1)%positions.length;
+        viewport.scrollTo({top:positions[configApi.alertScrollIndex],behavior:configApi.alertScrollIndex?'smooth':'instant'});
+        schedule();
+      });
     };
     schedule();
   });
 }
+
 function renderWeatherAlerts(alerts){
   clearTimeout(alertExpiryTimer);
   configApi.activeWeatherAlerts=activeBulletins(Array.isArray(alerts)?alerts:[]);
@@ -1707,27 +1705,29 @@ function renderWeatherAlerts(alerts){
   const previewAlert={id:'arrange-preview-alert',event:'Weather Alert',severity:'Severe',headline:'Arrange preview — alert appearance and placement',areaDesc:'Physical display preview',senderName:'LibreDisplay',expires:'',description:'Preview alert used only while arranging the physical display.'};
   const displayAlerts=configApi.activeWeatherAlerts.length?configApi.activeWeatherAlerts:(globalThis.LAYOUT_PREVIEW_MODE?[previewAlert]:[]);
   if(LibreDisplayRuntime.getModule('bootstrap').PAGE_PARAMS.get('nativeLive')==='1'&&window.frameElement?.id==='ld-native-live-frame')window.frameElement.classList.toggle('ld-alert-interactive',displayAlerts.length>0);
-  const single=displayAlerts.length===1,markup=displayAlerts.map(a=>alertCardHtml(a,single)).join('');
+  const single=displayAlerts.length===1,markup=displayAlerts.map(a=>alertCardHtml(a,true)).join('');
   if(markup&&track.ldAlertMarkup===markup&&zone.classList.contains('show')){ensureAlertMotionRunning();return;}
   const reader=document.getElementById('bulletin-reader');
   if(reader?.open===true)reader.close();
+  const previousId=alertQueue[alertQueueIndex]?.id;
   stopAlertScroller();track.ldAlertMarkup=markup;
   if(alertObserver)alertObserver.disconnect();
+  alertQueue=displayAlerts;alertQueueIndex=Math.max(0,alertQueue.findIndex(a=>a.id===previousId));
   zone.classList.toggle('alert-single',single);track.dataset.single=single?'1':'0';
-  const outer=document.getElementById('alert-viewport');
-  if(outer){outer.classList.remove('alert-manual');outer.scrollTop=0;outer.tabIndex=single?-1:0;}
+  const outer=document.getElementById('alert-viewport'),nav=document.getElementById('alert-navigation'),prev=document.getElementById('alert-prev'),next=document.getElementById('alert-next');
+  if(nav)nav.hidden=displayAlerts.length<2;
+  if(prev)prev.onclick=()=>showQueuedAlert(alertQueueIndex-1);
+  if(next)next.onclick=()=>showQueuedAlert(alertQueueIndex+1);
+  if(outer){outer.classList.remove('alert-manual');outer.scrollTop=0;outer.tabIndex=-1;}
   if(!displayAlerts.length){track.innerHTML='';zone.classList.remove('show');return;}
-  track.innerHTML=markup;
-  if(typeof ResizeObserver==='function'){
+  zone.classList.add('show');showQueuedAlert(alertQueueIndex);
+  if(typeof ResizeObserver==='function'&&outer){
     let measured=false;
     alertObserver=new ResizeObserver(()=>{if(measured)restartAlertScroller();measured=true;});
-    alertObserver.observe(track);
-    for(const card of track.querySelectorAll('.alert-card,.alert-copy,.alert-head'))alertObserver.observe(card);
+    alertObserver.observe(outer);
   }
-  zone.classList.add('show');
   const reapplyAlertPartGeometry=()=>{try{LibreDisplayRuntime.getModule('layout').applyBuiltInPartFlowOffsets?.(cfg);}catch(_e){}};
   reapplyAlertPartGeometry();requestAnimationFrame(reapplyAlertPartGeometry);
-  restartAlertScroller();
 }
 function currentAlertFormState(){ const state=effectiveAlertRuntimeState(); return {enabled:state.enabled,testMode:state.testMode}; }
 function handleAlertTestModeChange(){

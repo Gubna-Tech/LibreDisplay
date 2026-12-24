@@ -61,14 +61,14 @@
     "part": "bundle",
     "path": "/js/modules/weather.js",
     "lines": 1799,
-    "functions": 346
+    "functions": 349
   },
   {
     "order": 9,
     "module": "calendar",
     "part": "bundle",
     "path": "/js/modules/calendar.js",
-    "lines": 879,
+    "lines": 880,
     "functions": 60
   },
   {

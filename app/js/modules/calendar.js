@@ -674,9 +674,9 @@ const CALENDAR_ADDON_DEFINITIONS={
   civicUS:{configKey:'calendarAddonCivicUS',label:'U.S. civic holidays & observances',color:'#64748b',items:[
     {key:'newYear',title:"New Year's Day"},{key:'newYearsEve',title:"New Year's Eve"},{key:'mlk',title:'Martin Luther King Jr. Day'},{key:'presidents',title:"Washington's Birthday (Presidents' Day)"},{key:'armedForces',title:'Armed Forces Day'},{key:'memorial',title:'Memorial Day'},{key:'flagDay',title:'Flag Day'},{key:'juneteenth',title:'Juneteenth'},{key:'independence',title:'Independence Day'},{key:'labor',title:'Labor Day'},{key:'patriot',title:'Patriot Day'},{key:'constitution',title:'Constitution Day and Citizenship Day'},{key:'leifErikson',title:'Leif Erikson Day'},{key:'columbus',title:"Columbus Day / Indigenous Peoples' Day"},{key:'election',title:'Election Day'},{key:'veterans',title:'Veterans Day'},{key:'thanksgiving',title:'Thanksgiving'},{key:'nativeHeritage',title:'Native American Heritage Day'},{key:'pearlHarbor',title:'Pearl Harbor Remembrance Day'}
   ]},
-  christian:{configKey:'calendarAddonChristian',label:'Christian observances',color:'#8b5cf6',items:[{key:'holyWeek',title:'Holy Week'},{key:'goodFriday',title:'Good Friday'},{key:'easter',title:'Easter'},{key:'christmas',title:'Christmas'}]},
-  jewish:{configKey:'calendarAddonJewish',label:'Jewish observances',color:'#2563eb',items:[{key:'roshHashanah',title:'Rosh Hashanah'},{key:'yomKippur',title:'Yom Kippur'},{key:'passover',title:'Passover'},{key:'sukkot',title:'Sukkot'},{key:'hanukkah',title:'Hanukkah'}]},
-  islamic:{configKey:'calendarAddonIslamic',label:'Islamic observances',color:'#0f766e',items:[{key:'ramadan',title:'Ramadan'},{key:'eidFitr',title:'Eid al-Fitr'},{key:'eidAdha',title:'Eid al-Adha'}]},
+  christian:{configKey:'calendarAddonChristian',label:'Christian observances',color:'#8b5cf6',items:[{key:'holyWeek',title:'Holy Week'},{key:'goodFriday',title:'Good Friday'},{key:'holySaturday',title:'Holy Saturday (Easter Vigil)'},{key:'easter',title:'Easter'},{key:'christmasEve',title:'Christmas Eve'},{key:'christmas',title:'Christmas'}]},
+  jewish:{configKey:'calendarAddonJewish',label:'Jewish observances',color:'#2563eb',items:[{key:'roshHashanahEve',title:'Rosh Hashanah Eve'},{key:'roshHashanah',title:'Rosh Hashanah'},{key:'yomKippurEve',title:'Yom Kippur Eve'},{key:'yomKippur',title:'Yom Kippur'},{key:'passoverEve',title:'Passover Eve'},{key:'passover',title:'Passover'},{key:'sukkotEve',title:'Sukkot Eve'},{key:'sukkot',title:'Sukkot'},{key:'hanukkahEve',title:'Hanukkah begins at sunset'},{key:'hanukkah',title:'Hanukkah'}]},
+  islamic:{configKey:'calendarAddonIslamic',label:'Islamic observances',color:'#0f766e',items:[{key:'ramadanEve',title:'Ramadan begins at sunset'},{key:'ramadan',title:'Ramadan'},{key:'eidFitrEve',title:'Eid al-Fitr Eve'},{key:'eidFitr',title:'Eid al-Fitr'},{key:'eidAdhaEve',title:'Eid al-Adha Eve'},{key:'eidAdha',title:'Eid al-Adha'}]},
   astronomy:{configKey:'calendarAddonAstronomy',label:'Astronomy & clock changes',color:'#0ea5e9',items:[{key:'marchEquinox',title:'March equinox'},{key:'juneSolstice',title:'June solstice'},{key:'septemberEquinox',title:'September equinox'},{key:'decemberSolstice',title:'December solstice'},{key:'dstBegins',title:'Daylight saving time begins'},{key:'dstEnds',title:'Daylight saving time ends'},{key:'harvestMoon',title:'Harvest Moon'}]},
   cultural:{configKey:'calendarAddonCultural',label:'Cultural & seasonal dates',color:'#ec4899',items:[{key:'valentines',title:"Valentine's Day"},{key:'stPatrick',title:"St. Patrick's Day"},{key:'halloween',title:'Halloween'},{key:'dayOfDead',title:'Day of the Dead'},{key:'kwanzaa',title:'Kwanzaa'}]}
 };
@@ -693,13 +693,14 @@ function calendarAddonSeasonMoment(year,season){const t=(year-2000)/1000,coeff={
 function calendarAddonHarvestMoon(year){const equinox=calendarAddonSeasonMoment(year,'september')||new Date(year,8,22,12),rows=[];for(let d=new Date(year,7,15,12);d<=new Date(year,9,15,12);d.setDate(d.getDate()+1)){const details=LibreDisplayRuntime.getModule('weatherEffects').lunarPhaseDetails?.(d);if(!details)continue;rows.push({date:new Date(d),delta:Math.abs((Number(details.phase)||0)-.5)});}const peaks=rows.filter((row,i)=>row.delta<=(rows[i-1]?.delta??Infinity)&&row.delta<=(rows[i+1]?.delta??Infinity));if(!peaks.length)return null;peaks.sort((a,b)=>Math.abs(a.date-equinox)-Math.abs(b.date-equinox));return peaks[0].date;}
 function easterSunday(year){const a=year%19,b=Math.floor(year/100),c=year%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),month=Math.floor((h+l-7*m+114)/31)-1,day=((h+l-7*m+114)%31)+1;return new Date(year,month,day);}
 const calendarPartsFormatterCache=new Map();
-function calendarPartsFor(date,calendar){try{let f=calendarPartsFormatterCache.get(calendar);if(!f){f=new Intl.DateTimeFormat(`en-US-u-ca-${calendar}`,{month:'long',day:'numeric'});calendarPartsFormatterCache.set(calendar,f);}const parts=f.formatToParts(date),month=parts.find(x=>x.type==='month')?.value||'',day=Number(parts.find(x=>x.type==='day')?.value)||0;return {month:month.toLowerCase().replace(/[^a-z]/g,''),day};}catch(_e){return {month:'',day:0};}}
+function calendarPartsFor(date,calendar){try{let f=calendarPartsFormatterCache.get(calendar);if(!f){f=new Intl.DateTimeFormat(`en-US-u-ca-${calendar}`,{month:'long',day:'numeric'});calendarPartsFormatterCache.set(calendar,f);}const parts=f.formatToParts(date),month=parts.find(x=>x.type==='month')?.value||'',day=Number(parts.find(x=>x.type==='day')?.value)||0;return {month:month.normalize('NFD').toLowerCase().replace(/[^a-z]/g,''),day};}catch(_e){return {month:'',day:0};}}
 function builtInCalendarEvents(referenceDate=null){
   if(!cfg.calendarAddonsEnabled)return [];
   const cacheKey=calendarAddonCacheKey(referenceDate);
   if(!referenceDate&&calendarAddonEventCache.key===cacheKey)return calendarAddonEventCache.events;
   const now=referenceDate instanceof Date?new Date(referenceDate):new Date();
   const from=new Date(now.getFullYear(),now.getMonth(),now.getDate()-7),to=new Date(now.getFullYear()+1,11,31),events=[];
+  const eve=date=>{const day=new Date(date);day.setDate(day.getDate()-1);return day;};
   const add=(categoryKey,itemKey,d,days=1)=>{const def=CALENDAR_ADDON_DEFINITIONS[categoryKey],item=def?.items?.find(x=>x.key===itemKey),settings=calendarAddonItemSettings(categoryKey,itemKey);if(!def||!item||settings?.enabled===false||!(d instanceof Date)||!Number.isFinite(d.getTime()))return;const event=calendarAddonEvent(settings.title,d,settings.color,categoryKey,itemKey,days);if(event.start<=to&&event.end>from)events.push(event);};
   for(let year=from.getFullYear();year<=to.getFullYear();year++){
     if(cfg.calendarAddonCivicUS){
@@ -723,7 +724,7 @@ function builtInCalendarEvents(referenceDate=null){
       add('civicUS','nativeHeritage',nativeHeritage);
       add('civicUS','pearlHarbor',new Date(year,11,7));
     }
-    if(cfg.calendarAddonChristian){const easter=easterSunday(year),good=new Date(easter),holy=new Date(easter);good.setDate(good.getDate()-2);holy.setDate(holy.getDate()-7);add('christian','holyWeek',holy,7);add('christian','goodFriday',good);add('christian','easter',easter);add('christian','christmas',new Date(year,11,25));}
+    if(cfg.calendarAddonChristian){const easter=easterSunday(year),good=new Date(easter),holy=new Date(easter);good.setDate(good.getDate()-2);holy.setDate(holy.getDate()-7);add('christian','holyWeek',holy,7);add('christian','goodFriday',good);add('christian','holySaturday',eve(easter));add('christian','easter',easter);add('christian','christmasEve',new Date(year,11,24));add('christian','christmas',new Date(year,11,25));}
     if(cfg.calendarAddonCultural){add('cultural','valentines',new Date(year,1,14));add('cultural','stPatrick',new Date(year,2,17));add('cultural','halloween',new Date(year,9,31));add('cultural','dayOfDead',new Date(year,10,1),2);add('cultural','kwanzaa',new Date(year,11,26),7);}
     if(cfg.calendarAddonAstronomy){
       const march=calendarAddonSeasonMoment(year,'march'),june=calendarAddonSeasonMoment(year,'june'),september=calendarAddonSeasonMoment(year,'september'),december=calendarAddonSeasonMoment(year,'december');
@@ -733,25 +734,25 @@ function builtInCalendarEvents(referenceDate=null){
     }
   }
   if(cfg.calendarAddonJewish||cfg.calendarAddonIslamic){
-    const scanStart=new Date(from);scanStart.setDate(scanStart.getDate()-35);
-    for(let d=scanStart;d<=to;d.setDate(d.getDate()+1)){
+    const scanStart=new Date(from),scanEnd=new Date(to);scanStart.setDate(scanStart.getDate()-35);scanEnd.setDate(scanEnd.getDate()+1);
+    for(let d=scanStart;d<=scanEnd;d.setDate(d.getDate()+1)){
       if(cfg.calendarAddonJewish){
         const p=calendarPartsFor(d,'hebrew'),tishri=p.month==='tishri'||p.month==='tishrei';
-        if(tishri&&p.day===1)add('jewish','roshHashanah',d,2);
-        if(tishri&&p.day===10)add('jewish','yomKippur',d);
-        if(tishri&&p.day===15)add('jewish','sukkot',d,7);
-        if((p.month==='nisan'||p.month==='nissan')&&p.day===15)add('jewish','passover',d,cfg.calendarAddonPassoverDays===7?7:8);
-        if(p.month==='kislev'&&p.day===25)add('jewish','hanukkah',d,8);
+        if(tishri&&p.day===1){add('jewish','roshHashanahEve',eve(d));add('jewish','roshHashanah',d,2);}
+        if(tishri&&p.day===10){add('jewish','yomKippurEve',eve(d));add('jewish','yomKippur',d);}
+        if(tishri&&p.day===15){add('jewish','sukkotEve',eve(d));add('jewish','sukkot',d,7);}
+        if((p.month==='nisan'||p.month==='nissan')&&p.day===15){add('jewish','passoverEve',eve(d));add('jewish','passover',d,cfg.calendarAddonPassoverDays===7?7:8);}
+        if(p.month==='kislev'&&p.day===25){add('jewish','hanukkahEve',eve(d));add('jewish','hanukkah',d,8);}
       }
       if(cfg.calendarAddonIslamic){
         const p=calendarPartsFor(d,'islamic');
         if(p.month==='ramadan'&&p.day===1){
           let days=1;
           for(let next=new Date(d);days<30;){next.setDate(next.getDate()+1);if(calendarPartsFor(next,'islamic').month!=='ramadan')break;days++;}
-          add('islamic','ramadan',d,days);
+          add('islamic','ramadanEve',eve(d));add('islamic','ramadan',d,days);
         }
-        if((p.month==='shawwal'||p.month==='shawal')&&p.day===1)add('islamic','eidFitr',d);
-        if((p.month==='dhualhijjah'||p.month==='dhualhijja'||p.month==='zulhijjah')&&p.day===10)add('islamic','eidAdha',d,4);
+        if((p.month==='shawwal'||p.month==='shawal')&&p.day===1){add('islamic','eidFitrEve',eve(d));add('islamic','eidFitr',d);}
+        if((['dhualhijjah','dhualhijja','dhulhijjah','dhulhijja','zulhijjah'].includes(p.month))&&p.day===10){add('islamic','eidAdhaEve',eve(d));add('islamic','eidAdha',d,4);}
       }
     }
   }
