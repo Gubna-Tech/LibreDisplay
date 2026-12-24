@@ -9,7 +9,7 @@ MANIFEST = {
     "id": "sitewatcher",
     "name": "SiteWatcher",
     "description": "One-day historical website availability and sample count from a public SiteWatcher page.",
-    "version": "1.0",
+    "version": "1.1",
     "icon": "◷",
     "kind": "status",
     "refreshMin": 15,
@@ -45,9 +45,12 @@ def fetch(settings, context):
     status, _, body, _ = context.request(page + "/data?days=1", timeout=15, max_bytes=4194304)
     if status != 200:
         raise ValueError("SiteWatcher data unavailable (HTTP %s)." % status)
-    payload = json.loads(body)
     result = {"kind": "status", "title": "Historical availability · 1 day",
               "value": "Data unavailable", "statusPage": page, "details": []}
+    try:
+        payload = json.loads(body)
+    except (ValueError, UnicodeError):
+        return result
     if not isinstance(payload, dict) or type(payload.get("days")) is not int or payload["days"] != 1:
         return result
     totals = payload.get("totals")

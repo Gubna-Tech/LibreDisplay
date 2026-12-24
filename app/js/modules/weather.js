@@ -1483,7 +1483,7 @@ function syncAlertRuntimeStateFromForm(){
     const output=document.getElementById('s-alert-'+id+'-value');if(output)output.textContent=label;
   }
   const reduced=document.documentElement.classList.contains('ld-reduce-motion');
-  if(guide)guide.textContent=reduced?'Reduced motion is on. Automatic scrolling is paused.':mode==='continuous'?'Text speed controls long descriptions. List speed changes transitions. Rotation delay holds the completed bulletin before advancing.':mode==='step'?'Text page delay controls reading time. Rotation delay holds the last page before the next bulletin.':'Automatic scrolling is off. Scroll manually or select a bulletin to read it.';
+  if(guide)guide.textContent=mode==='static'?'Automatic scrolling is off. The complete list is available for manual scrolling.':reduced?'Reduced motion is on. Automatic modes advance in still pages without animated scrolling.':mode==='continuous'?'All alerts scroll together when they overflow. Text speed slows long bulletins, list speed controls the rest, and the loop pause holds the end before restarting.':'All alerts advance through overlapping pages. Text page delay controls reading time; the loop pause controls the end of the list.';
   return configApi.alertRuntimeState;
 }
 function currentAlertMotionSpeed(text=false){const state=effectiveAlertRuntimeState();return text?state.textSpeed||state.speed:state.speed;}
@@ -1498,8 +1498,9 @@ function previewAlertTestFullScreen(){ const test=document.getElementById('s-ale
 function ensureAlertMotionRunning(){
   if(!configApi.activeWeatherAlerts.length)return;
   const state=effectiveAlertRuntimeState();
-  if(state.mode==='static'||document.documentElement.classList.contains('ld-reduce-motion'))return;
-  if(!configApi.alertScrollRaf&&!configApi.alertScrollTimer)restartAlertScroller();
+  const viewport=document.getElementById('alert-viewport');
+  if(state.mode==='static'||!viewport?.clientHeight||viewport.scrollHeight<=viewport.clientHeight)return;
+  if(!alertMeasureRaf&&!configApi.alertScrollRaf&&!configApi.alertScrollTimer)restartAlertScroller();
 }
 function setAlertStatus(text,error=false){
   configApi.lastAlertStatus={text:String(text||''),error:!!error,updatedAt:Date.now()};
@@ -1546,7 +1547,7 @@ function alertDisplayCopy(a){
   if(instruction&&!parts.includes(instruction))parts.push('Instructions\n'+instruction);
   return {title,detail:parts.join('\n\n')||'No further details were included in this bulletin.'};
 }
-function alertCardHtml(a,single=false){
+function alertCardHtml(a){
   const sev=String(a.severity||'Unknown').toLowerCase();
   const safeSev=['extreme','severe','moderate','minor'].includes(sev)?sev:'severe';
   const {title,detail}=alertDisplayCopy(a);
@@ -1558,137 +1559,88 @@ function alertCardHtml(a,single=false){
     <div class="alert-icon">!</div>
     <div class="alert-content">
       <div class="alert-head"><div class="alert-title">${a.stale?'Last known · ':''}${esc(title)}</div><div class="alert-expiry">${expires?timeLabel+esc(expires):''}</div></div>
-      ${single?'<div class="alert-window"><div class="alert-roll"><div class="alert-copy">':''}<div class="alert-text">${esc(detail)}</div>
-      <div class="alert-meta">${esc(meta)}</div>${single?'</div></div></div>':''}
+      <div class="alert-text">${esc(detail)}</div>
+      <div class="alert-meta">${esc(meta)}</div>
     </div>
   </section>`;
 }
-let alertGeneration=0,alertObserver=null,alertExpiryTimer=null,alertQueue=[],alertQueueIndex=0,alertTransition=null;
+let alertGeneration=0,alertObserver=null,alertExpiryTimer=null,alertMeasureRaf=null;
 function alertDeadline(alert){
   return Math.min(...[alert.ends,alert.productExpires,alert.expires].map(v=>Date.parse(v)).filter(Number.isFinite));
 }
 function activeBulletins(alerts,now=Date.now()){return alerts.filter(a=>a.test||alertDeadline(a)>now);}
-function bulletinFlow(){
-  const root=document.getElementById('alert-track'),windowEl=root?.querySelector?.('.alert-window');
-  return windowEl?{viewport:windowEl,track:windowEl.querySelector('.alert-roll'),single:true}:{viewport:document.getElementById('alert-viewport'),track:root,single:false};
-}
-function stopAlertScroller(){
+function bulletinFlow(){return {viewport:document.getElementById('alert-viewport'),track:document.getElementById('alert-track')};}
+function stopAlertScroller(reset=true){
   alertGeneration++;
-  if(configApi.alertScrollTimer){clearInterval(configApi.alertScrollTimer);configApi.alertScrollTimer=null;}
+  if(alertMeasureRaf){cancelAnimationFrame(alertMeasureRaf);alertMeasureRaf=null;}
+  if(configApi.alertScrollTimer){clearTimeout(configApi.alertScrollTimer);configApi.alertScrollTimer=null;}
   if(configApi.alertScrollRaf){cancelAnimationFrame(configApi.alertScrollRaf);configApi.alertScrollRaf=null;}
-  alertTransition?.cancel();alertTransition=null;
-  configApi.alertScrollIndex=0;configApi.alertLoopHeight=0;configApi.alertLastFrame=null;
-  const {track,viewport}=bulletinFlow();
-  if(track){
-    track.querySelectorAll('.alert-clone').forEach(el=>el.remove());
-    track.style.transform='';track.style.willChange='';
-  }
-  if(viewport){viewport.style.scrollBehavior='auto';viewport.scrollTop=0;}
+  configApi.alertScrollIndex=0;configApi.alertLastFrame=null;
+  const {viewport}=bulletinFlow();
+  if(viewport){viewport.style.scrollBehavior='auto';if(reset)viewport.scrollTop=0;}
 }
+function alertCards(){return [...document.querySelectorAll('#alert-track .alert-card')];}
 function getAlertScrollPositions(){
-  const {viewport,single,track}=bulletinFlow(),cards=single?[track]:[...document.querySelectorAll('#alert-track .alert-card:not(.alert-clone)')];
-  if(!viewport||!cards.length||!viewport.clientHeight)return [0];
-  const height=viewport.clientHeight,max=Math.max(0,viewport.scrollHeight-height),positions=[0],line=single?parseFloat(getComputedStyle(track.querySelector('.alert-text')).lineHeight)||0:0;
-  const stride=Math.max(1,Math.floor(Math.min(height*.75,Math.max(height*.45,height-line))));
-  for(let i=0;i<cards.length;i++){
-    const start=positions.at(-1),next=Math.min(max,cards[i+1]?.offsetTop??max),distance=next-start,pages=!single&&distance<=height?1:Math.ceil(distance/stride);
-    for(let j=1;j<=pages&&distance>0;j++)positions.push(start+Math.round(distance*j/pages));
-    if(next===max)break;
+  const {viewport}=bulletinFlow(),cards=alertCards(),height=viewport?.clientHeight||0;
+  if(!height||!cards.length)return [0];
+  const max=Math.max(0,viewport.scrollHeight-height),positions=[0],stride=Math.max(1,Math.floor(height*.7));
+  for(const boundary of [...cards.slice(1).map(card=>Math.min(max,card.offsetTop)),max]){
+    const start=positions.at(-1),distance=boundary-start,pages=Math.ceil(distance/stride);
+    for(let j=1;j<=pages;j++)positions.push(start+Math.round(distance*j/pages));
+    if(boundary===max)break;
   }
   return positions;
 }
-function showQueuedAlert(index,motion=false){
-  const root=document.getElementById('alert-track'),count=document.getElementById('alert-count');
-  if(!root||!alertQueue.length)return;
-  stopAlertScroller();
-  alertQueueIndex=(index+alertQueue.length)%alertQueue.length;
-  root.innerHTML=alertCardHtml(alertQueue[alertQueueIndex],true);
-  if(count)count.textContent=`${alertQueueIndex+1} / ${alertQueue.length}`;
-  restartAlertScroller();
-  if(motion&&typeof root.animate==='function'&&effectiveAlertRuntimeState().mode==='continuous'&&!document.documentElement.classList.contains('ld-reduce-motion')){
-    const speed=currentAlertMotionSpeed(),distance=Math.min(18,speed*.7);
-    alertTransition=root.animate([{transform:`translateY(${distance}px)`,opacity:.45},{transform:'translateY(0)',opacity:1}],{duration:distance/speed*1000,easing:'ease-out'});
-  }
-}
 function waitForAlert(delay,callback){
   const generation=alertGeneration;
-  configApi.alertScrollTimer=setInterval(()=>{
-    clearInterval(configApi.alertScrollTimer);configApi.alertScrollTimer=null;
-    if(generation===alertGeneration)callback();
+  configApi.alertScrollTimer=setTimeout(()=>{
+    configApi.alertScrollTimer=null;if(generation===alertGeneration)callback();
   },1000*Math.max(3,delay||8));
 }
-function nextQueuedAlert(){showQueuedAlert(alertQueueIndex+1,true);}
 function startContinuousAlertScroll(){
-  const {viewport,track,single}=bulletinFlow();
-  if(!viewport||!track)return;
-  const multiple=alertQueue.length>1,max=Math.max(0,track.scrollHeight-viewport.clientHeight);
-  if(max<=2){if(multiple)waitForAlert(effectiveAlertRuntimeState().delay,nextQueuedAlert);return;}
-  if(!multiple){
-    const originals=[...track.querySelectorAll(single?'.alert-copy:not(.alert-clone)':'.alert-card:not(.alert-clone)')];
-    let firstClone=null;
-    for(const card of originals){
-      const clone=card.cloneNode(true);clone.classList.add('alert-clone');clone.tabIndex=-1;clone.setAttribute('aria-hidden','true');track.appendChild(clone);
-      if(!firstClone)firstClone=clone;
-    }
-    configApi.alertLoopHeight=firstClone?firstClone.offsetTop-originals[0].offsetTop:0;
-    if(configApi.alertLoopHeight<=0){track.querySelectorAll('.alert-clone').forEach(el=>el.remove());return;}
-  }
-  viewport.style.scrollBehavior='auto';viewport.scrollTop=0;track.style.willChange='transform';track.style.transform='translate3d(0,0,0)';
-  let scrollPos=0,lastPaint=-Infinity;
-  const frameInterval=Math.max(28,Number(LibreDisplayRuntime.getModule("performance").visualPerformanceBudget()?.targetFrameMs)||33);
-  const generation=alertGeneration,frame=ts=>{
-    if(generation!==alertGeneration||!configApi.alertScrollRaf)return;
-    const dt=configApi.alertLastFrame===null?0:Math.min(80,Math.max(0,ts-configApi.alertLastFrame));
-    configApi.alertLastFrame=ts;
-    scrollPos+=currentAlertMotionSpeed(single)*dt/1000;
-    if(multiple&&scrollPos>=max){
-      track.style.transform=`translate3d(0,${-max}px,0)`;configApi.alertScrollRaf=null;track.style.willChange='';
-      waitForAlert(effectiveAlertRuntimeState().delay,nextQueuedAlert);return;
-    }
-    if(!multiple)scrollPos%=configApi.alertLoopHeight;
-    if(ts-lastPaint>=frameInterval){lastPaint=ts;track.style.transform=`translate3d(0,${-scrollPos}px,0)`;}
+  const {viewport}=bulletinFlow(),height=viewport?.clientHeight||0,max=Math.max(0,(viewport?.scrollHeight||0)-height);
+  if(!height||!max)return;
+  const cards=alertCards(),ranges=cards.filter(c=>c.offsetHeight>height).map(c=>[c.offsetTop,c.offsetTop+c.offsetHeight-height]);
+  let position=Math.min(max,Math.max(0,viewport.scrollTop)),lastPaint=-Infinity;
+  const generation=alertGeneration,frameInterval=Math.max(28,Number(LibreDisplayRuntime.getModule('performance').visualPerformanceBudget()?.targetFrameMs)||33);
+  const loop=()=>{
+    viewport.scrollTop=0;position=0;configApi.alertLastFrame=null;lastPaint=-Infinity;
     configApi.alertScrollRaf=requestAnimationFrame(frame);
   };
-  configApi.alertScrollRaf=requestAnimationFrame(frame);
+  const frame=ts=>{
+    if(generation!==alertGeneration||!configApi.alertScrollRaf||viewport.isConnected===false)return;
+    const dt=configApi.alertLastFrame===null?0:Math.min(80,Math.max(0,ts-configApi.alertLastFrame));
+    configApi.alertLastFrame=ts;
+    const reading=cards.length===1||ranges.some(([start,end])=>position>=start&&position<end);
+    position=Math.min(max,position+currentAlertMotionSpeed(reading)*dt/1000);
+    if(position>=max){viewport.scrollTop=max;configApi.alertScrollRaf=null;waitForAlert(effectiveAlertRuntimeState().delay,loop);return;}
+    if(ts-lastPaint>=frameInterval){lastPaint=ts;viewport.scrollTop=position;}
+    configApi.alertScrollRaf=requestAnimationFrame(frame);
+  };
+  configApi.alertLastFrame=null;configApi.alertScrollRaf=requestAnimationFrame(frame);
 }
 function restartAlertScroller(){
-  const {viewport,track,single}=bulletinFlow();
-  if(!viewport||!track)return;
-  const previous=viewport.scrollTop;
-  stopAlertScroller();
-  const generation=alertGeneration;
-  requestAnimationFrame(()=>{
+  const {viewport}=bulletinFlow();if(!viewport)return;
+  stopAlertScroller(false);const generation=alertGeneration;
+  alertMeasureRaf=requestAnimationFrame(()=>{
+    alertMeasureRaf=null;
     if(generation!==alertGeneration||viewport.isConnected===false)return;
-    if(single){
-      const content=viewport.parentElement,head=content?.querySelector('.alert-head'),copy=track.firstElementChild;
-      if(head&&copy){
-        const room=viewport.clientHeight+(head.parentElement===content?head.offsetHeight+4:0),line=parseFloat(getComputedStyle(copy.querySelector('.alert-text')).lineHeight)||0;
-        const parent=room-head.offsetHeight>=Math.max(30,line*1.1)?content:copy;
-        if(head.parentElement!==parent)parent.prepend(head);
-      }
-    }
-    if(!viewport.clientHeight)return;
-    const state=effectiveAlertRuntimeState(),manual=state.mode==='static'||document.documentElement.classList.contains('ld-reduce-motion');
+    const state=effectiveAlertRuntimeState(),manual=state.mode==='static',reduced=document.documentElement.classList.contains('ld-reduce-motion');
     viewport.classList.toggle('alert-manual',manual);viewport.tabIndex=manual?0:-1;
-    if(single)viewport.setAttribute('aria-label','Bulletin details');
-    if(manual){viewport.scrollTop=previous;return;}
-    if(state.mode==='continuous'){startContinuousAlertScroll();return;}
-    const positions=getAlertScrollPositions();
-    if(positions.length<=1&&alertQueue.length<=1)return;
-    viewport.style.scrollBehavior='smooth';
+    if(!viewport.clientHeight||viewport.scrollHeight<=viewport.clientHeight||manual){if(!manual)viewport.scrollTop=0;return;}
+    if(state.mode==='continuous'&&!reduced){startContinuousAlertScroll();return;}
+    const positions=getAlertScrollPositions(),boundaries=new Set(alertCards().map(c=>Math.min(positions.at(-1),c.offsetTop)));
+    if(positions.length<=1)return;
+    configApi.alertScrollIndex=0;while(configApi.alertScrollIndex+1<positions.length&&positions[configApi.alertScrollIndex+1]<=viewport.scrollTop)configApi.alertScrollIndex++;viewport.scrollTop=positions[configApi.alertScrollIndex];
     const schedule=()=>{
-      const atEnd=configApi.alertScrollIndex>=positions.length-1;
-      waitForAlert(atEnd&&alertQueue.length>1?effectiveAlertRuntimeState().delay:effectiveAlertRuntimeState().textDelay,()=>{
-        if(atEnd&&alertQueue.length>1){nextQueuedAlert();return;}
-        configApi.alertScrollIndex=(configApi.alertScrollIndex+1)%positions.length;
-        viewport.scrollTo({top:positions[configApi.alertScrollIndex],behavior:configApi.alertScrollIndex?'smooth':'instant'});
-        schedule();
+      const index=configApi.alertScrollIndex,atEnd=index>=positions.length-1,next=atEnd?0:index+1;
+      waitForAlert(atEnd||boundaries.has(positions[next])?effectiveAlertRuntimeState().delay:effectiveAlertRuntimeState().textDelay,()=>{
+        configApi.alertScrollIndex=next;viewport.scrollTo({top:positions[next],behavior:next&&!reduced?'smooth':'instant'});schedule();
       });
     };
     schedule();
   });
 }
-
 function renderWeatherAlerts(alerts){
   clearTimeout(alertExpiryTimer);
   configApi.activeWeatherAlerts=activeBulletins(Array.isArray(alerts)?alerts:[]);
@@ -1699,35 +1651,24 @@ function renderWeatherAlerts(alerts){
   },Math.min(2147483000,Math.max(50,deadline-Date.now()+50)));
   try{LibreDisplayRuntime.getModule('weatherEffects').refreshWeatherEffects();}catch(_e){}
   setTimeout(updateSettingsOverview,0);
-  const zone=document.getElementById('alert-zone');
-  const track=document.getElementById('alert-track');
-  if(!zone||!track)return;
+  const zone=document.getElementById('alert-zone'),{viewport,track}=bulletinFlow();
+  if(!zone||!viewport||!track)return;
   const previewAlert={id:'arrange-preview-alert',event:'Weather Alert',severity:'Severe',headline:'Arrange preview — alert appearance and placement',areaDesc:'Physical display preview',senderName:'LibreDisplay',expires:'',description:'Preview alert used only while arranging the physical display.'};
   const displayAlerts=configApi.activeWeatherAlerts.length?configApi.activeWeatherAlerts:(globalThis.LAYOUT_PREVIEW_MODE?[previewAlert]:[]);
   if(LibreDisplayRuntime.getModule('bootstrap').PAGE_PARAMS.get('nativeLive')==='1'&&window.frameElement?.id==='ld-native-live-frame')window.frameElement.classList.toggle('ld-alert-interactive',displayAlerts.length>0);
-  const single=displayAlerts.length===1,markup=displayAlerts.map(a=>alertCardHtml(a,true)).join('');
+  const markup=displayAlerts.map(alertCardHtml).join('');
   if(markup&&track.ldAlertMarkup===markup&&zone.classList.contains('show')){ensureAlertMotionRunning();return;}
-  const reader=document.getElementById('bulletin-reader');
-  if(reader?.open===true)reader.close();
-  const previousId=alertQueue[alertQueueIndex]?.id;
-  stopAlertScroller();track.ldAlertMarkup=markup;
-  if(alertObserver)alertObserver.disconnect();
-  alertQueue=displayAlerts;alertQueueIndex=Math.max(0,alertQueue.findIndex(a=>a.id===previousId));
-  zone.classList.toggle('alert-single',single);track.dataset.single=single?'1':'0';
-  const outer=document.getElementById('alert-viewport'),nav=document.getElementById('alert-navigation'),prev=document.getElementById('alert-prev'),next=document.getElementById('alert-next');
-  if(nav)nav.hidden=displayAlerts.length<2;
-  if(prev)prev.onclick=()=>showQueuedAlert(alertQueueIndex-1);
-  if(next)next.onclick=()=>showQueuedAlert(alertQueueIndex+1);
-  if(outer){outer.classList.remove('alert-manual');outer.scrollTop=0;outer.tabIndex=-1;}
-  if(!displayAlerts.length){track.innerHTML='';zone.classList.remove('show');return;}
-  zone.classList.add('show');showQueuedAlert(alertQueueIndex);
-  if(typeof ResizeObserver==='function'&&outer){
+  const reader=document.getElementById('bulletin-reader');if(reader?.open===true)reader.close();
+  stopAlertScroller();if(alertObserver)alertObserver.disconnect();
+  track.ldAlertMarkup=markup;track.innerHTML=markup;viewport.scrollTop=0;zone.classList.toggle('show',!!markup);
+  if(!markup)return;
+  const reapplyAlertPartGeometry=()=>{try{LibreDisplayRuntime.getModule('layout').applyBuiltInPartFlowOffsets?.(cfg);}catch(_e){}};
+  reapplyAlertPartGeometry();requestAnimationFrame(reapplyAlertPartGeometry);restartAlertScroller();
+  if(typeof ResizeObserver==='function'){
     let measured=false;
     alertObserver=new ResizeObserver(()=>{if(measured)restartAlertScroller();measured=true;});
-    alertObserver.observe(outer);
+    alertObserver.observe(viewport);alertObserver.observe(track);
   }
-  const reapplyAlertPartGeometry=()=>{try{LibreDisplayRuntime.getModule('layout').applyBuiltInPartFlowOffsets?.(cfg);}catch(_e){}};
-  reapplyAlertPartGeometry();requestAnimationFrame(reapplyAlertPartGeometry);
 }
 function currentAlertFormState(){ const state=effectiveAlertRuntimeState(); return {enabled:state.enabled,testMode:state.testMode}; }
 function handleAlertTestModeChange(){

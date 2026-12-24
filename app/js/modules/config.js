@@ -157,7 +157,7 @@ let wxData=null;
 let weatherTimer=null, calendarTimer=null, alertTimer=null, alertScrollTimer=null, alertScrollRaf=null, calendarAutoScrollTimer=null;
 let alertRuntimeState=null;
 let activeWeatherAlerts=[];
-let alertScrollIndex=0, alertLoopHeight=0, alertLastFrame=0, alertFetchSerial=0;
+let alertScrollIndex=0, alertLastFrame=0, alertFetchSerial=0;
 let lastAlertStatus={text:'',error:false,updatedAt:0};
 let serverConfigAvailable=false, serverConfigLastError='';
 let remoteInfo=null, remoteConfigPollTimer=null;
@@ -566,7 +566,6 @@ LibreDisplayRuntime.exposeModule("config", {configSchemaVersion,configMigrationI
   "alertRuntimeState": {configurable:true,get:()=>alertRuntimeState,set:(value)=>{alertRuntimeState=value;}},
   "activeWeatherAlerts": {configurable:true,get:()=>activeWeatherAlerts,set:(value)=>{activeWeatherAlerts=value;}},
   "alertScrollIndex": {configurable:true,get:()=>alertScrollIndex,set:(value)=>{alertScrollIndex=value;}},
-  "alertLoopHeight": {configurable:true,get:()=>alertLoopHeight,set:(value)=>{alertLoopHeight=value;}},
   "alertLastFrame": {configurable:true,get:()=>alertLastFrame,set:(value)=>{alertLastFrame=value;}},
   "alertFetchSerial": {configurable:true,get:()=>alertFetchSerial,set:(value)=>{alertFetchSerial=value;}},
   "lastAlertStatus": {configurable:true,get:()=>lastAlertStatus,set:(value)=>{lastAlertStatus=value;}},

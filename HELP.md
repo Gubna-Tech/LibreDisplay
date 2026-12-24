@@ -1073,11 +1073,13 @@ It includes:
 
 Choose **Weather Alerts → Alert motion** to tune how long text stays on screen.
 
-- **Continuous** uses **Alert text scroll speed** for a long bulletin and **Alert list scroll speed** for transitions between bulletins. Both accept 4–120 pixels per second. Lower values move more slowly.
-- **Step** uses **Alert text page delay** for overlapping pages of one bulletin (3–60 seconds) and **Alert rotation delay** before the next bulletin in both automatic modes. Higher values give you more reading time.
-- **No automatic motion** and reduced motion allow manual reading. Text that fits stays still.
+All active bulletins appear together in one bounded alert list, including their descriptions, instructions, areas and expiry times. If the complete list fits, nothing moves. The alert area height setting caps the entire list, not individual cards. No interaction is needed in either automatic mode.
 
-Select **One long bulletin** under **Test example**, then **Preview test alerts full screen**. Repeat with **10 alerts** to check rotation. Turn off **Test mode** before saving to resume live alerts. Existing installations start with their previous motion speed and delay for both controls.
+- **Continuous** uses **Alert text scroll speed** inside long bulletins and **Alert list scroll speed** through shorter bulletins and between them. Both accept 4–120 pixels per second. The list scrolls to the end, pauses, and repeats.
+- **Step** shows overlapping pages of the entire list. **Alert text page delay** controls reading time (3–60 seconds); **Alert reading / loop pause** controls the pause between bulletins and at the end of a pass.
+- **No automatic motion** allows manual reading. With reduced motion enabled, automatic modes advance by still pages rather than animated scrolling.
+
+Select **One long bulletin** under **Test example**, then **Preview test alerts full screen**. Repeat with **10 alerts** to check automatic scrolling through the complete list. Turn off **Test mode** before saving to resume live alerts. Existing installations start with their previous motion speed and delay for both controls.
 
 On Pi 3 Automatic mode, severe-weather scenes follow the same synchronized static-scene refresh cadence as normal weather overlays and remain still between refreshes. Pi 4 and Pi 5 retain animated hazard scenes. Weather-driven scenes that conflict with seasonal foliage suppress leaves and grass while the hazard is active.
 
@@ -1442,7 +1444,7 @@ Add this optional block under **Integrations**. It uses LibreDisplay's existing 
 3. Set the refresh interval (15 minutes by default). Position the block in **Arrange Layout** and use **Save & Apply**.
 4. Compare the historical percentage and sample count with the public page. Select **View status page** to investigate individual sites.
 
-The block reads the one-day aggregate from **totals.success_percent** and **totals.sample_count**. A genuine zero with samples shows 0.00%. An empty window shows **No samples**. Missing fields, unexpected windows or stale results show unavailable data. A failed request may show an integration error. Historical availability does not indicate that every site is currently up. SiteWatcher reports individual states separately in **domains[].current_state**.
+The block reads the one-day aggregate from **totals.success_percent** and **totals.sample_count**. A genuine zero with samples shows 0.00%. An empty window shows **No samples**. Missing fields, malformed responses, unexpected windows or stale results show unavailable data. While an expired cache is being refreshed, the block says Refreshing rather than displaying an old percentage as current data. A failed request may show an integration error. Historical availability does not indicate that every site is currently up. SiteWatcher reports individual states separately in **domains[].current_state**.
 
 The [SiteWatcher](https://github.com/NikKurkov/sitewatcher) response is unversioned. If its format changes, compare the public JSON with these fields before relying on the block.
 
@@ -2123,7 +2125,7 @@ Docker deployments serve LibreDisplay but do not use the native Pi Chromium/kios
 For a first-time Docker Engine/Desktop or NAS deployment, use the same one-command bootstrap shown in `README.md`:
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/Gubna-Tech/LibreDisplay/v1.16.70/scripts/docker-install-one-line.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Gubna-Tech/LibreDisplay/v1.16.71/scripts/docker-install-one-line.sh)"
 ```
 
 The bootstrap requires a running Docker Engine/Desktop with Compose v2. It creates `~/libredisplay-docker`, downloads `docker/docker-compose.deploy.yml` from the pinned release, writes a private `.env`, creates persistent `data/` and `media/` directories, and tries to pull the pinned multi-architecture LibreDisplay image. If the image is unavailable, it downloads the exact tagged source archive and builds a local image from `docker/Dockerfile` instead. It starts the container and requires a healthy status before reporting success. A published GitHub tag is required for either path. It defaults to port `8787` on the trusted LAN. Set `LIBREDISPLAY_DOCKER_HOME`, `DASHBOARD_BIND`, or `DASHBOARD_PORT` before the command when you need different host paths or binding. **First-use authentication:** Docker network forwarding does not grant the browser local Owner access, even when the user opens `127.0.0.1`. The one-line installer generates a one-time Owner enrollment code inside the container and prints the corresponding `/connect` URL. Open this link to pair your management browser before visiting the ordinary dashboard URL; it expires in approximately 10 minutes and must not be shared. If the installer cannot obtain a code, use the container-shell enrollment command in `README.md`.
@@ -2134,7 +2136,7 @@ For manual source builds, from the extracted release root use `./scripts/docker-
 
 ### TrueNAS SCALE — quick installation
 
-For TrueNAS SCALE 24.10+, LibreDisplay supports a **copy-paste YAML install without terminal commands**. In **Apps > Discover > ⋮ > Install via YAML**, name the app `libredisplay` and paste the complete `docker/truenas-compose.yml` from this release. This file uses `ghcr.io/gubna-tech/libredisplay:v1.16.70`, port `18787`, and Docker-managed volumes, with a secure, opt-in first-time Owner code printed in the NAS application's logs. The normal Docker image/deploy configurations do **not** automatically print enrollment codes.
+For TrueNAS SCALE 24.10+, LibreDisplay supports a **copy-paste YAML install without terminal commands**. In **Apps > Discover > ⋮ > Install via YAML**, name the app `libredisplay` and paste the complete `docker/truenas-compose.yml` from this release. This file uses `ghcr.io/gubna-tech/libredisplay:v1.16.71`, port `18787`, and Docker-managed volumes, with a secure, opt-in first-time Owner code printed in the NAS application's logs. The normal Docker image/deploy configurations do **not** automatically print enrollment codes.
 
 After TrueNAS reports the container as running/healthy, select the application and open **Logs**. Find **LibreDisplay NAS FIRST-TIME OWNER SETUP** and its **One-time Owner code**. From a browser on your trusted LAN, open `http://YOUR-NAS-IP:18787/` to reach first-time setup. Enter the one-time code, name this browser, and create your own Owner username and password (minimum 12 characters). No default username or password exists. The code can be used only once and expires in approximately 10 minutes. If it expires while the installation is still unpaired, **restart the TrueNAS app** and view the newest logs to receive a fresh code. Never share application logs while they contain a live code.
 

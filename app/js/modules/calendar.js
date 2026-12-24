@@ -810,11 +810,11 @@ function renderCalendar(events){
     col.className='day-col';
     let headHTML;
     if(i===0){
-      headHTML=`<div class="day-heading"><span class="day-num">${day.getDate()}</span>&nbsp;<span class="day-label">Today</span></div>`;
+      headHTML=`<div class="day-heading"><span class="day-num">${day.getDate()}</span><span class="day-label">Today</span></div>`;
     }else{
       const showMonth=(day.getDate()===1||i===calendarDays-1);
-      const extra=showMonth?weatherApi.MN[day.getMonth()]+', ':'';
-      headHTML=`<div class="day-heading"><span class="day-num">${day.getDate()}</span>&nbsp;<span class="day-label">${extra}${weatherApi.DN[day.getDay()]}</span></div>`;
+      const month=weatherApi.MN[day.getMonth()],weekday=weatherApi.DN[day.getDay()],extra=showMonth?month.slice(0,3)+', ':'';
+      headHTML=`<div class="day-heading"><span class="day-num">${day.getDate()}</span><span class="day-label" title="${month} ${day.getDate()}, ${weekday}">${extra}${weekday}</span></div>`;
     }
     let evtHTML='';
     if(dayEvts.length===0){

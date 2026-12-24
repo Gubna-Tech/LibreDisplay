@@ -28,7 +28,7 @@
     "module": "config",
     "part": "bundle",
     "path": "/js/modules/config.js",
-    "lines": 600,
+    "lines": 599,
     "functions": 24
   },
   {
@@ -60,8 +60,8 @@
     "module": "weather",
     "part": "bundle",
     "path": "/js/modules/weather.js",
-    "lines": 1799,
-    "functions": 349
+    "lines": 1740,
+    "functions": 348
   },
   {
     "order": 9,
@@ -84,7 +84,7 @@
     "module": "blocks",
     "part": "bundle",
     "path": "/js/modules/blocks.js",
-    "lines": 565,
+    "lines": 566,
     "functions": 116
   },
   {
