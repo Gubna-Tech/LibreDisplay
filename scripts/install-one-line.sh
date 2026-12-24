@@ -2,7 +2,7 @@
 set -eu
 umask 077
 
-VERSION="1.16.71"
+VERSION="1.16.72"
 REPOSITORY="Gubna-Tech/LibreDisplay"
 INSTALL_DIR="$HOME/libredisplay"
 TMP_ROOT=""
