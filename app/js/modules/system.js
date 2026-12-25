@@ -112,7 +112,7 @@ async function windmapsDevice(action='status'){
     const response=await resilientFetch(serverPath('/api/windmaps'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action}),cache:'no-store'},{timeoutMs:15000,attempts:1});
     const d=await response.json();
     if(!response.ok||!d.ok)throw Error(d.error||'Unable to check hosting.');
-    status.textContent='LibreWindmaps '+d.version+' · '+(d.running?'Running · Wind data '+(d.data?.state||'pending')+(action==='refresh'?' · Refresh requested':''):d.enabled?'Startup failed. Enable again to retry.':'Hosting off');
+    status.textContent='LibreWindmaps '+d.version+' · '+(d.running?'Running · Wind data '+(d.data?.state||'pending')+(d.data?.collection_status?' · '+d.data.collection_status:'')+(action==='refresh'?' · Refresh requested':''):d.enabled?(d.error||'Local service could not start. Enable again to retry.'):'Hosting off');
   }catch(error){status.textContent=error.message;}
   finally{windmapsBusy=false;}
 }

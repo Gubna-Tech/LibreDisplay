@@ -84,16 +84,16 @@
     "module": "blocks",
     "part": "bundle",
     "path": "/js/modules/blocks.js",
-    "lines": 583,
-    "functions": 127
+    "lines": 677,
+    "functions": 130
   },
   {
     "order": 12,
     "module": "layout",
     "part": "bundle",
     "path": "/js/modules/layout.js",
-    "lines": 1739,
-    "functions": 305
+    "lines": 1773,
+    "functions": 307
   },
   {
     "order": 13,
@@ -132,7 +132,7 @@
     "module": "settings",
     "part": "bundle",
     "path": "/js/modules/settings.js",
-    "lines": 1767,
+    "lines": 1769,
     "functions": 133
   },
   {

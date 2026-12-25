@@ -207,7 +207,10 @@ def verify_release(release: Path, expected_version: str):
     actual = (release / "VERSION").read_text(encoding="utf-8").strip()
     if actual != expected_version:
         raise ValueError("Downloaded release VERSION does not match the GitHub release tag")
-    for rel in REQUIRED_RELEASE_FILES:
+    required = REQUIRED_RELEASE_FILES
+    if version_tuple(expected_version) >= (1, 16, 75):
+        required += ("app/windmaps/windmaps.pyz", "app/windmaps/VERSION", "app/windmaps/LICENSE")
+    for rel in required:
         path = release / rel
         if not path.is_file() or path.is_symlink():
             raise ValueError(f"Downloaded release is missing required file: {rel}")

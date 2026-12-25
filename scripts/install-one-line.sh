@@ -2,7 +2,7 @@
 set -eu
 umask 077
 
-VERSION="1.16.74"
+VERSION="1.16.75"
 REPOSITORY="Gubna-Tech/LibreDisplay"
 INSTALL_DIR="$HOME/libredisplay"
 TMP_ROOT=""
@@ -133,7 +133,7 @@ with zipfile.ZipFile(archive) as zf:
             raise SystemExit(f'Archive entry escapes extraction directory: {name}')
     zf.extractall(target)
 root=target/f'LibreDisplay-{version}'
-required=['VERSION','README.md','HELP.md','install.sh','app/dashboard.html','app/dashboard_server.py','app/qrcode_vendor.zip','scripts/verify-frontend.py']
+required=['VERSION','README.md','HELP.md','install.sh','app/dashboard.html','app/dashboard_server.py','app/qrcode_vendor.zip','app/windmaps/windmaps.pyz','app/windmaps/VERSION','app/windmaps/LICENSE','scripts/verify-frontend.py']
 for rel in required:
     if not (root/rel).is_file():
         raise SystemExit(f'Downloaded release is missing {rel}.')

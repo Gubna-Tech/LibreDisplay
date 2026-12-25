@@ -1243,6 +1243,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&settingsApi().settingsPreviewMode){e.preventDefault();returnToSettingsPreview();return;}
   if(remoteLayoutProxyActive){
     const win=remoteLayoutFrame()?.contentWindow,doc=remoteLayoutInnerDocument(),typingTarget=layoutShortcutTypingTarget(e.target),nativeActivation=layoutShortcutNativeActivationTarget(e.target);
+    if(e.key==='Escape'&&e.target?.closest?.('select'))return;
     if(e.key==='Escape'){e.preventDefault();if(doc?.getElementById('block-config-modal')?.classList.contains('show'))win?.closeBlockConfig?.();else if(doc?.getElementById('block-catalog')?.classList.contains('show'))win?.closeBlockCatalog?.();else if(doc?.getElementById('layout-shortcuts-panel')?.classList.contains('show'))win?.toggleLayoutShortcuts?.(false);else win?.cancelLayoutEditor?.();scheduleRemoteLayoutProxySync();return;}
     if(!typingTarget&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();win?.saveLayoutEditor?.();return;}
     if(!typingTarget&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();if(e.shiftKey)win?.redoLayoutEditor?.();else win?.undoLayoutEditor?.();scheduleRemoteLayoutProxySync();return;}
@@ -1258,6 +1259,7 @@ document.addEventListener('keydown',e=>{
   }
   if(layoutEditorActive){
     const typingTarget=layoutShortcutTypingTarget(e.target),nativeActivation=layoutShortcutNativeActivationTarget(e.target),configOpen=document.getElementById('block-config-modal')?.classList.contains('show'),catalogOpen=document.getElementById('block-catalog')?.classList.contains('show'),shortcutsOpen=document.getElementById('layout-shortcuts-panel')?.classList.contains('show');
+    if(e.key==='Escape'&&e.target?.closest?.('select'))return;
     if(e.key==='Escape'){e.preventDefault();if(configOpen)closeBlockConfig();else if(catalogOpen)closeBlockCatalog();else if(shortcutsOpen)toggleLayoutShortcuts(false);else cancelLayoutEditor();return;}
     if(typingTarget)return;
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();saveLayoutEditor();return;}

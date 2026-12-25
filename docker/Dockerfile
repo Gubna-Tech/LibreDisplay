@@ -27,6 +27,7 @@ WORKDIR /app
 COPY --chown=libredisplay:libredisplay app /app/
 COPY --chown=libredisplay:libredisplay VERSION /VERSION
 COPY --chown=libredisplay:libredisplay plugins /plugins
+RUN test -f /app/windmaps/VERSION && test -f /app/windmaps/LICENSE && python3 -m zipfile -t /app/windmaps/windmaps.pyz
 
 USER libredisplay:libredisplay
 EXPOSE 8787

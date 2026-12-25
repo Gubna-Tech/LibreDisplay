@@ -4154,11 +4154,20 @@ class LocalWindmaps:
         self.flag = self.folder / "enabled"
         self.port = None
         self.last_attempt = -100
+        self.startup_error = ""
+        self.status_cache = None
+        self.status_checked = 0.0
 
     def stop(self):
         with self.lock:
+            self.status_cache = None
             if self.process:
-                self.process.stdin.close()
+                try:
+                    self.process.stdin.close()
+                except OSError:
+                    pass
+                if self.process.stdout:
+                    self.process.stdout.close()
                 try:
                     self.process.wait(timeout=3)
                 except subprocess.TimeoutExpired:
@@ -4177,9 +4186,14 @@ class LocalWindmaps:
             if time.monotonic() - self.last_attempt < 15:
                 return False
             self.last_attempt = time.monotonic()
-            proc = subprocess.Popen([sys.executable, "-I", "-B", str(ROOT / "windmaps" / "windmaps.pyz"), str(self.folder)], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-            self.process = proc
+            self.startup_error = ""
             try:
+                bundle = ROOT / "windmaps" / "windmaps.pyz"
+                if not bundle.is_file():
+                    self.startup_error = "Bundled Windmaps application is missing. Reinstall the LibreDisplay update."
+                    return False
+                proc = subprocess.Popen([sys.executable, "-I", "-B", str(bundle), str(self.folder)], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+                self.process = proc
                 import selectors
                 with selectors.DefaultSelector() as selector:
                     selector.register(proc.stdout, selectors.EVENT_READ)
@@ -4189,11 +4203,14 @@ class LocalWindmaps:
                 proc.stdout.close()
                 return True
             except (OSError, ValueError):
+                self.startup_error = "Windmaps could not start its local service. Retry hosting or reinstall the LibreDisplay update."
                 self.stop()
                 return False
 
     def manage(self, action):
         with self.lock:
+            if action != "status":
+                self.status_cache = None
             if action == "enable":
                 self.folder.mkdir(exist_ok=True)
                 self.flag.touch()
@@ -4209,7 +4226,16 @@ class LocalWindmaps:
                 self.process.stdin.flush()
             result = {"ok": True, "enabled": self.flag.is_file(), "running": running, "version": (ROOT / "windmaps" / "VERSION").read_text().strip()}
             if running:
-                result["data"] = json.loads(self.read("/api/v1/display/status")[1])
+                try:
+                    now = time.monotonic()
+                    if self.status_cache is None or now - self.status_checked >= 10:
+                        self.status_cache = json.loads(self.read("/api/v1/display/status")[1])
+                        self.status_checked = now
+                    result["data"] = self.status_cache
+                except (OSError, ValueError, http.client.HTTPException):
+                    result.update(running=False, error="Windmaps started but its data service did not respond. Retrying automatically.")
+            elif self.flag.is_file():
+                result["error"] = self.startup_error or "Waiting for the local service to restart."
             return result
 
     def read(self, route):
@@ -4232,6 +4258,8 @@ class LocalWindmaps:
         endpoint, route = match.groups()
         if not handler.require_display_authorized(parsed._replace(query=urlencode({"endpoint": endpoint}))):
             return
+        if route == "/status":
+            return handler.json_response(200, self.manage("status"))
         if route == "/api/wind":
             key = parse_qs(parsed.query).get("key", [""])[0]
             if not re.fullmatch("[0-9]{10}", key):
@@ -4242,9 +4270,15 @@ class LocalWindmaps:
         try:
             mime, body = self.read(route)
         except (OSError, http.client.HTTPException):
-            return handler.text_response(503, "Enable LibreWindmaps in Settings → System or check its status.")
+            if route == "/display/map":
+                message = ("Enable LibreWindmaps in Settings → System or in the map editor." if not self.flag.is_file() else self.startup_error or "The local map service is starting. Check hosting status.")
+                page = ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LibreWindmaps</title><style>html{background:#25282c;color:#f0f3f6;font:16px system-ui}body{margin:0;min-height:100vh;display:grid;place-items:center;text-align:center;overflow-wrap:anywhere}main{padding:12px;max-width:420px}strong{display:block;margin-bottom:8px}</style><main><strong>LibreWindmaps unavailable</strong>' + html.escape(message) + '</main>')
+                return handler.bytes_response(503, page.encode("utf-8"), "text/html; charset=utf-8")
+            return handler.text_response(503, "Windmaps service unavailable")
         prefix = ("/windmaps/" + endpoint).encode()
         if route == "/display/map":
+            body = body.replace(b'<script defer src="/advanced.js"></script>', b'')
+            body = body.replace(b'<body>', b'<body class="presentation clean presentation-waiting">')
             body = body.replace(b'src="/', b'src="' + prefix + b'/').replace(b'href="/', b'href="' + prefix + b'/')
         elif route in ("/app.js", "/advanced.js"):
             body = body.replace(b'"/api/', b'"' + prefix + b'/api/').replace(b'"/display/map"', b'"' + prefix + b'/display/map"')

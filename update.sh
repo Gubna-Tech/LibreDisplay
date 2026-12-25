@@ -53,7 +53,7 @@ restart_installed_runtime_after_failure() {
 }
 
 [ -f "$SRC_DIR/VERSION" ] || { printf 'This does not look like a LibreDisplay release folder.\n' >&2; exit 1; }
-for required in README.md HELP.md LICENSE install.sh update.sh uninstall.sh app/dashboard.html app/dashboard_server.py app/qrcode_vendor.zip app/js/app.js app/css/dashboard.css scripts/release-rollback.py scripts/update-health.py scripts/verify-frontend.py; do
+for required in README.md HELP.md LICENSE install.sh update.sh uninstall.sh app/dashboard.html app/dashboard_server.py app/qrcode_vendor.zip app/windmaps/windmaps.pyz app/windmaps/VERSION app/windmaps/LICENSE app/js/app.js app/css/dashboard.css scripts/release-rollback.py scripts/update-health.py scripts/verify-frontend.py; do
   [ -f "$SRC_DIR/$required" ] || { printf 'LibreDisplay release is incomplete: missing %s\n' "$required" >&2; exit 1; }
 done
 [ -f "$SRC_DIR/scripts/verify-frontend.py" ] || { printf 'LibreDisplay release is incomplete: missing frontend verifier.\n' >&2; exit 1; }

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import zipfile
 from pathlib import Path, PurePosixPath
 
 
@@ -14,6 +15,20 @@ def fail(message: str) -> None:
 def main() -> None:
     root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent
     app = root / "app"
+    version_path = root / "VERSION"
+    if version_path.is_file():
+        version = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", version_path.read_text(encoding="utf-8").strip())
+        if version and tuple(map(int, version.groups())) >= (1, 16, 75):
+            folder = app / "windmaps"
+            required = {"__main__.py", "librewindmaps/server.py", "librewindmaps/paths.py", "web/index.html", "web/js/app.js", "web/js/geography.js", "web/js/labels.js", "web/css/styles.css", "resources/geography/outlines.json.gz", "resources/geography/citylabels.json.gz"}
+            try:
+                if not all((folder / name).is_file() for name in ("VERSION", "LICENSE")):
+                    fail("Windmaps version or license missing")
+                with zipfile.ZipFile(folder / "windmaps.pyz") as archive:
+                    if not required.issubset(archive.namelist()) or archive.testzip() is not None:
+                        fail("Windmaps bundle is incomplete or corrupt")
+            except (OSError, zipfile.BadZipFile) as exc:
+                fail(f"invalid Windmaps bundle: {exc}")
     js_root = app / "js"
     manifest_path = js_root / "module-manifest.json"
     app_js_path = js_root / "app.js"

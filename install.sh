@@ -22,7 +22,7 @@ fi
 
 SRC_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
-for required in VERSION README.md HELP.md LICENSE docker/Dockerfile docker/docker-compose.deploy.yml docker/docker-compose.yml docker/truenas-compose.yml install.sh update.sh uninstall.sh app/dashboard.html app/dashboard_server.py app/qrcode_vendor.zip app/js/app.js app/css/dashboard.css scripts/release-rollback.py scripts/verify-frontend.py; do
+for required in VERSION README.md HELP.md LICENSE docker/Dockerfile docker/docker-compose.deploy.yml docker/docker-compose.yml docker/truenas-compose.yml install.sh update.sh uninstall.sh app/dashboard.html app/dashboard_server.py app/qrcode_vendor.zip app/windmaps/windmaps.pyz app/windmaps/VERSION app/windmaps/LICENSE app/js/app.js app/css/dashboard.css scripts/release-rollback.py scripts/verify-frontend.py; do
   [ -f "$SRC_DIR/$required" ] || { printf 'LibreDisplay release is incomplete: missing %s\n' "$required" >&2; exit 1; }
 done
 
