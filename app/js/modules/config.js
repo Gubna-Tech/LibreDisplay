@@ -491,17 +491,23 @@ async function persistCfgToServer(snapshot){
     return {ok:false,verified:false,error:serverConfigLastError};
   }
 }
-function saveCfg(){
+function saveCfg({verifyBeforeCache=false}={}){
   if(configSchemaVersion(cfg)>CONFIG_SCHEMA_VERSION)return Promise.resolve({ok:false,error:`This configuration uses schema ${configSchemaVersion(cfg)}, but this LibreDisplay build supports schema ${CONFIG_SCHEMA_VERSION}. Upgrade LibreDisplay before saving changes.`});
+  const previousSavedAt=Number(cfg._savedAt)||0;
   ensureCfgDefaults();
   cfg._savedAt=Date.now();
-  try{
-    const next=JSON.stringify(cfg);
-    const prev=localStorage.getItem(bootstrapApi.CFG_KEY);
+  const snapshot=JSON.parse(JSON.stringify(cfg));
+  const cache=()=>{try{
+    const next=JSON.stringify(snapshot),prev=localStorage.getItem(bootstrapApi.CFG_KEY);
     if(prev&&prev!==next)localStorage.setItem(bootstrapApi.CFG_BACKUP_KEY,prev);
     localStorage.setItem(bootstrapApi.CFG_KEY,next);
-  }catch(e){}
-  return persistCfgToServer(JSON.parse(JSON.stringify(cfg)));
+  }catch(e){}};
+  if(!verifyBeforeCache){cache();return persistCfgToServer(snapshot);}
+  return persistCfgToServer(snapshot).then(result=>{
+    if(result?.ok&&result?.verified)cache();
+    else if(cfg._savedAt===snapshot._savedAt)cfg._savedAt=previousSavedAt;
+    return result;
+  });
 }
 function normalizeProfileStore(raw){
   const out=(raw&&typeof raw==='object'&&!Array.isArray(raw))?JSON.parse(JSON.stringify(raw)):{};

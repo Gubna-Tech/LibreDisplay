@@ -28,7 +28,7 @@
     "module": "config",
     "part": "bundle",
     "path": "/js/modules/config.js",
-    "lines": 600,
+    "lines": 606,
     "functions": 24
   },
   {
@@ -84,23 +84,23 @@
     "module": "blocks",
     "part": "bundle",
     "path": "/js/modules/blocks.js",
-    "lines": 693,
-    "functions": 130
+    "lines": 694,
+    "functions": 131
   },
   {
     "order": 12,
     "module": "layout",
     "part": "bundle",
     "path": "/js/modules/layout.js",
-    "lines": 1776,
-    "functions": 308
+    "lines": 1646,
+    "functions": 299
   },
   {
     "order": 13,
     "module": "appearance",
     "part": "bundle",
     "path": "/js/modules/appearance.js",
-    "lines": 991,
+    "lines": 992,
     "functions": 79
   },
   {
@@ -108,8 +108,8 @@
     "module": "remote",
     "part": "bundle",
     "path": "/js/modules/remote.js",
-    "lines": 990,
-    "functions": 110
+    "lines": 996,
+    "functions": 111
   },
   {
     "order": 15,

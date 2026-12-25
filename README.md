@@ -13,10 +13,10 @@ Free, open-source, self-hosted home dashboards for Raspberry Pi, Docker, NAS, mi
 Use a current Raspberry Pi OS **with Desktop**, then paste this into Terminal:
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/Gubna-Tech/LibreDisplay/v1.16.76/scripts/install-one-line.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Gubna-Tech/LibreDisplay/v1.16.77/scripts/install-one-line.sh)"
 ```
 
-The bootstrap validates the pinned **v1.16.76** release before starting the installer. It preserves completed installations and user data. If a first installation was interrupted, running the same command again safely resumes it; use `libredisplay update` only after a completed install. Reboot when prompted.
+The bootstrap validates the pinned **v1.16.77** release before starting the installer. It preserves completed installations and user data. If a first installation was interrupted, running the same command again safely resumes it; use `libredisplay update` only after a completed install. Reboot when prompted.
 
 > Raspberry Pi OS Lite is not supported by the native kiosk installer. A native Pi can, however, be switched to **Server-only mode** after installation so it runs LibreDisplay without launching a local webpage. Docker/NAS/Linux server deployments are already server-style hosts.
 
@@ -275,7 +275,7 @@ Supported updates keep settings, media, display endpoints, and custom plugins.
 Docker Engine/Desktop and Docker Compose v2 users can install the pinned release with one command:
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/Gubna-Tech/LibreDisplay/v1.16.76/scripts/docker-install-one-line.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Gubna-Tech/LibreDisplay/v1.16.77/scripts/docker-install-one-line.sh)"
 ```
 
 The installer creates `~/libredisplay-docker`, downloads `docker/docker-compose.deploy.yml` from the pinned release, creates persistent `data/` and `media/` directories, and starts the server on port `8787` for the trusted LAN. It tries the public multi-architecture container image first; if it cannot pull that image, it downloads the matching tagged source and builds locally using Docker. A published GitHub tag and a working Docker daemon are required for either path. The installer checks container health before reporting success. **First-time Docker access:** the installer also prints a short-lived, one-time Owner connection link. Open that link on the browser you want to manage LibreDisplay from; opening the ordinary dashboard URL before pairing will show an Owner authorization error because Docker networking is not a local Owner session. Keep the code private and use it within approximately 10 minutes.
@@ -324,9 +324,9 @@ LibreDisplay needs no cloud account and sends no analytics or telemetry. Externa
 
 The remote Owner dashboard renders animations in your browser using the Pi’s layout dimensions. It follows the kiosk’s background selection and matching Deadhead quotes and shows. Network updates can take a few seconds. Birds, dogs and video playback run locally, so their exact positions and timing can differ.
 
-Arrange Layout requests still images from a dedicated single-screen Wayland kiosk. Anything covering the kiosk can appear in the editor. Existing installations without grim can run `sudo apt-get install -y grim` on the Pi. A separate viewer connected to a NAS or Docker server cannot supply the server's local compositor.
+Arrange Layout edits the live remote dashboard at the physical screen's reported CSS dimensions. It does not require screenshot capture, a Wayland compositor, or live draft updates on the kiosk. The physical display remains on its saved layout until Save & Lock succeeds. Editing directly on the kiosk continues to preview changes locally.
 
-Fit to window centers the entire Pi screen and preserves its proportions. Quick Access and Arrange both offer a 100% view with scrolling for native CSS pixels. This preference stays in the remote browser. It does not change the saved layout. Drag a block and wait for the Pi image to refresh and the confirmation message before saving. Unsaved previews temporarily change the kiosk. Cancel restores the saved layout. If the Pi capture is unavailable, check the Owner status message, confirm the kiosk is running and refresh the Owner page after updating both ends.
+Fit to window centers the entire dashboard and preserves its proportions. Quick Access and Arrange both offer a 100% view with scrolling for native CSS pixels. This preference stays in the remote browser and does not change the saved layout. Drag, resize or reorder blocks in the remote editor; Save & Lock saves the layout and requests its application on the physical display. Cancel discards unsaved edits without changing the wall display.
 
 ## Documentation
 
