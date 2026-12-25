@@ -742,8 +742,8 @@ let layoutSaveInFlight=false;
 async function saveLayoutEditor(){
   if(!layoutEditorActive||layoutSaveInFlight)return;
   if(window.parent!==window&&LibreDisplayRuntime.getModule('bootstrap').PAGE_PARAMS.get('nativeLive')==='1'){
-    let allowed=false;try{allowed=window.parent.LibreDisplayRuntime?.getModule?.('layout')?.physicalArrangeSaveAllowed?.()===true;}catch(_e){}
-    if(!allowed){alert('Save blocked: Pi compositor has not verified this exact Arrange draft. Nothing was written.');return;}
+    let allowed=false;try{allowed=window.parent.LibreDisplayRuntime?.getModule?.('layout')?.physicalArrangeCanPersist?.()===true;}catch(_e){}
+    if(!allowed){alert('The physical display target changed. Reopen Arrange at its current resolution before saving.');return;}
   }
   layoutSaveInFlight=true;
   const saveButton=document.getElementById('layout-save');
@@ -759,17 +759,17 @@ async function saveLayoutEditor(){
     }
     stopLayoutEditorUi();layoutEditorOriginal=null;layoutCustomBlocksOriginal=[];applyUiCustomization(cfg);updateLayoutModeStatus(cfg);
     requestAnimationFrame(()=>{applyUiCustomization(cfg);updateLayoutModeStatus(cfg);LibreDisplayRuntime.getModule('layout').scheduleBuiltInLayoutAutoFitDeferred?.();});
-    const displayApply=await LibreDisplayRuntime.getModule('layout').requestSavedLayoutDisplayApply();
     if((LAYOUT_PREVIEW_MODE||LibreDisplayRuntime.getModule('bootstrap').PAGE_PARAMS.get('nativeLive')==='1')&&window.parent!==window){
-      if(LAYOUT_PREVIEW_MODE&&!displayApply.ok)console.warn('Arrange layout saved, but the target display reload request could not be delivered immediately.',displayApply.error||'');
       notifyLayoutPreviewParent('saved');
-    }
+    }else await LibreDisplayRuntime.getModule('layout').requestSavedLayoutDisplayApply();
+  }catch(error){
+    alert('Could not save the layout. '+String(error?.message||error));
   }finally{
     layoutSaveInFlight=false;
     if(saveButton){saveButton.disabled=false;saveButton.textContent='Save & Lock';}
   }
 }
-LibreDisplayRuntime.exposeModule("layout", {customLayoutPartDefs,normalizePartStyleValue,normalizePartStyleMap,normalizeBuiltInPartStyleTree,partStyleHasOverride,partStyleExtras,customPartFontSize,buildCustomLayoutPartCss,applyBuiltInPartFlowOffsets,scheduleBuiltInPartFlowOffsets,withNeutralizedBuiltInPartScale,layoutInspectorPositionKey,layoutInspectorClamp,setLayoutInspectorPosition,restoreLayoutInspectorPosition,resetLayoutInspectorPosition,keepLayoutInspectorOnScreen,toggleLayoutInspectorCollapse,initLayoutInspectorDrag,layoutHistorySnapshot,updateLayoutHistoryButtons,pushLayoutHistory,restoreLayoutHistorySnapshot,undoLayoutEditor,redoLayoutEditor,clamp01,readLayoutViewport,layoutViewportSize,refreshLayoutSessionViewport,normalizedRectFromPx,pxRectFromNormalized,validLayoutRect,validStoredLayoutRect,cloneLayoutRect,sanitizeLayoutRect,layoutRectForDisplay,clearCustomLayoutStyles,applyOneLayoutRect,applyCustomLayout,applyBuiltInElementStyles,clearBuiltInLayoutAutoFit,clampLayoutFit,calendarFitScale,forecastFitScale,currentWeatherFitScale,clockFitScale,syncWeatherDetailsArrangeGrid,weatherDetailsFitScale,weatherDetailsRequiredWidth,ensureWeatherDetailsContentBoundary,resetBuiltInLayoutFitForKey,measureBuiltInLayoutFitForKey,updateBuiltInLayoutAutoFit,scheduleBuiltInLayoutAutoFit,scheduleBuiltInLayoutAutoFitDeferred,bindBuiltInLayoutAutoFitObserver,builtInLayoutAutoFitSnapshot,setBuiltInLayoutAutoFitSuspended,updateLayoutModeStatus,layoutVisualRect,gridTrackPixels,defaultFineBlockFallback,measureDefaultLayoutRects,ensureLayoutDraft,layoutSnapPx,editorSnapPx,renderLayoutEditorBoxes,appendLayoutEditBox,refreshLayoutToolbarBlockOptions,layoutEditorRectForKey,layoutEditorDefForKey,setLayoutEditorRectForKey,selectedPartDefs,selectedPartDefinition,selectedPartStyle,setSelectedPartStyleValue,setSelectedPartFineStyle,finishSelectedPartFineStyleEdit,selectedContentScale,applyLayoutEditorContentScalePreview,setSelectedContentScale,finishSelectedContentScaleEdit,resetSelectedContentScale,selectedLayoutStyle,layoutFrameFitContentEnabled,setSelectedFrameFitContent,applyLayoutInspectorPreview,setSelectedLayoutStyle,finishSelectedLayoutStyleEdit,setSelectedLayoutColorHex,resetSelectedStyleScope,selectLayoutPart,layoutPartSelectionKeys,refreshLayoutPartPicker,placeSelectedLayoutBlock,alignSelectedLayoutBlockAxis,layoutSelectionKeyIsValid,layoutSelectionKeys,layoutSelectionMovableKeys,layoutSelectionBounds,clearLayoutSmartGuides,renderLayoutSmartGuides,layoutSmartGuidesOn,setLayoutSmartGuides,layoutSnapCandidate,bestMagneticAxisSnap,magneticSnapForScreenRect,layoutBlockAlignmentRects,customPartAlignmentRects,builtInPartAlignmentRects,genericPartAlignmentRects,magneticSnapForBounds,applyLayoutSelectionRelationship,selectLayoutBlock,viewportRectHasVisibleArea,selectedLayoutItemNeedsRecovery,updateLayoutSelectedInfo,beginLayoutPointer,moveLayoutPointer,endLayoutPointer,currentWeatherMovablePartDef,currentWeatherPartElement,writeBuiltInPartStyle,captureCurrentWeatherPartLayout,captureCurrentWeatherPartScreenRects,preserveCurrentWeatherPartsAcrossFrameResize,ensureCurrentWeatherFreeLayout,setCurrentWeatherPartGeometry,resetCurrentWeatherPartArrangement,resetCurrentWeatherArrangement,renderCurrentWeatherPartBoxes,beginCurrentWeatherPartPointer,moveCurrentWeatherPartPointer,endCurrentWeatherPartPointer,placeSelectedBuiltInPart,builtInPartDef,builtInPartTargets,captureBuiltInPartGeometry,ensureBuiltInPartFreeLayout,setBuiltInPartMode,setBuiltInPartGeometry,resetBuiltInPartArrangement,resetAllBuiltInPartArrangements,renderBuiltInPartBoxes,beginBuiltInPartPointer,moveBuiltInPartPointer,endBuiltInPartPointer,buildBuiltInPartLayoutCss,builtInPartScaleAnchorX,setLayoutEditorGrid,setLayoutEditorSnap,startLayoutEditor,layoutEditorPreviewState,saveLayoutEditor}, {
+LibreDisplayRuntime.exposeModule("layout", {customLayoutPartDefs,normalizePartStyleValue,normalizePartStyleMap,normalizeBuiltInPartStyleTree,partStyleHasOverride,partStyleExtras,customPartFontSize,buildCustomLayoutPartCss,applyBuiltInPartFlowOffsets,scheduleBuiltInPartFlowOffsets,withNeutralizedBuiltInPartScale,layoutInspectorPositionKey,layoutInspectorClamp,setLayoutInspectorPosition,restoreLayoutInspectorPosition,resetLayoutInspectorPosition,keepLayoutInspectorOnScreen,toggleLayoutInspectorCollapse,initLayoutInspectorDrag,layoutHistorySnapshot,updateLayoutHistoryButtons,pushLayoutHistory,restoreLayoutHistorySnapshot,undoLayoutEditor,redoLayoutEditor,clamp01,readLayoutViewport,layoutViewportSize,refreshLayoutSessionViewport,normalizedRectFromPx,pxRectFromNormalized,validLayoutRect,validStoredLayoutRect,cloneLayoutRect,sanitizeLayoutRect,layoutRectForDisplay,clearCustomLayoutStyles,applyOneLayoutRect,applyCustomLayout,applyBuiltInElementStyles,clearBuiltInLayoutAutoFit,clampLayoutFit,calendarFitScale,forecastFitScale,currentWeatherFitScale,clockFitScale,syncWeatherDetailsArrangeGrid,weatherDetailsFitScale,weatherDetailsRequiredWidth,ensureWeatherDetailsContentBoundary,resetBuiltInLayoutFitForKey,measureBuiltInLayoutFitForKey,updateBuiltInLayoutAutoFit,scheduleBuiltInLayoutAutoFit,scheduleBuiltInLayoutAutoFitDeferred,bindBuiltInLayoutAutoFitObserver,builtInLayoutAutoFitSnapshot,setBuiltInLayoutAutoFitSuspended,updateLayoutModeStatus,layoutVisualRect,gridTrackPixels,defaultFineBlockFallback,measureDefaultLayoutRects,ensureLayoutDraft,layoutSnapPx,editorSnapPx,renderLayoutEditorBoxes,appendLayoutEditBox,refreshLayoutToolbarBlockOptions,layoutEditorRectForKey,layoutEditorDefForKey,setLayoutEditorRectForKey,selectedPartDefs,selectedPartDefinition,selectedPartStyle,setSelectedPartStyleValue,setSelectedPartFineStyle,finishSelectedPartFineStyleEdit,selectedContentScale,applyLayoutEditorContentScalePreview,setSelectedContentScale,finishSelectedContentScaleEdit,resetSelectedContentScale,selectedLayoutStyle,layoutFrameFitContentEnabled,setSelectedFrameFitContent,applyLayoutInspectorPreview,setSelectedLayoutStyle,finishSelectedLayoutStyleEdit,setSelectedLayoutColorHex,resetSelectedStyleScope,selectLayoutPart,layoutPartSelectionKeys,refreshLayoutPartPicker,placeSelectedLayoutBlock,alignSelectedLayoutBlockAxis,layoutSelectionKeyIsValid,layoutSelectionKeys,layoutSelectionMovableKeys,layoutSelectionBounds,clearLayoutSmartGuides,renderLayoutSmartGuides,layoutSmartGuidesOn,setLayoutSmartGuides,layoutSnapCandidate,bestMagneticAxisSnap,magneticSnapForScreenRect,layoutBlockAlignmentRects,customPartAlignmentRects,builtInPartAlignmentRects,genericPartAlignmentRects,magneticSnapForBounds,applyLayoutSelectionRelationship,selectLayoutBlock,viewportRectHasVisibleArea,selectedLayoutItemNeedsRecovery,updateLayoutSelectedInfo,beginLayoutPointer,moveLayoutPointer,endLayoutPointer,currentWeatherMovablePartDef,currentWeatherPartElement,writeBuiltInPartStyle,captureCurrentWeatherPartLayout,captureCurrentWeatherPartScreenRects,preserveCurrentWeatherPartsAcrossFrameResize,ensureCurrentWeatherFreeLayout,setCurrentWeatherPartGeometry,resetCurrentWeatherPartArrangement,resetCurrentWeatherArrangement,renderCurrentWeatherPartBoxes,beginCurrentWeatherPartPointer,moveCurrentWeatherPartPointer,endCurrentWeatherPartPointer,placeSelectedBuiltInPart,builtInPartDef,builtInPartTargets,captureBuiltInPartGeometry,ensureBuiltInPartFreeLayout,setBuiltInPartMode,setBuiltInPartGeometry,resetBuiltInPartArrangement,resetAllBuiltInPartArrangements,renderBuiltInPartBoxes,beginBuiltInPartPointer,moveBuiltInPartPointer,endBuiltInPartPointer,buildBuiltInPartLayoutCss,builtInPartScaleAnchorX,setLayoutEditorGrid,setLayoutEditorSnap,startLayoutEditor,layoutEditorPreviewState,saveLayoutEditor,isLayoutSaveInFlight:()=>layoutSaveInFlight}, {
   "LAYOUT_BLOCK_DEFS": {configurable:true,get:()=>LAYOUT_BLOCK_DEFS},
   "LAYOUT_PART_DEFS": {configurable:true,get:()=>LAYOUT_PART_DEFS},
   "CUSTOM_LAYOUT_PART_DEFS": {configurable:true,get:()=>CUSTOM_LAYOUT_PART_DEFS},
@@ -846,7 +846,7 @@ function integrationPartDefs(block,manifest=manifestForBlock(block)){
   const raw=ordinary?(blocksApi.blockLayoutParts?.(block)||[]):(integrationsApi.integrationLayoutParts?.(manifest)||[]);
   const defs=[outer,title];let index=0;
   for(const item of raw){const def=normalizePartDef(item,index++);if(!def||defs.some(x=>x.key===def.key))continue;if(!def.parent)def.parent='outer';defs.push(def);}
-  if(shouldDiscoverAutoParts(block))for(const def of autoDiscoveredPartDefs(block,defs))if(!defs.some(x=>x.key===def.key))defs.push(def);
+  if(block?.type!=='windmaps'&&shouldDiscoverAutoParts(block))for(const def of autoDiscoveredPartDefs(block,defs))if(!defs.some(x=>x.key===def.key))defs.push(def);
   return defs;
 }
 function integrationRootKey(defs){const root=defs.find(x=>x.root&&x.key!=='outer');return root?.key||'outer';}
@@ -1240,6 +1240,9 @@ function clearRemoteLiveScene(){
 }
 function syncRemoteLayoutProxyUi(force=false){
   if(!remoteLayoutProxyActive)return;
+  if(remoteLayoutLiveEditing&&remoteLayoutLiveEditorActive()&&remoteLayoutLiveSaveInFlight){
+    try{if(!remoteLayoutFrame().contentWindow.LibreDisplayRuntime.getModule('layout').isLayoutSaveInFlight())remoteLayoutLiveSaveInFlight=false;}catch(e){}
+  }
   if(remoteLayoutLiveEditing&&!remoteLayoutLiveEditorActive()){
     if(remoteLayoutLiveCancelInFlight)void handleEmbeddedLayoutEditorAction('cancelled');
     else if(!remoteLayoutLiveSaveInFlight){closeRemoteLayoutPreview();alert('The Pi editor closed unexpectedly. Check the display before editing again.');}
@@ -1292,17 +1295,15 @@ function handleRemoteLayoutProxyEvent(e){
   if(e.type==='click'){
     if(t.tagName!=='BUTTON')return;e.preventDefault();e.stopImmediatePropagation();
     if(remoteLayoutLiveEditing&&t.id==='layout-save'){
-      if(!physicalArrangeSaveAllowed()){
-        alert('Save & Lock is blocked: the current changes have not been confirmed against the physical Pi screen. Check the Pi preview and wait for Pi confirmed. Nothing was saved.');return;
+      if(!physicalArrangeCanPersist()){
+        alert('The physical display target changed. Reopen Arrange at its current resolution before saving.');return;
       }
+      if(!physicalArrangeSaveAllowed())setRemotePhysicalParityStatus('Saving layout at the measured Pi resolution · live verification pending','warn');
     }
     if(remoteLayoutLiveEditing&&t.id==='layout-save')remoteLayoutLiveSaveInFlight=true;
     if(remoteLayoutLiveEditing&&t.id==='layout-cancel')remoteLayoutLiveCancelInFlight=true;
     src.click();
-    if(remoteLayoutLiveEditing&&t.id==='layout-save')setTimeout(()=>{
-      if(remoteLayoutLiveEditing&&remoteLayoutLiveEditorActive())remoteLayoutLiveSaveInFlight=false;
-      else if(remoteLayoutLiveEditing){closeRemoteLayoutPreview();alert('Save confirmation did not arrive. Check the Pi before editing again.');}
-    },900);
+    
     scheduleRemoteLayoutProxySync();scheduleRemoteLayoutProxySync(40);return;
   }
   if(!['INPUT','SELECT','TEXTAREA'].includes(t.tagName))return;e.stopImmediatePropagation();
@@ -1312,7 +1313,7 @@ function handleRemoteLayoutProxyEvent(e){
 document.addEventListener('click',handleRemoteLayoutProxyEvent,true);
 document.addEventListener('input',handleRemoteLayoutProxyEvent,true);
 document.addEventListener('change',handleRemoteLayoutProxyEvent,true);
-let remoteLayoutPreviewTarget=null;
+let remoteLayoutPreviewTarget=null,remotePhysicalTargetChanged=false;
 let remoteLayoutPreviewSession=0;
 let remotePhysicalPreviewId='';
 let remotePhysicalPreviewRevision=0,remotePhysicalVerifiedRevision=0,remotePhysicalVerifiedSignature='';
@@ -1321,7 +1322,7 @@ let remotePhysicalPreviewSeenSignature='';
 let remotePhysicalPreviewSendTimer=null;
 let remotePhysicalPreviewLeaseTimer=null;
 function newRemotePhysicalPreviewId(){const rand=globalThis.crypto?.getRandomValues?Array.from(globalThis.crypto.getRandomValues(new Uint32Array(2))).map(n=>n.toString(36)).join(''):Math.random().toString(36).slice(2);return `arrange-${Date.now().toString(36)}-${rand}`.slice(0,90);}
-function setRemotePhysicalParityStatus(text,state='pending'){const el=document.getElementById('remote-layout-parity-status');if(el){el.textContent=String(text||'');el.dataset.state=state;}}
+function setRemotePhysicalParityStatus(text,state='pending'){const el=document.getElementById('remote-layout-parity-status');if(el){el.textContent=String(text||'');el.title=el.textContent;el.dataset.state=state;}}
 function remoteLayoutDraftState(){try{return remoteLayoutFrame()?.contentWindow?.LibreDisplayRuntime?.getModule?.('layout')?.layoutEditorPreviewState?.()||null;}catch(e){return null;}}
 function currentArrangeCapture(id,revision){
   return remoteLayoutLiveEditing&&(remotePhysicalPreviewRevision>0?
@@ -1329,6 +1330,7 @@ function currentArrangeCapture(id,revision){
     id==='physical-live'&&revision===0);
 }
 function physicalArrangeSaveAllowed(){if(!remoteLayoutLiveEditing||!document.body.classList.contains('remote-layout-physical-edit')||!LibreDisplayRuntime.getModule('remote')?.physicalCaptureMatches?.(remotePhysicalPreviewId,remotePhysicalPreviewRevision)||!remotePhysicalPreviewRevision||remotePhysicalVerifiedRevision!==remotePhysicalPreviewRevision)return false;const signature=JSON.stringify(remoteLayoutDraftState()||{});return remotePhysicalPreviewSignature===signature&&remotePhysicalVerifiedSignature===signature;}
+function physicalArrangeCanPersist(){return remoteLayoutLiveEditing&&!remotePhysicalTargetChanged&&!!remoteLayoutPreviewTarget?.physical&&!!remoteLayoutPreviewTarget?.deviceId&&remoteLayoutPreviewTarget.width>=480&&remoteLayoutPreviewTarget.height>=270&&!!remoteLayoutDraftState();}
 function stopRemotePhysicalPreviewTimers(){clearTimeout(remotePhysicalPreviewSendTimer);remotePhysicalPreviewSendTimer=null;clearInterval(remotePhysicalPreviewLeaseTimer);remotePhysicalPreviewLeaseTimer=null;}
 function clearRemotePhysicalParityOverlay(){
   for(const id of ['ld-native-live-frame','remote-layout-preview-frame']){
@@ -1347,10 +1349,11 @@ async function pollRemotePhysicalParity(previewId=remotePhysicalPreviewId,revisi
   const until=Date.now()+30000;
   try{
     while(Date.now()<until){
-      if(previewId!==remotePhysicalPreviewId||revision!==remotePhysicalPreviewRevision)return;
+      if(remoteLayoutLiveSaveInFlight||previewId!==remotePhysicalPreviewId||revision!==remotePhysicalPreviewRevision)return;
       try{
-        const rows=await readDisplayDevices(),row=bestLayoutTargetDevice(rows),snap=row?.layoutRenderSnapshot;
-        if(previewId!==remotePhysicalPreviewId||revision!==remotePhysicalPreviewRevision)return;
+        const rows=await readDisplayDevices(),row=bestLayoutTargetDevice(rows),snap=row?.layoutRenderSnapshot,target=targetViewportFromDevice(row);
+        if(target?.online&&(target.deviceId!==remoteLayoutPreviewTarget?.deviceId||target.width!==remoteLayoutPreviewTarget?.width||target.height!==remoteLayoutPreviewTarget?.height||Math.abs(target.dpr-remoteLayoutPreviewTarget.dpr)>.01)){remotePhysicalTargetChanged=true;setRemotePhysicalParityStatus('Pi viewport changed · reopen Arrange before saving','warn');return;}
+        if(remoteLayoutLiveSaveInFlight||previewId!==remotePhysicalPreviewId||revision!==remotePhysicalPreviewRevision)return;
         if(row&&snap?.previewId===previewId&&String(row.deviceId||'')===String(remoteLayoutPreviewTarget.deviceId||'')&&
            String(row.layoutPreviewId||'')===previewId&&Number(snap?.revision||0)===revision){
           const synced=remoteLayoutLiveEditing?true:LibreDisplayRuntime.getModule('remote')?.postPhysicalParityToArrangeRevision?.(row,previewId,revision)===true;
@@ -1373,12 +1376,12 @@ async function pollRemotePhysicalParity(previewId=remotePhysicalPreviewId,revisi
                 else{remotePhysicalVerifiedRevision=0;remotePhysicalVerifiedSignature='';setRemotePhysicalParityStatus(proof?.ok?'Pi geometry received · waiting for settled fit':proof?.reason||'Waiting for settled Pi geometry','warn');if(proof?.ok){await new Promise(resolve=>setTimeout(resolve,280));continue;}}
                 return;
               }
-              setRemotePhysicalParityStatus('Pi capture unavailable. Close and reopen Arrange.','warn');
+              setRemotePhysicalParityStatus('Pi image unavailable · layout can still be saved.','warn');
               return;
             }
             const fit=row.layoutFitMetrics,frame=remoteLayoutFrame();
             for(let tick=0;tick<20;tick++){
-              if(previewId!==remotePhysicalPreviewId||revision!==remotePhysicalPreviewRevision)return;
+              if(remoteLayoutLiveSaveInFlight||previewId!==remotePhysicalPreviewId||revision!==remotePhysicalPreviewRevision)return;
               const applied=frame?.contentWindow?.__ldPhysicalParityStatus;
               if(applied?.previewId===previewId&&Number(applied?.previewRevision)===revision&&
                  Number(applied?.capturedAt)===Number(fit?.capturedAt)){
@@ -1399,13 +1402,13 @@ async function pollRemotePhysicalParity(previewId=remotePhysicalPreviewId,revisi
       await new Promise(resolve=>setTimeout(resolve,350));
     }
     if(previewId===remotePhysicalPreviewId&&revision===remotePhysicalPreviewRevision)
-      setRemotePhysicalParityStatus('Pi fit verification unavailable — editing remains unverified','warn');
+      setRemotePhysicalParityStatus('Pi preview not confirmed · layout can still be saved','warn');
   }finally{if(remotePhysicalParityPollKey===key)remotePhysicalParityPollKey='';}
 }
 async function sendRemotePhysicalLayoutPreview({renew=false}={}){
-  if(!remoteLayoutPreviewTarget?.physical||!remotePhysicalPreviewId||(renew&&!remotePhysicalPreviewRevision))return false;const state=remoteLayoutDraftState();if(!state)return false;const signature=JSON.stringify(state);if(!renew&&signature===remotePhysicalPreviewSignature)return false;if(signature!==remotePhysicalPreviewSignature){remotePhysicalPreviewSignature=signature;remotePhysicalPreviewRevision++;remotePhysicalVerifiedRevision=0;remotePhysicalVerifiedSignature='';LibreDisplayRuntime.getModule('remote')?.clearPhysicalParityArrangeFrame?.();}setRemotePhysicalParityStatus('Applying draft on Pi…','pending');try{const res=await resilientFetch(serverPath('/api/devices'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'preview-layout',endpoint:bootstrapApi.ACTIVE_ENDPOINT,previewId:remotePhysicalPreviewId,previewRevision:remotePhysicalPreviewRevision,layoutPreview:state}),cache:'no-store'});if(!res.ok)throw new Error('HTTP '+res.status);pollRemotePhysicalParity(remotePhysicalPreviewId,remotePhysicalPreviewRevision);return true;}catch(e){setRemotePhysicalParityStatus('Pi live verification unavailable — using measured wall viewport','warn');return false;}
+  if(remoteLayoutLiveSaveInFlight||remotePhysicalTargetChanged||!remoteLayoutPreviewTarget?.physical||!remotePhysicalPreviewId||(renew&&!remotePhysicalPreviewRevision))return false;const state=remoteLayoutDraftState();if(!state)return false;const signature=JSON.stringify(state);if(!renew&&signature===remotePhysicalPreviewSignature)return false;if(signature!==remotePhysicalPreviewSignature){remotePhysicalPreviewSignature=signature;remotePhysicalPreviewRevision++;remotePhysicalVerifiedRevision=0;remotePhysicalVerifiedSignature='';LibreDisplayRuntime.getModule('remote')?.clearPhysicalParityArrangeFrame?.();}if(!renew||!physicalArrangeSaveAllowed())setRemotePhysicalParityStatus('Applying draft on Pi…','pending');try{const res=await resilientFetch(serverPath('/api/devices'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'preview-layout',endpoint:bootstrapApi.ACTIVE_ENDPOINT,previewId:remotePhysicalPreviewId,previewRevision:remotePhysicalPreviewRevision,layoutPreview:state,baseSavedAt:Number(remoteLayoutPreviewTarget.configSavedAt||0)}),cache:'no-store'});if(!res.ok)throw new Error('HTTP '+res.status);pollRemotePhysicalParity(remotePhysicalPreviewId,remotePhysicalPreviewRevision);return true;}catch(e){setRemotePhysicalParityStatus('Pi live verification unavailable — using measured wall viewport','warn');return false;}
 }
-function maybeQueueRemotePhysicalLayoutPreview(){if(!remoteLayoutProxyActive||!remotePhysicalPreviewId)return;const state=remoteLayoutDraftState();if(!state)return;let signature='';try{signature=JSON.stringify(state);}catch(e){return;}if(signature===remotePhysicalPreviewSeenSignature)return;remotePhysicalPreviewSeenSignature=signature;clearTimeout(remotePhysicalPreviewSendTimer);remotePhysicalPreviewSendTimer=setTimeout(()=>{remotePhysicalPreviewSendTimer=null;sendRemotePhysicalLayoutPreview();},220);}
+function maybeQueueRemotePhysicalLayoutPreview(){if(!remoteLayoutProxyActive||remoteLayoutLiveSaveInFlight||!remotePhysicalPreviewId)return;const state=remoteLayoutDraftState();if(!state)return;let signature='';try{signature=JSON.stringify(state);}catch(e){return;}if(signature===remotePhysicalPreviewSeenSignature)return;remotePhysicalPreviewSeenSignature=signature;clearTimeout(remotePhysicalPreviewSendTimer);remotePhysicalPreviewSendTimer=setTimeout(()=>{remotePhysicalPreviewSendTimer=null;sendRemotePhysicalLayoutPreview();},220);}
 function startRemotePhysicalPreviewLease(){clearInterval(remotePhysicalPreviewLeaseTimer);remotePhysicalPreviewLeaseTimer=setInterval(()=>sendRemotePhysicalLayoutPreview({renew:true}),6500);}
 function clearRemotePhysicalLayoutPreview(){clearRemotePhysicalParityOverlay();const previewId=remotePhysicalPreviewId,hadPreview=remotePhysicalPreviewRevision>0;stopRemotePhysicalPreviewTimers();remotePhysicalPreviewId='';remotePhysicalPreviewSignature='';remotePhysicalPreviewSeenSignature='';remotePhysicalPreviewRevision=0;if(!previewId||!hadPreview)return;try{resilientFetch(serverPath('/api/devices'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'clear-layout-preview',endpoint:bootstrapApi.ACTIVE_ENDPOINT,previewId}),cache:'no-store',keepalive:true},{timeoutMs:2500,retry:false}).catch(()=>{});}catch(e){}}
 function targetViewportFromDevice(row){
@@ -1544,7 +1547,7 @@ async function openRemoteLayoutPreview(){
   const activate=(live,target)=>{
     if(live!==shownFrame)return false;
     if(session!==remoteLayoutPreviewSession||!shell.classList.contains('show'))return false;
-    remoteLayoutPreviewTarget=target;
+    remoteLayoutPreviewTarget=target;remotePhysicalTargetChanged=false;
     remoteLayoutLiveEditing=true;document.body.classList.add('remote-layout-live-edit');
     try{live.contentWindow.LibreDisplayRuntime.getModule('layout').startLayoutEditor(physical.map);}
     catch(error){
@@ -1582,7 +1585,7 @@ async function verifyLiveArrangePhysicalTarget(session,liveTarget){
   }
   if(Math.abs(authoritative.width-liveTarget.width)>2||Math.abs(authoritative.height-liveTarget.height)>2||
      (liveTarget.deviceId&&authoritative.deviceId!==liveTarget.deviceId)){
-    setRemotePhysicalParityStatus('Pi viewport changed · editing not physically verified','warn');return;
+    remotePhysicalTargetChanged=true;setRemotePhysicalParityStatus('Pi viewport changed · reopen Arrange before saving','warn');return;
   }
   remoteLayoutPreviewTarget=authoritative;
   setRemotePhysicalParityStatus('Pi unchanged · edit an element to verify the draft','pending');
@@ -1659,7 +1662,7 @@ function stopLayoutEditorUi(){
   if(layer)layer.innerHTML='';closeBlockCatalog();document.getElementById('block-config-modal')?.classList.remove('show');layoutCustomBlocksDraft=[];layoutApi().layoutContentScaleDraft={};layoutApi().layoutElementStyleDraft={};layoutApi().layoutPartStyleDraft={};layoutApi().currentWeatherPartLayoutDraft={};layoutApi().currentWeatherLayoutDraft=cfg.currentWeatherLayout||'stacked';layoutApi().currentWeatherPartPointerState=null;layoutApi().layoutSelectedPart='whole';layoutApi().layoutSelectedPartKeys=[];layoutApi().layoutScaleEditActive=false;layoutApi().layoutStyleEditField='';layoutApi().layoutPartFineEditField='';layoutApi().layoutInspectorDragState=null;layoutApi().layoutSessionViewport=null;
   document.removeEventListener('pointermove',moveLayoutPointer);document.removeEventListener('pointerup',endLayoutPointer);
 }
-LibreDisplayRuntime.exposeModule("layout", {withArrangeEditor,currentArrangeCapture,physicalArrangeSaveAllowed,remoteLayoutFrame,remoteLayoutLiveCandidate,remoteLayoutTargetFromLiveFrame,verifyLiveArrangePhysicalTarget,remoteLayoutLiveEditorActive,remoteLayoutInnerDocument,remoteLayoutProxyRoot,remoteLayoutProxyCounterpart,remoteLayoutProxyMirrorElement,syncRemoteLayoutProxyUi,scheduleRemoteLayoutProxySync,activateRemoteLayoutProxy,deactivateRemoteLayoutProxy,handleRemoteLayoutProxyEvent,targetViewportFromDevice,bestLayoutTargetDevice,readDisplayDevices,requestFreshDisplayMetrics,fetchRemoteLayoutTarget,newRemotePhysicalPreviewId,setRemotePhysicalParityStatus,compareLayoutRenderSnapshots,pollRemotePhysicalParity,sendRemotePhysicalLayoutPreview,maybeQueueRemotePhysicalLayoutPreview,clearRemotePhysicalLayoutPreview,remoteLayoutPreviewUrl,primeRemoteLayoutFrameViewport,syncRemoteLayoutEditorAffordances,selectRemoteLayoutElement,syncRemoteEditorHitTargets,fitRemoteLayoutPreview,openRemoteLayoutPreview,closeRemoteLayoutPreview,reloadRemoteLayoutPreview,handleEmbeddedLayoutEditorAction,notifyLayoutPreviewParent,launchLayoutEditorFromSettings,stopLayoutEditorUi}, {
+LibreDisplayRuntime.exposeModule("layout", {withArrangeEditor,currentArrangeCapture,physicalArrangeSaveAllowed,physicalArrangeCanPersist,remoteLayoutFrame,remoteLayoutLiveCandidate,remoteLayoutTargetFromLiveFrame,verifyLiveArrangePhysicalTarget,remoteLayoutLiveEditorActive,remoteLayoutInnerDocument,remoteLayoutProxyRoot,remoteLayoutProxyCounterpart,remoteLayoutProxyMirrorElement,syncRemoteLayoutProxyUi,scheduleRemoteLayoutProxySync,activateRemoteLayoutProxy,deactivateRemoteLayoutProxy,handleRemoteLayoutProxyEvent,targetViewportFromDevice,bestLayoutTargetDevice,readDisplayDevices,requestFreshDisplayMetrics,fetchRemoteLayoutTarget,newRemotePhysicalPreviewId,setRemotePhysicalParityStatus,compareLayoutRenderSnapshots,pollRemotePhysicalParity,sendRemotePhysicalLayoutPreview,maybeQueueRemotePhysicalLayoutPreview,clearRemotePhysicalLayoutPreview,remoteLayoutPreviewUrl,primeRemoteLayoutFrameViewport,syncRemoteLayoutEditorAffordances,selectRemoteLayoutElement,syncRemoteEditorHitTargets,fitRemoteLayoutPreview,openRemoteLayoutPreview,closeRemoteLayoutPreview,reloadRemoteLayoutPreview,handleEmbeddedLayoutEditorAction,notifyLayoutPreviewParent,launchLayoutEditorFromSettings,stopLayoutEditorUi}, {
   "remoteLayoutProxyActive": {configurable:true,get:()=>remoteLayoutProxyActive,set:(value)=>{remoteLayoutProxyActive=value;}},
   "remoteLayoutLiveEditing": {configurable:true,get:()=>remoteLayoutLiveEditing},
   "remoteLayoutProxySyncTimer": {configurable:true,get:()=>remoteLayoutProxySyncTimer,set:(value)=>{remoteLayoutProxySyncTimer=value;}},

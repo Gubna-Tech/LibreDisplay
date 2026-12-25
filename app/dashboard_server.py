@@ -188,6 +188,7 @@ DEVICE_STATE = {}
 DEVICE_COMMAND_LOCK = threading.Lock()
 DEVICE_PENDING_COMMANDS = {}
 DEVICE_COMMAND_TTL_SECONDS = 180
+DEVICE_LAYOUT_PREVIEWS = {}
 EVENT_LOCK = threading.Lock()
 EVENT_SUBSCRIBERS = {}
 PLUGIN_LOCK = threading.Lock()
@@ -1168,6 +1169,31 @@ def take_device_command(endpoint_id, observed_saved_at=0):
                 return None
             return dict(command)
         DEVICE_PENDING_COMMANDS.pop(endpoint_id, None)
+        return dict(command)
+
+
+def queue_layout_preview(endpoint_id, action, payload):
+    with DEVICE_COMMAND_LOCK:
+        old = DEVICE_LAYOUT_PREVIEWS.get(endpoint_id)
+        if action == "preview-layout":
+            if old and old.get("previewId") == payload.get("previewId") and old.get("previewRevision", 0) > payload.get("previewRevision", 0):
+                return
+            DEVICE_LAYOUT_PREVIEWS[endpoint_id] = {"action": action, **payload, "expiresAt": time.time() + 18}
+        elif old and old.get("previewId") == payload.get("previewId"):
+            DEVICE_LAYOUT_PREVIEWS[endpoint_id] = {"action": action, **payload, "expiresAt": time.time() + 40}
+
+
+def take_layout_preview(endpoint_id, observed_saved_at):
+    with DEVICE_COMMAND_LOCK:
+        command = DEVICE_LAYOUT_PREVIEWS.get(endpoint_id)
+        if not command:
+            return None
+        base = int(command.get("baseSavedAt") or 0)
+        if command["expiresAt"] <= time.time() or (base and observed_saved_at > base):
+            DEVICE_LAYOUT_PREVIEWS.pop(endpoint_id, None)
+            return None
+        if command["action"] == "clear-layout-preview":
+            DEVICE_LAYOUT_PREVIEWS.pop(endpoint_id, None)
         return dict(command)
 
 
@@ -5532,7 +5558,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     benchmark = row["displayPerformanceBenchmark"] or previous_benchmark
                     if row["displayPerformanceBenchmark"]:
                         acknowledge_device_command(endpoint_id, row["displayPerformanceBenchmark"])
-                    pending_command = take_device_command(endpoint_id, observed_saved_at)
+                    pending_command = take_device_command(endpoint_id, observed_saved_at) or take_layout_preview(endpoint_id, observed_saved_at)
                     atomic_write_json_file(KIOSK_HEARTBEAT_PATH, {
                         "lastSeen": row["lastSeen"],
                         "endpoint": endpoint_id,
@@ -5604,6 +5630,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
                         if len(json.dumps(layout_preview, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) > 768 * 1024:
                             raise ValueError("Arrange preview is too large")
                         event_payload["layoutPreview"] = layout_preview
+                        base_saved_at = max(0, int((body or {}).get("baseSavedAt") or 0))
+                        if base_saved_at:
+                            current = load_endpoint_config_resilient(endpoint_id) or {}
+                            if int(current.get("_savedAt") or 0) > base_saved_at:
+                                return self.json_response(409, {"ok": False, "error": "The display configuration was saved after this preview began."})
+                            event_payload["baseSavedAt"] = base_saved_at
+                    queue_layout_preview(endpoint_id, action, event_payload)
                 if action == "performance-benchmark":
                     if not self.owner_authorized():
                         return self.json_response(403, {"ok": False, "error": "Owner access is required to run a display performance benchmark."})
@@ -5611,6 +5644,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     if not request_id:
                         request_id = "bench-" + secrets.token_hex(8)
                     event_payload["requestId"] = request_id
+                if action == "apply-config":
+                    with DEVICE_COMMAND_LOCK:
+                        DEVICE_LAYOUT_PREVIEWS.pop(endpoint_id, None)
                 if action in {"reload", "refresh", "apply-config", "performance-benchmark"}:
                     queue_device_command(endpoint_id, action, event_payload)
                 publish_event(endpoint_id, action, event_payload)
@@ -5648,6 +5684,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 if not endpoint_id:
                     raise ValueError("Unknown display endpoint")
                 self.atomic_write_json(endpoint_config_path(endpoint_id), config, endpoint_backup_path(endpoint_id))
+                with DEVICE_COMMAND_LOCK:
+                    DEVICE_LAYOUT_PREVIEWS.pop(endpoint_id, None)
                 publish_event(endpoint_id, "config", {"savedAt": config.get("_savedAt", 0)})
                 return self.json_response(200, {"ok": True, "saved": True, "endpoint": endpoint_id, "savedAt": config.get("_savedAt", 0)})
             except ValueError as exc:

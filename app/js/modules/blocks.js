@@ -16,6 +16,7 @@ let blockConfigEditingType='';
 let layoutCustomBlocksDraft=[];
 let layoutCustomBlocksOriginal=[];
 const ORDINARY_BLOCK_LAYOUT_PARTS={
+  windmaps:[{key:"map",label:"Regional wind map",selector:".windmaps-map-host",parent:"outer",order:10}],
   calendarview:[
     {key:'root',label:'Calendar content',selector:'.custom-cal-agenda,.custom-cal-upnext,.custom-calendar-block,.custom-cal-week',root:true,container:true,movable:false,order:0},
     {key:'primary',label:'Primary calendar area',selector:'.custom-cal-next-primary,.custom-cal-month-label,.custom-cal-week-head',parent:'root',order:0},
@@ -186,10 +187,20 @@ function fitAirQualityBlockBoundary(el,block){
 function blockTitleVisible(block){const c=block?.config||{};return c._showTitle!==false&&c?._internalLayout?.blockTitle?.hidden!==true;}
 function blockCardHtml(block,inner){const c=block.config||{},title=String(c.title??block.name??'').trim();return `<div class="custom-block-card">${title&&blockTitleVisible(block)?`<div class="custom-block-title">${escHtml(title)}</div>`:''}${inner}</div>`;}
 function renderCustomBlocks(blocks=cfg.customBlocks){
-  clearCustomBlockTimers();const layer=document.getElementById('custom-block-layer');if(!layer)return;layer.innerHTML='';
+  const layer=document.getElementById('custom-block-layer');if(!layer)return;
+  const existing=new Map(Array.from(layer.children).filter(el=>el.dataset.blockType==='windmaps').map(el=>[el.dataset.blockId,el])),keep=new Map();
+  for(const block of blocks||[]){const el=existing.get(block.id);if(block.type==='windmaps'&&el?.dataset.renderSignature===customBlockSignature([block])&&el.querySelector('.windmaps-map-frame'))keep.set(block.id,el);}
+  const keepTimers=new Set(Array.from(keep.keys(),id=>'windmaps-'+id));
+  for(const key of [...customBlockTimers.keys()])if(!keepTimers.has(key))stopCustomBlockTimer(key);
+  for(const el of Array.from(layer.children))if(keep.get(el.dataset.blockId)!==el)el.remove();
   for(const block of blocks||[]){
-    const el=document.createElement('div');el.className='custom-block';el.dataset.blockId=block.id;el.dataset.blockType=block.type;applyCustomBlockRect(el,block);applyCustomBlockUniversalState(el,block);layer.appendChild(el);renderCustomBlockContent(el,block);try{if(blockSupportsInternalLayout(block))LibreDisplayRuntime.getModule('layout').attachIntegrationLayout(el,block,block.type==='integration'?integrationManifest(block.config?.plugin):null);}catch{}
+    let el=keep.get(block.id);
+    if(!el){el=document.createElement('div');el.className='custom-block';el.dataset.blockId=block.id;el.dataset.blockType=block.type;el.dataset.renderSignature=customBlockSignature([block]);layer.appendChild(el);}
+    applyCustomBlockRect(el,block);applyCustomBlockUniversalState(el,block);
+    if(!keep.has(block.id))renderCustomBlockContent(el,block);
+    try{if(blockSupportsInternalLayout(block))LibreDisplayRuntime.getModule('layout').attachIntegrationLayout(el,block,block.type==='integration'?integrationManifest(block.config?.plugin):null);}catch{}
   }
+  customBlockRenderSignature=customBlockSignature(blocks);
   startCustomBlockInterval('__visibility__',()=>updateCustomBlockUniversalStates(blocks),30000);
 }
 function calendarBlockFeedOptions(){return [['all','All enabled calendars'],...(cfg.calendars||[]).map((c,i)=>['cal:'+i,(c.label||('Calendar '+(i+1)))+(c.enabled===false?' (disabled)':'')])];}
@@ -385,28 +396,33 @@ function renderWindmapsBlock(el,block){
   el.innerHTML=blockCardHtml(block,'<div class="windmaps-map-host"><iframe class="windmaps-map-frame" title="LibreWindmaps regional live wind map" src="'+escHtml(url)+'" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" tabindex="-1"></iframe><div class="windmaps-connection" role="status" hidden></div></div>');
   const frame=el.querySelector('.windmaps-map-frame'),status=el.querySelector('.windmaps-connection');
   if(!frame||!status)return;
-  let offline=false,inFlight=false,lastNavigate=Date.now();
-  const finish=(ok,message='')=>{inFlight=false;if(!el.isConnected)return;if(!ok){offline=true;status.hidden=false;status.textContent=message||'Windmaps connection not confirmed · retrying';}else{if(offline){offline=false;lastNavigate=Date.now();frame.src=url;}status.hidden=true;status.textContent='';}};
+  let inFlight=false,lastNavigate=Date.now(),loaded=false,retryDelay=5000,externalOffline=false;
+  const message=text=>{if(!el.isConnected)return;status.textContent=text||'';status.hidden=!text;};
+  const phase=()=>{try{return frame.contentDocument?.documentElement?.dataset?.windmapsState||'';}catch{return '';}};
+  const navigate=()=>{lastNavigate=Date.now();retryDelay=Math.min(30000,retryDelay*2);loaded=false;frame.src=url;};
   const check=()=>{
     if(inFlight||!el.isConnected||el.style.display==='none'||document.hidden)return;
-    inFlight=true;
-    if(local){
-      windmapsLocalStatus().then(state=>{
-        if(state.running&&Date.now()-lastNavigate>=15000){
-          let failed=false;try{const doc=frame.contentDocument;if(!doc){failed=true;finish(false,'Windmaps frame is not accessible. Retrying map display.');}else if(doc.readyState==='complete'){const phase=doc.documentElement?.dataset?.windmapsState;failed=!phase||phase==='startup-error';if(failed){const detail=doc.getElementById('estatus')?.textContent||'Map resources did not load.';finish(false,detail+' Retrying map display.');}}}catch{failed=true;finish(false,'Windmaps frame unavailable. Retrying map display.');}
-          if(failed){offline=false;lastNavigate=Date.now();frame.src=url;return;}
-        }
-        finish(state.running,windmapsStatusText(state));
-      }).catch(error=>finish(false,'LibreWindmaps connection failed. '+error.message+' · retrying'));
-      return;
+    if(!local){
+      if(typeof Image!=='function'){if(loaded)message('');return;}
+      inFlight=true;const img=new Image();img.referrerPolicy='no-referrer';let settled=false;
+      const done=ok=>{if(settled)return;settled=true;clearTimeout(timer);inFlight=false;if(!el.isConnected)return;if(!ok){externalOffline=true;message('Windmaps connection not confirmed · retrying');}else{if(externalOffline){externalOffline=false;navigate();}message('');}};
+      const timer=setTimeout(()=>done(false),8000);img.onload=()=>done(true);img.onerror=()=>done(false);img.src=new URL('/barbs.png',url).href;return;
     }
-    if(typeof Image!=='function'){inFlight=false;return;}
-    const img=new Image();img.referrerPolicy='no-referrer';
-    let settled=false;const done=ok=>{if(settled)return;settled=true;clearTimeout(timer);finish(ok);};
-    const timer=setTimeout(()=>done(false),8000);
-    img.onload=()=>done(true);img.onerror=()=>done(false);img.src=new URL('/barbs.png',url).href;
+    const state=phase();
+    if(state==='ready'){message('');retryDelay=5000;return;}
+    if(state==='loading'||state==='waiting'){message('');return;}
+    inFlight=true;
+    windmapsLocalStatus().then(info=>{
+      if(!el.isConnected)return;
+      if(['ready','loading','waiting'].includes(phase())){message('');return;}
+      const detail=windmapsStatusText(info);
+      message(phase()==='startup-error'?'':info.running?'Loading the regional wind map…':detail);
+      if(info.running&&Date.now()-lastNavigate>=retryDelay)navigate();
+    }).catch(error=>{if(!['ready','loading','waiting'].includes(phase()))message('LibreWindmaps connection failed. '+error.message+' · retrying');}).finally(()=>{inFlight=false;});
   };
-  check();startCustomBlockInterval('windmaps-'+block.id,check,local?15000:60000);
+  message('Connecting to LibreWindmaps…');
+  frame.addEventListener('load',()=>{loaded=true;if(!local||['ready','loading','waiting','startup-error'].includes(phase()))message('');else check();});
+  check();startCustomBlockInterval('windmaps-'+block.id,check,local?5000:60000);
 }
 
 function renderCustomBlockContent(el,block){
@@ -562,7 +578,7 @@ function readIntegrationPresentation(manifest,c){
   const preset=document.getElementById('bc-int-layout-preset')?.value;if(preset&&parts.find(x=>x.key===rootKey)?.container){let row=c._internalLayout[rootKey];if(!row||typeof row!=='object'||Array.isArray(row))row={};delete row.direction;delete row.columns;if(preset==='vertical')row.direction='column';else if(preset==='horizontal')row.direction='row';else if(preset==='two')row.columns=2;else if(preset==='three')row.columns=3;if(Object.keys(row).length)c._internalLayout[rootKey]=row;else delete c._internalLayout[rootKey];}
   return c;
 }
-function windmapsFieldsHtml(c){let view=windmapsDefaultView();try{if(c.url)view=parseWindmapsMapUrl(c.url);}catch{}const origin=location.origin;return bsel('Map host','bc-wm-host',!c.url||view.origin==='device'?'device':'external',[['device','This LibreDisplay device'],['external','Another Windmaps server']],true)+'<div id="bc-wm-device" class="block-field full">All local maps share the same wind data.<div id="bc-wm-host-status" class="windmaps-editor-status" role="status">Checking local hosting…</div><div class="windmaps-editor-actions"><button type="button" id="bc-wm-enable-btn" class="btn-util">Enable hosting</button><button type="button" id="bc-wm-refresh-btn" class="btn-util">Refresh wind data</button><button type="button" id="bc-wm-check-btn" class="btn-util">Check status</button></div></div><div id="bc-wm-remote" class="block-field full"><div class="block-dialog-sub">In LibreWindmaps, pan and zoom to your region, select Display area, choose the map style, and copy its display URL. On the Windmaps host, add <strong>'+escHtml(origin)+'</strong> under Trusted display access. Use the host’s LAN address, not localhost, when viewing from another device.</div></div>'+bf('Import a LibreWindmaps map link','bc-wm-import',view.origin==='device'?'':c.url||'','url','placeholder="http://192.168.1.10:8766/display/map?…" maxlength="4096"',true)+'<div class="block-field full windmaps-editor-actions"><button type="button" id="bc-wm-import-btn" class="btn-util">Import map link</button><button type="button" id="bc-wm-home-btn" class="btn-util">Use display location</button></div>'+bf('Windmaps server address','bc-wm-origin',view.origin==='device'?'':view.origin,'url','placeholder="http://192.168.1.10:8766" maxlength="2048"',true)+bf('Center latitude','bc-wm-lat',view.lat,'number','min="24" max="50" step="any"')+bf('Center longitude','bc-wm-lon',view.lon,'number','min="-125" max="-66" step="any"')+bf('Map zoom (1 = contiguous USA)','bc-wm-zoom',view.zoom,'number','min="1" max="32" step="any"')+Object.entries(WINDMAPS_CHOICES).map(([key,opts])=>bsel({mode:'Wind visualization',theme:'Map theme',units:'Wind speed units',timezone:'Map time zone',cityDetail:'City labels',quality:'Rendering quality'}[key],'bc-wm-'+key,view[key],opts)).join('')+bcheck('Animate wind','bc-wm-motion',view.motion)+bcheck('Show map legend','bc-wm-legend',view.legend)+'<div class="block-field full windmaps-editor-actions"><button type="button" class="btn-util" id="bc-wm-preview-btn">Preview map</button><button type="button" class="btn-util" id="bc-wm-open-btn">Open map in new tab</button></div><div class="block-field full"><div id="bc-wm-status" class="windmaps-editor-status" role="status"></div><div id="bc-wm-preview" class="windmaps-editor-preview" hidden></div></div><input type="hidden" id="bc-wm-pin" value="'+escHtml(view.pin?JSON.stringify(view.pin):'')+'">'+bcheck('Keep marker from imported link','bc-wm-keep-pin',!!view.pin);}
+function windmapsFieldsHtml(c){let view=windmapsDefaultView();try{if(c.url)view=parseWindmapsMapUrl(c.url);}catch{}const origin=location.origin;return bsel('Map host','bc-wm-host',!c.url||view.origin==='device'?'device':'external',[['device','This LibreDisplay device'],['external','Another Windmaps server']],true)+'<div id="bc-wm-device" class="block-field full">All local maps share the same wind data.<div id="bc-wm-host-status" class="windmaps-editor-status" role="status">Checking local hosting…</div><div class="windmaps-editor-actions"><button type="button" id="bc-wm-enable-btn" class="btn-util">Enable hosting</button><button type="button" id="bc-wm-refresh-btn" class="btn-util">Refresh wind data</button><button type="button" id="bc-wm-check-btn" class="btn-util">Check status</button></div></div><div id="bc-wm-remote" class="block-field full"><div class="block-dialog-sub">In LibreWindmaps, pan and zoom to your region, select Display area, choose the map style, and copy its display URL. On the Windmaps host, add <strong>'+escHtml(origin)+'</strong> under Trusted display access. Use the host’s LAN address, not localhost, when viewing from another device.</div></div>'+bf('Import a LibreWindmaps map link','bc-wm-import',view.origin==='device'?'':c.url||'','url','placeholder="http://192.168.1.10:8766/display/map?…" maxlength="4096"',true)+'<div class="block-field full windmaps-editor-actions"><button type="button" id="bc-wm-import-btn" class="btn-util">Import map link</button><button type="button" id="bc-wm-home-btn" class="btn-util">Use display location</button></div>'+bf('Windmaps server address','bc-wm-origin',view.origin==='device'?'':view.origin,'url','placeholder="http://192.168.1.10:8766" maxlength="2048"',true)+bf('Center latitude','bc-wm-lat',view.lat,'number','min="24" max="50" step="any"')+bf('Center longitude','bc-wm-lon',view.lon,'number','min="-125" max="-66" step="any"')+bf('Map zoom (1 = contiguous USA)','bc-wm-zoom',view.zoom,'number','min="1" max="32" step="any"')+Object.entries(WINDMAPS_CHOICES).map(([key,opts])=>bsel({mode:'Wind visualization',theme:'Map theme',units:'Wind speed units',timezone:'Map time zone',cityDetail:'City labels',quality:'Rendering quality'}[key],'bc-wm-'+key,view[key],opts)).join('')+bcheck('Animate wind (Flow, Classic and Speed)','bc-wm-motion',view.motion)+bcheck('Show map legend','bc-wm-legend',view.legend)+'<div class="block-field full windmaps-editor-actions"><button type="button" class="btn-util" id="bc-wm-preview-btn">Preview map</button><button type="button" class="btn-util" id="bc-wm-open-btn">Open map in new tab</button></div><div class="block-field full"><div id="bc-wm-status" class="windmaps-editor-status" role="status"></div><div id="bc-wm-preview" class="windmaps-editor-preview" hidden></div></div><input type="hidden" id="bc-wm-pin" value="'+escHtml(view.pin?JSON.stringify(view.pin):'')+'">'+bcheck('Keep marker from imported link','bc-wm-keep-pin',!!view.pin);}
 function windmapsEditorView(){const view={origin:bv('bc-wm-host')==='device'?'device':bv('bc-wm-origin'),lat:bv('bc-wm-lat'),lon:bv('bc-wm-lon'),zoom:bv('bc-wm-zoom'),motion:bc('bc-wm-motion'),legend:bc('bc-wm-legend'),pin:null};for(const key of Object.keys(WINDMAPS_CHOICES))view[key]=bv('bc-wm-'+key);if(bc('bc-wm-keep-pin'))try{view.pin=JSON.parse(bv('bc-wm-pin'));}catch{}return view;}
 function initWindmapsEditor(c){
   const get=id=>document.getElementById(id),status=get('bc-wm-status'),preview=get('bc-wm-preview'),host=get('bc-wm-host'),hostStatus=get('bc-wm-host-status');

@@ -84,7 +84,7 @@
     "module": "blocks",
     "part": "bundle",
     "path": "/js/modules/blocks.js",
-    "lines": 677,
+    "lines": 693,
     "functions": 130
   },
   {
@@ -92,8 +92,8 @@
     "module": "layout",
     "part": "bundle",
     "path": "/js/modules/layout.js",
-    "lines": 1773,
-    "functions": 307
+    "lines": 1776,
+    "functions": 308
   },
   {
     "order": 13,
@@ -108,7 +108,7 @@
     "module": "remote",
     "part": "bundle",
     "path": "/js/modules/remote.js",
-    "lines": 989,
+    "lines": 990,
     "functions": 110
   },
   {
