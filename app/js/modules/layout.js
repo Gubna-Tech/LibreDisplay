@@ -1074,10 +1074,10 @@ function syncRemoteEditorTree(dst,src){
     dst.replaceWith(dst.ownerDocument.importNode(src,true));return;
   }
   if(src.nodeType!==1){if(dst.nodeValue!==src.nodeValue)dst.nodeValue=src.nodeValue;return;}
-  const preserve=name=>(src.tagName==='DETAILS'&&name==='open')||(['INPUT','TEXTAREA'].includes(src.tagName)&&['value','checked'].includes(name))|| (src.tagName==='OPTION'&&name==='selected');
+  const preserve=name=>(src.tagName==='IFRAME'&&src.dataset?.previewSrc&&['src','style','data-camera-ready'].includes(name))||(src.tagName==='DETAILS'&&name==='open')||(['INPUT','TEXTAREA'].includes(src.tagName)&&['value','checked'].includes(name))|| (src.tagName==='OPTION'&&name==='selected');
   for(const attr of Array.from(dst.attributes))if(!preserve(attr.name)&&!src.hasAttribute(attr.name))dst.removeAttribute(attr.name);
   for(const attr of Array.from(src.attributes))if(!preserve(attr.name)&&dst.getAttribute(attr.name)!==attr.value)dst.setAttribute(attr.name,attr.value);
-  if(src.tagName==='IFRAME')return;
+  if(src.tagName==='IFRAME'){if(src.dataset?.previewSrc&&dst.getAttribute('src')!==src.dataset.previewSrc)dst.setAttribute('src',src.dataset.previewSrc);return;}
   const children=Array.from(src.childNodes);
   for(let i=0;i<children.length;i++){
     const child=dst.childNodes[i];
@@ -1091,6 +1091,7 @@ function syncRemoteEditorFields(dst,src){
   if(!dst||!src)return;
   if(remoteEditorSource!==src.firstChild||!dst.firstChild){dst.replaceChildren(...Array.from(src.childNodes,node=>dst.ownerDocument.importNode(node,true)));remoteEditorSource=src.firstChild;}
   syncRemoteEditorTree(dst,src);
+  globalThis.LibreDisplayRuntime?.getModule('blocks')?.fitWindmapsFramingPreview?.(dst.querySelector?.('#bc-wm-preview'));
 }
 let remoteLiveSceneLastSync=0;
 let remoteLiveSceneImageUrl='';

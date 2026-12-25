@@ -971,7 +971,7 @@ body.layout-surface-glass .custom-block.no-card .custom-block-card,body.layout-s
 .windmaps-editor-actions{display:flex;flex-wrap:wrap;gap:8px}
 .windmaps-editor-status{font-size:14px;line-height:1.4;color:var(--ld-muted);overflow-wrap:anywhere;min-width:0;padding:4px 0}.windmaps-editor-status:empty{display:none}
 .windmaps-editor-status.error{color:var(--ld-danger)}
-.windmaps-editor-preview{margin-top:8px;aspect-ratio:16/9;min-height:180px;overflow:hidden;border:1px solid var(--ld-border);border-radius:10px;background:#25282c}
+.windmaps-editor-preview{margin-top:8px;aspect-ratio:16/9;min-height:0;overflow:hidden;border:1px solid var(--ld-border);border-radius:10px;background:#25282c}
 .windmaps-editor-preview iframe{width:100%;height:100%;display:block;border:0}
 
 .custom-data-value { font-size:clamp(22px,3vw,56px);font-weight:300;line-height:1.08;overflow-wrap:anywhere; }
@@ -1438,6 +1438,7 @@ html.ld-bench-no-daily #wx-forecast { visibility:hidden !important; }
 html.ld-bench-no-hourly #wx-hourly-block { visibility:hidden !important; }
 html.ld-bench-no-forecast :is(#wx-forecast,#wx-hourly-block) { visibility:hidden !important; }
 html.ld-bench-no-alerts-custom :is(#alert-zone,#custom-block-layer,#layout-showcase-layer) { visibility:hidden !important; }
+html.ld-bench-no-windmaps .custom-block[data-block-type="windmaps"]{display:none!important}
 html.ld-bench-no-custom-blocks :is(#custom-block-layer,#layout-showcase-layer) { visibility:hidden !important; }
 html.ld-bench-no-weather-glyphs .ld-weather-glyph { visibility:hidden !important; }
 html.ld-bench-pause-glyph-motion .ld-weather-glyph,
@@ -2750,7 +2751,7 @@ html.ld-constrained-device #weather-effects-overlay .weather-fx-dog-v2 .dogv2-le
 .holiday-foundation::before,.holiday-foundation::after{content:"";position:absolute;display:block;pointer-events:none;}
 .holiday-foundation-christmas{background:linear-gradient(180deg,#06223665,transparent 34%,transparent 56%,#1126427a),radial-gradient(ellipse at 84% 10%,#a1e1f42e,transparent 40%)}
 .holiday-village{position:absolute;inset:0;overflow:hidden}
-.holiday-village svg{display:block;position:absolute;overflow:visible}
+.holiday-village :is(svg,img){display:block;position:absolute;overflow:visible}
 .holiday-village .yule-town{width:100%;bottom:0;left:0}
 .holiday-village .yule-trim{width:100%;left:0;top:-.35vw;filter:drop-shadow(0 2px 4px #0008)}
 .holiday-village .yule-flight{width:clamp(210px,30vw,65vh);left:34%;top:26%;animation:yuleFlight 37s linear -10s infinite;filter:drop-shadow(0 2px 3px #10223999)}
@@ -4615,3 +4616,10 @@ html.ld-pi3-static .fe-bit,html.ld-reduce-motion body.ld-weather-respect-reduced
 .sitewatcher-status .integration-status-value{font-size:clamp(20px,2.1vw,42px);font-variant-numeric:tabular-nums;line-height:1.15}
 .sitewatcher-status .integration-status-value.status-message{font-size:clamp(14px,1.3vw,24px);font-weight:600;overflow-wrap:normal}
 .sitewatcher-status .integration-status-provider{color:rgba(255,255,255,.75);letter-spacing:0;text-transform:none;font-size:clamp(11px,.8vw,15px);overflow-wrap:anywhere}
+
+html.ld-native-live-ready body:not(:has(#settings-preview-return.show)) > #weather-effects-overlay *{animation-play-state:paused!important}
+
+.windmaps-editor-preview iframe[data-preview-src]{transform-origin:0 0;max-width:none;max-height:none;pointer-events:none}
+.windmaps-editor-preview iframe[data-camera-ready='1']{pointer-events:auto}
+
+html.ld-native-live-ready body:not(:has(#settings-preview-return.show)) > #app .windmaps-map-frame{display:none!important}
