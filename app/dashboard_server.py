@@ -4146,6 +4146,112 @@ def capture_physical_screen_png(cache_identity='', force_fresh=False):
         return data
 
 
+class LocalWindmaps:
+    def __init__(self):
+        self.lock = threading.RLock()
+        self.process = None
+        self.folder = DATA_ROOT / "windmaps"
+        self.flag = self.folder / "enabled"
+        self.port = None
+        self.last_attempt = -100
+
+    def stop(self):
+        with self.lock:
+            if self.process:
+                self.process.stdin.close()
+                try:
+                    self.process.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    self.process.kill()
+                    self.process.wait()
+                self.process = None
+                self.port = None
+
+    def ensure(self):
+        with self.lock:
+            if not self.flag.is_file():
+                return False
+            if self.process and self.process.poll() is None:
+                return True
+            self.stop()
+            if time.monotonic() - self.last_attempt < 15:
+                return False
+            self.last_attempt = time.monotonic()
+            proc = subprocess.Popen([sys.executable, "-I", "-B", str(ROOT / "windmaps" / "windmaps.pyz"), str(self.folder)], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+            self.process = proc
+            try:
+                import selectors
+                with selectors.DefaultSelector() as selector:
+                    selector.register(proc.stdout, selectors.EVENT_READ)
+                    if not selector.select(8):
+                        raise TimeoutError()
+                self.port = int(proc.stdout.readline())
+                proc.stdout.close()
+                return True
+            except (OSError, ValueError):
+                self.stop()
+                return False
+
+    def manage(self, action):
+        with self.lock:
+            if action == "enable":
+                self.folder.mkdir(exist_ok=True)
+                self.flag.touch()
+                self.last_attempt = -100
+            elif action == "disable":
+                self.flag.unlink(missing_ok=True)
+                self.stop()
+            elif action not in ("status", "refresh"):
+                raise ValueError("Unknown Windmaps action")
+            running = self.ensure()
+            if running and action == "refresh":
+                self.process.stdin.write(b"refresh\n")
+                self.process.stdin.flush()
+            result = {"ok": True, "enabled": self.flag.is_file(), "running": running, "version": (ROOT / "windmaps" / "VERSION").read_text().strip()}
+            if running:
+                result["data"] = json.loads(self.read("/api/v1/display/status")[1])
+            return result
+
+    def read(self, route):
+        if not self.ensure():
+            raise OSError("Windmaps offline")
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=8)
+        try:
+            conn.request("GET", route)
+            response = conn.getresponse()
+            if response.status != 200:
+                raise OSError("Map data unavailable")
+            return response.getheader("Content-Type"), response.read(16000000)
+        finally:
+            conn.close()
+
+    def serve(self, handler, parsed):
+        match = re.fullmatch(r"/windmaps/([a-zA-Z0-9_-]{1,48})(/.*)", parsed.path)
+        if not match:
+            return handler.text_response(404, "Unknown map")
+        endpoint, route = match.groups()
+        if not handler.require_display_authorized(parsed._replace(query=urlencode({"endpoint": endpoint}))):
+            return
+        if route == "/api/wind":
+            key = parse_qs(parsed.query).get("key", [""])[0]
+            if not re.fullmatch("[0-9]{10}", key):
+                return handler.text_response(400, "Invalid model hour")
+            route += "?key=" + key
+        elif route not in {"/display/map", "/app.js", "/advanced.js", "/styles.css", "/labels.js", "/geography.js", "/barbs.png", "/logo.png", "/api/outlines", "/api/city-labels", "/api/index"}:
+            return handler.text_response(404, "Unknown map resource")
+        try:
+            mime, body = self.read(route)
+        except (OSError, http.client.HTTPException):
+            return handler.text_response(503, "Enable LibreWindmaps in Settings → System or check its status.")
+        prefix = ("/windmaps/" + endpoint).encode()
+        if route == "/display/map":
+            body = body.replace(b'src="/', b'src="' + prefix + b'/').replace(b'href="/', b'href="' + prefix + b'/')
+        elif route in ("/app.js", "/advanced.js"):
+            body = body.replace(b'"/api/', b'"' + prefix + b'/api/').replace(b'"/display/map"', b'"' + prefix + b'/display/map"')
+        return handler.bytes_response(200, body, mime)
+
+local_windmaps = LocalWindmaps()
+
 class DashboardHandler(BaseHTTPRequestHandler):
     server_version = "LibreDisplay"
     sys_version = ""
@@ -4189,7 +4295,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if not getattr(self, "_cache_control_sent", False):
             self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        layout_preview = self.same_origin_layout_preview()
+        layout_preview = self.same_origin_layout_preview() or bool(re.fullmatch(r"/windmaps/[a-zA-Z0-9_-]{1,48}/display/map", urlparse(self.path).path))
         self.send_header("X-Frame-Options", "SAMEORIGIN" if layout_preview else "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=()")
@@ -5052,6 +5158,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 return self.json_response(409, {"ok": False, "error": str(exc)})
             except Exception:
                 return self.json_response(500, {"ok": False, "error": "Could not restart the LibreDisplay device."})
+        if parsed.path == "/api/windmaps":
+            if not self.require_owner():
+                return
+            try:
+                action = (self.read_json_body() or {}).get("action")
+                return self.json_response(200, local_windmaps.manage(action))
+            except (ValueError, AttributeError):
+                return self.json_response(400, {"ok": False, "error": "Invalid Windmaps request"})
+            except (OSError, http.client.HTTPException):
+                return self.json_response(503, {"ok": False, "error": "Windmaps service unavailable"})
         if parsed.path == "/api/update-now":
             if not self.require_owner():
                 return
@@ -5762,6 +5878,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if not self.require_display_authorized(parsed):
                 return
             return self.json_response(200, {"ok": True, "integrations": plugin_manifests()})
+        if parsed.path.startswith("/windmaps/"):
+            return local_windmaps.serve(self, parsed)
         if parsed.path == "/api/update-status":
             if not self.require_authorized(parsed):
                 return
@@ -6070,4 +6188,5 @@ if __name__ == "__main__":
     server.daemon_threads = True
     offer_container_owner_first_use()
     threading.Thread(target=automatic_release_checks, name="libredisplay-releases", daemon=True).start()
+    threading.Thread(target=local_windmaps.ensure, daemon=True).start()
     server.serve_forever()

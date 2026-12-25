@@ -147,6 +147,7 @@ function openSetup(startWizard=false){
   LibreDisplayRuntime.getModule('settings').startSettingsAnimationDiagnostics?.();
   startSystemHealthAutoRefresh();
   LibreDisplayRuntime.getModule('system').renderSoftwareUpdateStatus();
+  if(bootstrapApi.SESSION_ROLE==='owner')LibreDisplayRuntime.getModule('system').windmapsDevice();
   autoDetectSoftwareUpdate('open');
   try{
     bindCalendarColorControls();
@@ -455,6 +456,7 @@ const SETTINGS_SECTION_SUMMARIES={
   'settings-display-readiness':'Checks target-screen viewport, orientation, browser scale, and local kiosk heartbeat so display problems are visible without changing the layout.',
   'settings-system-health':'Host uptime, deployment mode, storage headroom, and local runtime health.',
   'settings-device-restart':'Restart the entire native LibreDisplay host safely from Owner Settings after a confirmation.',
+  'settings-windmaps':'Host regional live wind maps here, refresh NOAA data or check bundled updates.',
   'settings-software-update':'Check GitHub releases and install supported native updates directly from Settings.',
   'settings-update-history':'Review private pre-update snapshots and safely return a native installation to a previous release.',
   'settings-backup-recovery':'Portable configuration backups and local restore points for safe migration and recovery.',
@@ -924,6 +926,7 @@ const SETTINGS_SEARCH_ALIASES={
   'settings-settings-button':'settings cog gear button corner opacity',
   'settings-system-health':'health system host uptime disk storage deployment diagnostics troubleshooting',
   'settings-device-restart':'restart reboot device host system operating system power maintenance',
+  'settings-windmaps':'librewindmaps wind map local device server hosting noaa hrrr',
   'settings-software-update':'update upgrade release version github install restart reboot latest automatic software auto-update',
   'settings-update-history':'update history rollback previous version recovery release downgrade restore safety snapshot',
   'settings-backup-recovery':'backup restore recovery migrate migration portable export import restore point rollback profiles scenes',
@@ -1403,7 +1406,7 @@ function initContextHelp(){
   window.addEventListener('resize',()=>{if(activeContextHelpTip)positionContextHelp();});
 }
 initContextHelp();
-const SETTINGS_SECTION_RESET_EXCLUDED=new Set(['settings-overview','settings-about','settings-endpoints','settings-remote','settings-users','settings-profiles','settings-scenes','settings-family','settings-location','settings-integrations','settings-provider-health','settings-display-readiness','settings-system-health','settings-software-update','settings-update-history','settings-backup-recovery','settings-utilities']);
+const SETTINGS_SECTION_RESET_EXCLUDED=new Set(['settings-windmaps','settings-overview','settings-about','settings-endpoints','settings-remote','settings-users','settings-profiles','settings-scenes','settings-family','settings-location','settings-integrations','settings-provider-health','settings-display-readiness','settings-system-health','settings-software-update','settings-update-history','settings-backup-recovery','settings-utilities']);
 const SETTINGS_HEALTH_HELP={
   'health-server':'What it is: whether this browser can reach LibreDisplay’s local server/API. Healthy: Connected. If it is unavailable, live data, Settings saves, and remote controls can stop working; check the LibreDisplay service and local network first.',
   'health-weather':'What it is: the freshness and success state of the current weather feed. Healthy: recent data with no fetch error. If stale or failed, check Internet access, the saved location, and the weather provider before changing visual settings.',

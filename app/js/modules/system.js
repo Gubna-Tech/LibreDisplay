@@ -98,6 +98,28 @@ async function handleServerOnlyToggle(event){
   const input=event?.currentTarget||document.getElementById('s-server-only-mode'),wanted=!!input?.checked;
   try{const result=await setServerOnlyMode(wanted);if(result?.cancelled&&input)input.checked=!wanted;}catch(e){if(input)input.checked=!wanted;const status=document.getElementById('server-only-status');if(status)status.textContent='Could not change host mode: '+(e?.message||e);}
 }
+let windmapsBusy=false;
+async function windmapsDevice(action='status'){
+  const status=document.getElementById('wm-device-status');
+  if(!status||windmapsBusy)return;
+  if(action==='check'){
+    jumpToSettingsSection('settings-software-update');
+    return checkSoftwareUpdate(true);
+  }
+  windmapsBusy=true;
+  status.textContent='Checking LibreWindmaps…';
+  try{
+    const response=await resilientFetch(serverPath('/api/windmaps'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action}),cache:'no-store'},{timeoutMs:15000,attempts:1});
+    const d=await response.json();
+    if(!response.ok||!d.ok)throw Error(d.error||'Unable to check hosting.');
+    status.textContent='LibreWindmaps '+d.version+' · '+(d.running?'Running · Wind data '+(d.data?.state||'pending')+(action==='refresh'?' · Refresh requested':''):d.enabled?'Startup failed. Enable again to retry.':'Hosting off');
+  }catch(error){status.textContent=error.message;}
+  finally{windmapsBusy=false;}
+}
+document.addEventListener('click',event=>{
+  const button=event.target.closest?.('[data-wm-action]');
+  if(button)windmapsDevice(button.dataset.wmAction);
+});
 function renderSoftwareUpdateStatus(){
   const warning=document.getElementById('remote-arrange-warning');
   if(warning){
@@ -632,7 +654,7 @@ document.getElementById('setup')?.addEventListener('change',e=>{
 
 
 
-LibreDisplayRuntime.exposeModule("system", {markSettingsDirty,markSettingsClean,setHealth,renderServerMode,loadServerMode,setServerOnlyMode,handleServerOnlyToggle,renderSoftwareUpdateStatus,checkSoftwareUpdate,settingsPanelOpen,softwareUpdateAutoAllowed,autoDetectSoftwareUpdate,startSoftwareUpdateAutoDetection,stopSoftwareUpdateAutoDetection,setSoftwareUpdateActionStatus,sleepMs,monitorSoftwareUpdate,startSoftwareUpdate,setReleaseRollbackStatus,renderReleaseRollbacks,loadReleaseRollbacks,monitorReleaseRollback,startReleaseRollback,formatHealthBytes,formatHealthUptime,renderSystemHealth,renderSystemHealthRefreshStatus,loadSystemHealth,stopSystemHealthAutoRefresh,startSystemHealthAutoRefresh,providerHealthPill,renderProviderHealth,refreshProviderHealth,updateSettingsOverview,physicalDisplayBenchmarkState,renderDisplayPerformanceBenchmark,runSystemDisplayPerformanceBenchmark,setDeviceRestartStatus,monitorDeviceRestart,restartEntireDevice,buildDiagnosticsPayload,diagnosticsJson,copyDiagnostics,downloadDiagnostics,restorePreviousSettings}, {
+LibreDisplayRuntime.exposeModule("system", {markSettingsDirty,markSettingsClean,setHealth,renderServerMode,loadServerMode,setServerOnlyMode,handleServerOnlyToggle,windmapsDevice,renderSoftwareUpdateStatus,checkSoftwareUpdate,settingsPanelOpen,softwareUpdateAutoAllowed,autoDetectSoftwareUpdate,startSoftwareUpdateAutoDetection,stopSoftwareUpdateAutoDetection,setSoftwareUpdateActionStatus,sleepMs,monitorSoftwareUpdate,startSoftwareUpdate,setReleaseRollbackStatus,renderReleaseRollbacks,loadReleaseRollbacks,monitorReleaseRollback,startReleaseRollback,formatHealthBytes,formatHealthUptime,renderSystemHealth,renderSystemHealthRefreshStatus,loadSystemHealth,stopSystemHealthAutoRefresh,startSystemHealthAutoRefresh,providerHealthPill,renderProviderHealth,refreshProviderHealth,updateSettingsOverview,physicalDisplayBenchmarkState,renderDisplayPerformanceBenchmark,runSystemDisplayPerformanceBenchmark,setDeviceRestartStatus,monitorDeviceRestart,restartEntireDevice,buildDiagnosticsPayload,diagnosticsJson,copyDiagnostics,downloadDiagnostics,restorePreviousSettings}, {
   "settingsInitializing": {configurable:true,get:()=>settingsInitializing,set:(value)=>{settingsInitializing=value;}},
   "serverModeState": {configurable:true,get:()=>serverModeState,set:(value)=>{serverModeState=value;}},
   "settingsDirty": {configurable:true,get:()=>settingsDirty,set:(value)=>{settingsDirty=value;}},

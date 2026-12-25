@@ -194,7 +194,7 @@ const BLOCK_TYPE_INFO={
   shape:{name:'Shape / Divider',icon:'□',desc:'Rectangle, oval, line, or translucent panel.'},
   button:{name:'Button / Link',icon:'↗',desc:'A touch-friendly button that opens a URL.'},
   rss:{name:'RSS / News',icon:'≋',desc:'Show headlines from a public RSS or Atom feed.'},
-  windmaps:{name:'LibreWindmaps',icon:'≋',desc:'Live regional US wind map from your LibreWindmaps server.'},
+  windmaps:{name:'LibreWindmaps',icon:'≋',desc:'Live regional US wind map hosted here or on another LibreWindmaps server.'},
   iframe:{name:'Web Page',icon:'⌘',desc:'Embed a web page that permits iframe display.'},
   video:{name:'YouTube / Vimeo',icon:'▶',desc:'Embed a native video block from YouTube or Vimeo.'},
   json:{name:'JSON / Data',icon:'{}',desc:'Fetch JSON or text as a value, gauge, chart, progress bar, or table.'},
