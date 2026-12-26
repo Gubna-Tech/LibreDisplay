@@ -5,7 +5,7 @@ const sharedApi=LibreDisplayRuntime.getModule('shared');
 const {serverPath}=bootstrapApi;
 const {resilientFetch}=sharedApi;
 const DOG_BEHAVIORS=Object.freeze([
-  ['rest','Rest'],['sit','Sit'],['sleep','Sleep'],['sniff','Sniff'],['watch','Watch surroundings'],['wander','Wander'],['inspect','Inspect dashboard'],['survey','Survey room'],['stretch','Stretch'],['scratch','Scratch'],['dig','Dig'],['roll','Roll over'],['fetch','Fetch toys'],['bird','Watch / chase birds']
+  ['rest','Rest'],['sit','Sit'],['sleep','Sleep'],['sniff','Sniff'],['watch','Watch surroundings'],['wander','Wander'],['inspect','Inspect dashboard'],['survey','Survey room'],['stretch','Stretch'],['scratch','Scratch'],['dig','Dig / groom'],['roll','Roll over'],['fetch','Fetch / play with toys'],['bird','Watch / chase birds']
 ]);
 const DOG_BEHAVIOR_DEFAULTS=Object.freeze(Object.fromEntries(DOG_BEHAVIORS.map(([key])=>[key,100])));
 const DOG_BEHAVIOR_CONTROL_IDS=Object.freeze(['s-weather-dog-behavior-rest', 's-weather-dog-behavior-sit', 's-weather-dog-behavior-sleep', 's-weather-dog-behavior-sniff', 's-weather-dog-behavior-watch', 's-weather-dog-behavior-wander', 's-weather-dog-behavior-inspect', 's-weather-dog-behavior-survey', 's-weather-dog-behavior-stretch', 's-weather-dog-behavior-scratch', 's-weather-dog-behavior-dig', 's-weather-dog-behavior-roll', 's-weather-dog-behavior-fetch', 's-weather-dog-behavior-bird']);
@@ -145,7 +145,7 @@ function playFetch(node,runtime,bounds,activity,move,face,state,next){
  const start=runtime.x,dir=start>(bounds.minX+bounds.maxX)/2?-1:1,size=bounds.visualWidth/240;
  const distance=Math.min(dir>0?bounds.maxX-start:start-bounds.minX,window.innerWidth*(.17+.09*Math.random()),520*size);
  if(!mouth||!stage||distance<45*size||runtime.reducedMotion||runtime.staticSceneMode||node.classList.contains('dog-still'))return false;
- const toys=[
+ const cat=node.dataset?.species==='cat',toys=cat?['<circle r="8" fill="#b96f85" stroke="#733e58"/><path d="M-7-3Q0 7 7-3M-6 4Q0-6 6 4" stroke="#ffd8e5" stroke-width="1.4" fill="none"/>','<ellipse rx="9" ry="5" fill="#939993"/><circle cx="7" cy="-3" r="3" fill="#ceaaa9"/><path d="M-8 1q-9 -8 -10 1" stroke="#8d7472" fill="none" stroke-width="2"/><circle cx="9" cy="-1" r="1.2" fill="#2f2525"/>','<path d="M-9 8Q-8-9 8-9Q8 4-9 8Z" fill="#5db5ae"/><path d="M-9 8L7-8M-4 3l-4 -5M0-1l4 4" stroke="#f2e0a7" fill="none" stroke-width="1.4"/>']:[
   '<circle r="9" fill="#c4ed48" stroke="#658a24"/><path d="M-6-6Q4-5-1 1T5 7" stroke="ivory" stroke-width="2" fill="none"/><path d="M-7 2Q0 10 8 0Q6 9-1 9Q-6 8-7 2" fill="#466422" opacity=".4"/>',
   '<circle r="7" fill="none" stroke="#08586a" stroke-width="5"/><circle r="7" cy="-.7" fill="none" stroke="#45e6de" stroke-width="3.5"/><circle r="7" fill="none" stroke="ivory" stroke-width="3" stroke-dasharray="2 9"/>',
   '<path d="M-10-4L10 4" stroke="#8c331d" stroke-width="6"/><path d="M-10-4L10 4" stroke="#ff784a" stroke-width="5"/><path d="M-10-4L10 4" stroke="#fff0cd" stroke-width="5" stroke-dasharray="2 2"/><g fill="#ff8347" stroke="#8c331d"><circle cx="-9" cy="-4" r="4"/><circle cx="9" cy="4" r="4"/></g>'
@@ -188,7 +188,7 @@ function playFetch(node,runtime,bounds,activity,move,face,state,next){
  }
  function pickup(){
    if(runtime.moving){after(60,pickup);return;}
-   state('ball-pickup');
+   if(cat){state('cat-pounce');after(1100,()=>{cleanup();next();});return;}state('ball-pickup');
    after(240,lift);
  }
  function lift(){

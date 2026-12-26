@@ -4663,3 +4663,32 @@ html.ld-native-live-ready body:not(:has(#settings-preview-return.show)) > #app .
 @keyframes ldDogHopHindlegs{0%,100%{transform:none}20%{transform:rotate(-12deg)}44%,56%{transform:rotate(24deg)}80%{transform:rotate(-7deg)}}
 .weather-fx-dog-v2.dog-still .dogv2-head-group{transition:none;animation:none!important}
 
+
+.weather-fx-dog-v2[data-species="cat"] .dogv2-tail{animation:ldCatTail 3.8s ease-in-out infinite alternate}
+@keyframes ldCatTail{from{transform:rotate(-4deg)}to{transform:rotate(9deg)}}
+.weather-fx-dog-v2[data-species="cat"]:is(.dog-state-sleep,.dog-state-shelter) .dogv2-tail{animation:none}
+.weather-fx-dog-v2[data-species="cat"].dog-shelter-flood .dogv2-floaty{background:linear-gradient(180deg,#d5ae68,#85613c);border:solid 3px #b98b53;border-radius:18px;box-shadow:inset 0 0 0 3px #725239,0 5px 9px #12182066}
+.weather-fx-dog-v2[data-species="cat"].dog-state-cat-groom .dogv2-head-group{animation:ldCatGroom 1.1s ease-in-out 3}
+.weather-fx-dog-v2[data-species="cat"].dog-state-cat-groom .dogv2-leg-front-near{transform-origin:50% 12%;animation:ldCatPaw 1.1s ease-in-out 3}
+@keyframes ldCatGroom{0%,100%{transform:rotate(7deg)}50%{transform:rotate(36deg)}}
+@keyframes ldCatPaw{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(-48deg)}}
+.weather-fx-dog-v2[data-species="cat"].dog-state-cat-pounce .dogv2-pose-stage{transform-origin:120px 125px;transform-box:view-box;animation:ldCatPounce 1.1s ease-in-out 1}
+@keyframes ldCatPounce{0%,100%{transform:none}25%{transform:scaleY(.84) translateY(8px)}50%{transform:translateY(-16px) rotate(-8deg)}75%{transform:translateY(2px) rotate(3deg)}}
+.weather-fx-dog-v2[data-species="cat"].dog-state-cat-pounce .dogv2-leg-front-near{transform:rotate(-26deg)}
+.weather-fx-dog-v2[data-species="cat"].dog-bedtime .catv2-den .dogv2-open-eye{display:none}
+.weather-fx-dog-v2[data-species="cat"].dog-bedtime .catv2-den .dogv2-closed-eye{display:inline}
+.weather-fx-dog-v2[data-species="cat"]:not(.dog-bedtime) .catv2-den .dogv2-closed-eye{display:none}
+.weather-fx-dog-v2.dog-still :is(.dogv2-tail,.dogv2-pose-stage,.dogv2-leg-front-near){animation:none!important}
+#settings-naturescape-companion-two [hidden]{display:none!important}
+
+.weather-fx-dog-v2[data-species="cat"].dog-shelter-flood .dogv2-floaty::before{inset:4px;border:1px solid #f2d5a0;border-radius:10px}
+
+.weather-fx-dog-v2[data-species="cat"] .catv2-den .dogv2-shelter-head-group{transform-box:fill-box;transform-origin:32% 85%}
+
+.weather-fx-dog-v2 .dogv2-doghouse,.weather-fx-dog-v2 .dogv2-floaty{scale:var(--dog-size,1);transform-origin:0 100%}
+.weather-fx-dog-v2.dog-shelter-house .dogv2-doghouse{left:calc(23px * var(--dog-size,1))}
+.weather-fx-dog-v2.dog-shelter-flood .dogv2-floaty{left:calc(33px * var(--dog-size,1))}
+.weather-fx-dog-v2[data-species="cat"].dog-shelter-flood .dogv2-svg{z-index:6}
+.weather-fx-dog-v2[data-species="cat"].dog-shelter-flood .dogv2-leg{opacity:1}
+.weather-fx-dog-v2[data-species="cat"].dog-shelter-flood .dogv2-pose-stage{transform:translateY(-15px) scale(.94);animation:ldCatRaft 3.6s ease-in-out infinite}
+@keyframes ldCatRaft{0%,100%{transform:translateY(-15px) scale(.94)}50%{transform:translateY(-18px) rotate(1deg) scale(.94)}}

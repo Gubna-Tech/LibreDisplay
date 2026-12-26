@@ -28,7 +28,7 @@
     "module": "config",
     "part": "bundle",
     "path": "/js/modules/config.js",
-    "lines": 606,
+    "lines": 607,
     "functions": 24
   },
   {
@@ -60,8 +60,8 @@
     "module": "weather",
     "part": "bundle",
     "path": "/js/modules/weather.js",
-    "lines": 1786,
-    "functions": 358
+    "lines": 1796,
+    "functions": 364
   },
   {
     "order": 9,
@@ -100,8 +100,8 @@
     "module": "appearance",
     "part": "bundle",
     "path": "/js/modules/appearance.js",
-    "lines": 992,
-    "functions": 79
+    "lines": 997,
+    "functions": 83
   },
   {
     "order": 14,
@@ -132,7 +132,7 @@
     "module": "settings",
     "part": "bundle",
     "path": "/js/modules/settings.js",
-    "lines": 1769,
+    "lines": 1771,
     "functions": 133
   },
   {
