@@ -11,6 +11,10 @@ function createAtmosphere(){
   const ice='#e3f6ff',gold='#ffda8a',ink='#13293e';
   const colors={sun:'#ffd578',moon:'#cceeff',fire:'#f66327',lamp:'#fff6c9',violet:'#a6a4ff'};
   const gradient=(id,a,b,alpha=1,end=1)=>`<linearGradient id="at-${id}" x2="0" y2="1"><stop stop-color="${a}" stop-opacity="${alpha}"/><stop offset="1" stop-color="${b}" stop-opacity="${end}"/></linearGradient>`;
+  const atmosphericGradient=(id,stops)=>`<linearGradient id="at-${id}" x1="0" y1="0" x2="0" y2="1">${stops.map(([offset,color,alpha])=>`<stop offset="${offset}" stop-color="${color}" stop-opacity="${alpha}"/>`).join('')}</linearGradient>`;
+  const skyWash=(top,bottom,alpha)=>atmosphericGradient('sky',[[0,top,alpha],[.28,top,alpha*.73],[.56,bottom,alpha*.43],[.78,bottom,alpha*.20],[.92,bottom,alpha*.035],[1,bottom,0]]);
+  const landWash=(top,bottom)=>atmosphericGradient('land',[[0,top,0],[.10,top,.012],[.28,top,.15],[.52,bottom,.39],[.78,bottom,.67],[1,bottom,.84]]);
+  const twilightWash=()=>atmosphericGradient('dusk',[[0,'#555080',0],[.27,'#756286',.10],[.53,'#be8186',.30],[.65,'#ec9872',.43],[.77,'#ec9872',.30],[.90,'#ec9872',.055],[.97,'#ec9872',.005],[1,'#ec9872',0]]);
   const palette={
     clear:['#0a73af','#f7bd68'],night:['#091638','#805bb3'],partly:['#4088b4','#ffc884'],cloud:['#344964','#91afa9'],
     fog:['#738e9e','#9dacb0'],rain:['#20405a','#428d9c'],snow:['#4579a2','#b0cfee'],storm:['#171c3d','#655774'],
@@ -386,14 +390,14 @@ function createAtmosphere(){
     }
     const opacity=hazard?op('HazardOpacity')*op('HazardIntensity',70):op('EffectOpacity',34)*op('EffectAtmosphere',55)*3.5;
     if(!alpha||!opacity)return '';
-    const nightDefs=day?'':gradient('lunar','#dce9f4','#849bb9',.95,.7)+(dusk?gradient('dusk','#555080','#ec9872',0,.43):'');
-    if(!day&&dusk&&!hazard&&['night','partly','cloud'].includes(key))sky=path('M0 0H1600V350H0Z','url(#at-dusk)',dusk*.68)+sky;
-    const defs=nightDefs+gradient('sky',top,bottom,dark?.81:.69,0)+gradient('land',top,bottom,0,.84)+gradient('scud','#233344','#162238',0,.9)+gradient('cell',day?'#768b9d':'#445779',day?'#1b2d41':'#101c34')+gradient('mist','#cfe1eb','#b3c9d3',.73,0)+gradient('water',dark?'#385673':'#6ca8b8','#152d4a')+gradient('steam','#fff','#fff',0,.74)+gradient('bank','#fffdf4','#82aaca')+gradient('ice','#eafcff','#82cbef',.97,.32)+gradient('smoke','#493948','#522a37',0,.91)+
+    const nightDefs=day?'':gradient('lunar','#dce9f4','#849bb9',.95,.7)+(dusk?twilightWash():'');
+    if(!day&&dusk&&!hazard&&['night','partly','cloud'].includes(key))sky=path('M0 0H1600V450H0Z','url(#at-dusk)',dusk*.68)+sky;
+    const defs=nightDefs+skyWash(top,bottom,dark?.81:.69)+landWash(top,bottom)+gradient('scud','#233344','#162238',0,.9)+gradient('cell',day?'#768b9d':'#445779',day?'#1b2d41':'#101c34')+gradient('mist','#cfe1eb','#b3c9d3',.73,0)+gradient('water',dark?'#385673':'#6ca8b8','#152d4a')+gradient('steam','#fff','#fff',0,.74)+gradient('bank','#fffdf4','#82aaca')+gradient('ice','#eafcff','#82cbef',.97,.32)+gradient('smoke','#493948','#522a37',0,.91)+
       '<linearGradient id="at-beam"><stop stop-color="#fffbd0" stop-opacity=".89"/><stop offset="1" stop-color="#fff5b8" stop-opacity="0"/></linearGradient>'+
       Object.entries(colors).map(([id,color])=>`<radialGradient id="at-${id}"><stop stop-color="${color}"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`).join('');
     const flow=Math.max(.38,Math.min(2.4,wind.strength||.48))*(key==='wind'?Math.max(.3,op('HazardWindSpeed')):1)*Math.max(.2,op('CloudSpeed'))*Math.max(.2,hazard?op('HazardSpeed'):op('EffectSpeed'));
     const layer=(cls,y,body)=>`<svg class="at-${cls}" viewBox="0 ${y} 1600 450" xmlns="http://www.w3.org/2000/svg" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
-    return `<span class="at-scene at-scene-${key}${lite?' at-lite':''}${wind.direction<0?' at-westward':''}${holiday?' at-festive':''}" style="opacity:${Math.min(.97,alpha*opacity).toFixed(3)};--at-speed:${Math.max(.2,speed)};--at-wind:${wind.direction||1};--at-flow:${flow.toFixed(3)};--at-course:${wind.direction<0?'reverse':'normal'}" aria-hidden="true">${layer('sky',0,'<defs>'+defs+'</defs>'+path('M0 0H1600V399H0Z','url(#at-sky)')+sky)}${layer('land',450,(landscape&&ground?path('M0 508H1600V920H0Z','url(#at-land)'):'')+ground)}</span>`;
+    return `<span class="at-scene at-scene-${key}${lite?' at-lite':''}${wind.direction<0?' at-westward':''}${holiday?' at-festive':''}" style="opacity:${Math.min(.97,alpha*opacity).toFixed(3)};--at-speed:${Math.max(.2,speed)};--at-wind:${wind.direction||1};--at-flow:${flow.toFixed(3)};--at-course:${wind.direction<0?'reverse':'normal'}" aria-hidden="true">${layer('sky',0,'<defs>'+defs+'</defs>'+path('M0 0H1600V450H0Z','url(#at-sky)')+sky)}${layer('land',450,(landscape&&ground?path('M0 508H1600V920H0Z','url(#at-land)'):'')+ground)}</span>`;
   }
   function weatherWindKmh(data){
     const units=String(data?.current_units?.wind_speed_10m||'').toLowerCase().replace(/\s+/g,'');
