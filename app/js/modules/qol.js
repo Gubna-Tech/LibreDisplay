@@ -141,7 +141,7 @@ function hydrateSettings(){if(!settingsEnhanced)enhanceSettings();else{favoriteD
 let lastToy=-1;
 function playFetch(node,runtime,bounds,activity,move,face,state,next){
  const mouth=node.querySelector('.dogv2-svg .dogv2-mouth'),stage=node.querySelector('.dogv2-facing-stage');
- const start=runtime.x,dir=start>(bounds.minX+bounds.maxX)/2?-1:1,size=bounds.visualWidth/240;
+ const start=runtime.x,dir=start>(bounds.minX+bounds.maxX)/2?-1:1,size=bounds.visualWidth/240*(1-.17*(runtime.depth||0));
  const distance=Math.min(dir>0?bounds.maxX-start:start-bounds.minX,window.innerWidth*(.17+.09*Math.random()),520*size);
  if(!mouth||!stage||distance<45*size||runtime.reducedMotion||runtime.staticSceneMode||node.classList.contains('dog-still'))return false;
  const cat=node.dataset?.species==='cat',toys=cat?['<circle r="8" fill="#b96f85" stroke="#733e58"/><path d="M-7-3Q0 7 7-3M-6 4Q0-6 6 4" stroke="#ffd8e5" stroke-width="1.4" fill="none"/>','<ellipse rx="9" ry="5" fill="#939993"/><circle cx="7" cy="-3" r="3" fill="#ceaaa9"/><path d="M-8 1q-9 -8 -10 1" stroke="#8d7472" fill="none" stroke-width="2"/><circle cx="9" cy="-1" r="1.2" fill="#2f2525"/>','<path d="M-9 8Q-8-9 8-9Q8 4-9 8Z" fill="#5db5ae"/><path d="M-9 8L7-8M-4 3l-4 -5M0-1l4 4" stroke="#f2e0a7" fill="none" stroke-width="1.4"/>']:[
@@ -156,9 +156,9 @@ function playFetch(node,runtime,bounds,activity,move,face,state,next){
  toy.className='dog-fetch-toy';
  toy.style.opacity=node.style.getPropertyValue('--dog-opacity')||1;
  toy.innerHTML=`<svg viewBox="-14 -14 28 28">${art}</svg>`;
- node.parentElement.appendChild(toy);
+ node.parentElement.appendChild(toy);runtime.fetchToy=toy;
  let carried,turn;
- const cleanup=()=>{toy.remove();carried?.remove();turn?.cancel();runtime.endFetch=null;};
+ const cleanup=()=>{toy.remove();carried?.remove();turn?.cancel();runtime.endFetch=null;runtime.fetchToy=null;};
  runtime.endFetch=cleanup;
  function after(ms,fn){
    runtime.timer=setTimeout(()=>{
@@ -300,11 +300,11 @@ function cancelCompanionMeeting(skip=-1){
 }
 function unregisterCompanion(slot){companionActors.delete(slot);releaseCompanionHome(slot);if(isCompanionMeeting(slot))cancelCompanionMeeting(slot);}
 function companionMeetingPlan(a,b,vh){
- const left=a.x<=b.x?a:b,right=left===a?b:a,ls=left.size,rs=right.size,gap=8;
+ const left=a.x<=b.x?a:b,right=left===a?b:a,depth=Math.min(1,Math.max(0,((Number(a.depth)||0)+(Number(b.depth)||0))/2)),perspective=1-.17*depth,ls=left.size*perspective,rs=right.size*perspective,gap=8;
  const min=Math.max(left.bounds.minX+210*ls,right.bounds.minX+30*rs-gap),max=Math.min(left.bounds.maxX+210*ls,right.bounds.maxX+30*rs-gap);
  if(max<min)return null;
- const center=Math.min(max,Math.max(min,(left.x+120*ls+right.x+120*rs)/2)),ground=Math.min(54,Math.max(18,vh*.035));
- const l={x:center-210*ls,bottom:ground},r={x:center+gap-30*rs,bottom:ground};
+ const center=Math.min(max,Math.max(min,(left.x+120*ls+right.x+120*rs)/2)),ground=Math.min(54,Math.max(18,vh*.035))+depth*Math.min(vh*.21,320);
+ const l={x:center-210*ls,bottom:ground,depth},r={x:center+gap-30*rs,bottom:ground,depth};
  return left===a?[l,r]:[r,l];
 }
 function tryCompanionMeeting(slot,force=false){
@@ -317,9 +317,9 @@ function tryCompanionMeeting(slot,force=false){
  const meeting={slots,timer:0};companionMeeting=meeting;lastCompanionMeeting=Date.now();
  const active=()=>companionMeeting===meeting&&actors.every(a=>a.alive());
  const phase=(fn,ms)=>{meeting.timer=setTimeout(()=>{if(!active()){if(companionMeeting===meeting)cancelCompanionMeeting();return;}fn();},ms);};
- const pose=k=>actors.forEach((a,i)=>{const other=targets[1-i],size=snaps[1-i].size;a.pose(k,{x:other.x+120*size,y:vh-other.bottom-80*size});});
+ const pose=k=>actors.forEach((a,i)=>{const other=targets[1-i],size=snaps[1-i].size*(1-.17*(other.depth||0));a.pose(k,{x:other.x+120*size,y:vh-other.bottom-80*size});});
  const duration=Math.max(...actors.map((a,i)=>a.begin(targets[i])));
- phase(()=>{pose('friend-sniff');phase(()=>{pose('friend-play');phase(()=>{pose('friend-rest');phase(()=>cancelCompanionMeeting(),1900);},2200);},2200);},duration*1000+220);
+ const greet=()=>{if(actors.some(a=>a.snapshot().moving)){phase(greet,150);return;}pose('friend-sniff');phase(()=>{pose('friend-play');phase(()=>{pose('friend-rest');phase(()=>cancelCompanionMeeting(),1900);},2200);},2200);};phase(greet,duration*1000+220);
  return true;
 }
 LibreDisplayRuntime.exposeModule('qol',{playFetch,shelterPosition,reserveCompanionHome,releaseCompanionHome,companionPlatformTarget,runCompanionPlatform,registerCompanion,unregisterCompanion,isCompanionMeeting,tryCompanionMeeting,companionMeetingPlan,DOG_BEHAVIORS,DOG_BEHAVIOR_CONTROL_IDS,DOG_BEHAVIOR_DEFAULTS,DOG_BEHAVIOR_PRESETS,SECTION_GROUPS,normalizeDogBehaviorWeights,dogBehaviorWeight,normalizeFavorites,normalizeInheritance,normalizeEventRules,sectionKeys,copySectionConfig,applyInheritedConfig,prepareMountedSettings,enhanceSettings,hydrateSettings,applyDraftToConfig,resetSettingsSession,toggleFavorite,moveFavorite,renderFavorites,refreshModifiedState,applyModifiedFilter,applyDogBehaviorPreset,syncDogBehaviorPresetCustom,applyCalendarEventRules,addEventRule,copySectionBetweenDisplays,renderSectionCopyUi,applyControlAliasesToSearchText,currentValueLabel,searchControlProxy},{},{globals:false});

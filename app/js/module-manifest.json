@@ -60,8 +60,8 @@
     "module": "weather",
     "part": "bundle",
     "path": "/js/modules/weather.js",
-    "lines": 1798,
-    "functions": 366
+    "lines": 1789,
+    "functions": 367
   },
   {
     "order": 9,
