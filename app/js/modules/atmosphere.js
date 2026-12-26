@@ -168,13 +168,13 @@ function createAtmosphere(){
     }
     return solarDisc(lite,warmth,cloud);
   }
-  function clouds(key,cover,lite,day,scale,density){
+  function clouds(key,cover,lite,day,scale,density,flow=1,westward=false){
     const rain=key==='rain',over=key==='cloud',scattered=key==='partly',rand=randomField(54717);
     const color=!day?['#7486a5','#324560','#152239']:rain?['#99abb8','#60778a','#35485e']:over?['#c3d0d9','#93a8b7','#647f91']:['#fffdf5','#d5e1eb','#a8c0cd'];
-    const count=Math.max(2,Math.min(lite?5:8,Math.round((scattered?3:5)*density)));
+    const count=Math.max(scattered?3:2,Math.min(lite?5:8,Math.round((scattered?3+cover*2:5)*density)));
     const defs=`<defs><linearGradient id="at-bank-light" x2=".13" y2="1"><stop stop-color="${color[0]}"/><stop offset=".62" stop-color="${color[1]}"/><stop offset="1" stop-color="${color[2]}" stop-opacity=".68"/></linearGradient></defs>`;
     return defs+times(count,i=>{
-      const depth=.74+rand()*.42,period=Math.round((rain?100:132)/depth),phase=(i+.55+rand()*.21)/count;
+      const depth=.74+rand()*.42,period=Math.round((rain?100:108)/depth),phase=(i+.35+rand()*.16)/count;
       const y=Math.round(88+rand()*115+(rain?23:0)-(scattered?45*(1-cover):0)),x=Math.round(phase*2500-450);
       const width=Math.round(426+rand()*172),lobes=5+Math.floor(rand()*4),peak=.29+rand()*.42;
       const spans=Array.from({length:lobes},()=>.4+rand()*1.3),sum=spans.reduce((a,b)=>a+b);
@@ -191,8 +191,8 @@ function createAtmosphere(){
       const half=width/2,contour=edge+`C${half-38} 24 103 9 37 22 S${-half+30} 23 ${-half} 0Z`;
       const shadow=`M${-half+17} 3 Q-155 -9 -98 -4 Q-43 -27 4 -12 C65 -42 71 -2 138 -7 L${half-19} 2 Q109 9 36 17 T${-half+17} 3Z`;
       const bank=path(contour,'url(#at-bank-light)',.91)+path(shadow,color[2],.19)+line(edge,color[0],2,.23);
-      const body=group(0,y,bank,Math.min(1.47,depth*scale));
-      return group(x,0,`<g class="at-traverse" style="--origin:${-x}px;--period:${period}s;--phase:${phase.toFixed(3)};--reverse-phase:${(1-phase).toFixed(3)}">${body}</g>`);
+      const body=group(0,y,bank,Math.min(1.47,depth*scale)),duration=period/Math.max(.2,flow),delay=-duration*(westward?1-phase:phase);
+      return group(x,0,`<g class="at-traverse" style="--origin:${-x}px;--period:${period}s;--phase:${phase.toFixed(3)};--reverse-phase:${(1-phase).toFixed(3)};--cloud-period:${duration.toFixed(2)}s;--cloud-offset:${delay.toFixed(2)}s">${body}</g>`);
     });
   }
   function cottage(x,y,k,snow){
@@ -333,7 +333,8 @@ function createAtmosphere(){
     const [top,bottom]=!day&&['partly','cloud','rain','fog','snow'].includes(key)?['#06132b','#385179']:palette[key],sun=s.weatherEffectSun!==false,cloud=s.weatherEffectClouds!==false,wet=s.weatherEffectPrecipitation!==false;
     const op=(name,d=100)=>clamp(s['weather'+name],d);
     const density=op('CloudDensity'),cloudsOn=cloud&&density>0?op('CloudOpacity'):0;
-    const layerClouds=(cover=1)=>clouds(key,cover,lite,day,Math.max(.4,op('CloudScale')),density);
+    const flow=Math.max(.38,Math.min(2.4,wind.strength||.48))*(key==='wind'?Math.max(.3,op('HazardWindSpeed')):1)*Math.max(.2,op('CloudSpeed'))*Math.max(.2,hazard?op('HazardSpeed'):op('EffectSpeed'));
+    const layerClouds=(cover=1)=>clouds(key,cover,lite,day,Math.max(.4,op('CloudScale')),density,flow,wind.direction<0);
     const skyLight=day?op('SunGlow'):1;
     const bank=key==='winter'?op('HazardWinterDrift'):1;
     const snow=key==='snow'&&wet&&s.weatherSnowEnabled!==false?op('SnowOpacity')*op('SnowDensity'):0;
@@ -344,12 +345,12 @@ function createAtmosphere(){
     if(['clear','night','partly'].includes(key)){
       const veil=key==='partly'?clamp(cover??50,50,100):0;
       if(sun&&skyLight>0)sky=fade(celestial(!day,lite,moonPath,warmth,veil,lit,dusk),skyLight*(1-.85*veil));
-      if(key==='partly')sky+=fade(layerClouds(veil),cloudsOn*(.34+.66*veil));
+      if(key==='partly'&&cloudsOn>0)sky+=fade(layerClouds(veil),cloudsOn*(.62+.38*veil));
       if(landscape)ground=lake(!day,settled);
       alpha=key==='partly'?Math.max(sun?skyLight:0,cloudsOn):sun?skyLight:0;
     }else if(key==='cloud'){
       const windy=wind.strength>0&&wind.fast;
-      sky=windy?fade(squallDeck(lite,false,wind.direction<0),cloudsOn):layerClouds();
+      sky=windy?fade(squallDeck(lite,false,wind.direction<0),cloudsOn):fade(layerClouds(),cloudsOn);
       if(!landscape)ground=windy?gusts(lite,wind.direction<0):'';
       else ground=windy?windField(lite,wind.direction<0)+gusts(lite,wind.direction<0):ridges('#5a7784','#2c525d',settled)+times(lite?6:12,i=>fir(i*257%1600,889-i*13%59,115+i*37%126,ink));
       alpha=windy?1:cloudsOn;
@@ -395,7 +396,6 @@ function createAtmosphere(){
     const defs=nightDefs+skyWash(top,bottom,dark?.81:.69)+landWash(top,bottom)+gradient('scud','#233344','#162238',0,.9)+gradient('cell',day?'#768b9d':'#445779',day?'#1b2d41':'#101c34')+gradient('mist','#cfe1eb','#b3c9d3',.73,0)+gradient('water',dark?'#385673':'#6ca8b8','#152d4a')+gradient('steam','#fff','#fff',0,.74)+gradient('bank','#fffdf4','#82aaca')+gradient('ice','#eafcff','#82cbef',.97,.32)+gradient('smoke','#493948','#522a37',0,.91)+
       '<linearGradient id="at-beam"><stop stop-color="#fffbd0" stop-opacity=".89"/><stop offset="1" stop-color="#fff5b8" stop-opacity="0"/></linearGradient>'+
       Object.entries(colors).map(([id,color])=>`<radialGradient id="at-${id}"><stop stop-color="${color}"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`).join('');
-    const flow=Math.max(.38,Math.min(2.4,wind.strength||.48))*(key==='wind'?Math.max(.3,op('HazardWindSpeed')):1)*Math.max(.2,op('CloudSpeed'))*Math.max(.2,hazard?op('HazardSpeed'):op('EffectSpeed'));
     const layer=(cls,y,body)=>`<svg class="at-${cls}" viewBox="0 ${y} 1600 450" xmlns="http://www.w3.org/2000/svg" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
     return `<span class="at-scene at-scene-${key}${lite?' at-lite':''}${wind.direction<0?' at-westward':''}${holiday?' at-festive':''}" style="opacity:${Math.min(.97,alpha*opacity).toFixed(3)};--at-speed:${Math.max(.2,speed)};--at-wind:${wind.direction||1};--at-flow:${flow.toFixed(3)};--at-course:${wind.direction<0?'reverse':'normal'}" aria-hidden="true">${layer('sky',0,'<defs>'+defs+'</defs>'+path('M0 0H1600V450H0Z','url(#at-sky)')+sky)}${layer('land',450,(landscape&&ground?path('M0 508H1600V920H0Z','url(#at-land)'):'')+ground)}</span>`;
   }
@@ -426,7 +426,7 @@ function createAtmosphere(){
     frag.appendChild(frame);
     host.classList.toggle('at-branched',artwork.includes('at-arc'));
     host.classList.toggle('at-dry-heat',hazard==='heat');
-    return artwork.includes('class="at-scud"')||artwork.includes('class="at-traverse"')||artwork.includes('url(#at-cell)');
+    return source.weatherEffectClouds!==false&&Number(source.weatherCloudDensity??100)>0&&Number(source.weatherCloudOpacity??100)>0&&(artwork.includes('class="at-scud"')||artwork.includes('class="at-traverse"')||artwork.includes('url(#at-cell)'));
   }
   const flightPaths={
     bank:[[0,-12,2,0],[0.22,21,-3,-4],[0.41,45,-6,1],[0.52,50,-5,6],[0.61,57,3,10],[0.72,72,5,-4],[0.9,100,-3,-5],[1,119,-4,0]],

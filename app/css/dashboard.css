@@ -4432,12 +4432,12 @@ html.ld-pi3-static .fe-bit,html.ld-reduce-motion body.ld-weather-respect-reduced
 .at-frame:not(.at-warning) .at-sky{top:-1vw}
 .at-frame:not(.at-warning) .at-scene::after{background:linear-gradient(#02132c42,transparent 16%,transparent 81%,#02132c38)}
 .at-festive .at-land{opacity:.12}
-.at-festive .at-sky{opacity:.5}
+.at-festive .at-sky{opacity:.82}
 .at-scene::after{position:absolute;content:"";inset:0;background:linear-gradient(#02132c63,transparent 18%,transparent 68%,#02132ca8)}
 .at-scene g[class^="at-"]{animation-duration:calc(var(--period) / var(--at-speed));animation-delay:var(--offset);animation-timing-function:ease-in-out;animation-iteration-count:infinite;animation-direction:alternate;transform-origin:0 0}
 .at-scene .at-drift{animation-name:atDrift}
-.at-scene g.at-traverse{animation-name:atTraverse;animation-direction:var(--at-course,normal);animation-timing-function:linear;animation-duration:calc(var(--period) / var(--at-flow,1));animation-delay:calc(-1 * var(--phase) * var(--period) / var(--at-flow,1))}
-.at-scene.at-westward g.at-traverse{animation-delay:calc(-1 * var(--reverse-phase) * var(--period) / var(--at-flow,1))}
+.at-scene g.at-traverse{animation-name:atTraverse;animation-direction:var(--at-course,normal);animation-timing-function:linear;animation-duration:var(--cloud-period,132s);animation-delay:var(--cloud-offset,-30s)}
+.at-scene.at-westward g.at-traverse{animation-delay:var(--cloud-offset,-30s)}
 @keyframes atTraverse{from{transform:translateX(calc(var(--origin,0px) - 450px))}to{transform:translateX(calc(var(--origin,0px) + 2050px))}}
 .at-scene .at-ripple{animation-name:atRipple}
 .at-scene .at-twinkle{animation-name:atTwinkle}
@@ -4692,3 +4692,7 @@ html.ld-native-live-ready body:not(:has(#settings-preview-return.show)) > #app .
 .weather-fx-dog-v2[data-species="cat"].dog-shelter-flood .dogv2-leg{opacity:1}
 .weather-fx-dog-v2[data-species="cat"].dog-shelter-flood .dogv2-pose-stage{transform:translateY(-15px) scale(.94);animation:ldCatRaft 3.6s ease-in-out infinite}
 @keyframes ldCatRaft{0%,100%{transform:translateY(-15px) scale(.94)}50%{transform:translateY(-18px) rotate(1deg) scale(.94)}}
+
+#weather-effects-overlay .weather-fx-dog-v2[data-species="cat"] :is(.catv2-svg,.dogv2-facing-stage,.dogv2-pose-stage,.dogv2-body-group,.dogv2-head-group,.catv2-den){backface-visibility:visible!important;transform-style:flat!important}
+#weather-effects-overlay .weather-fx-dog-v2[data-species="cat"].dog-shelter-house:has(.catv2-den) .dogv2-doghouse{display:block!important;visibility:visible!important}
+#weather-effects-overlay .weather-fx-dog-v2[data-species="cat"].dog-shelter-house:not(:has(.catv2-den))>.catv2-svg{display:block!important;visibility:visible!important}
