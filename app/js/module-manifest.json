@@ -60,8 +60,8 @@
     "module": "weather",
     "part": "bundle",
     "path": "/js/modules/weather.js",
-    "lines": 1796,
-    "functions": 364
+    "lines": 1798,
+    "functions": 366
   },
   {
     "order": 9,
@@ -100,8 +100,8 @@
     "module": "appearance",
     "part": "bundle",
     "path": "/js/modules/appearance.js",
-    "lines": 997,
-    "functions": 83
+    "lines": 998,
+    "functions": 84
   },
   {
     "order": 14,
@@ -132,7 +132,7 @@
     "module": "settings",
     "part": "bundle",
     "path": "/js/modules/settings.js",
-    "lines": 1771,
+    "lines": 1772,
     "functions": 133
   },
   {
@@ -140,8 +140,8 @@
     "module": "qol",
     "part": "bundle",
     "path": "/js/modules/qol.js",
-    "lines": 250,
-    "functions": 49
+    "lines": 326,
+    "functions": 59
   },
   {
     "order": 19,

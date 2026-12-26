@@ -49,7 +49,7 @@ function bindMountedSettingsControls(){
   lightweight?.addEventListener('change',event=>LibreDisplayRuntime.getModule('settings').toggleLightweightMode?.(event.currentTarget.checked));
   performanceMode?.addEventListener('change',event=>LibreDisplayRuntime.getModule('settings').setAnimationPerformanceMode?.(event.currentTarget.value));
   pi3Refresh?.addEventListener('change',event=>LibreDisplayRuntime.getModule('settings').setPi3StaticSceneRefresh?.(event.currentTarget.value));
-  LibreDisplayRuntime.getModule('weatherScenery').initHolidayControls?.();
+  LibreDisplayRuntime.getModule('weatherScenery').initHolidayControls?.();LibreDisplayRuntime.getModule('appearance').initCompanionBehaviorControls?.();
   applySettingsSessionRoleVisibility();
   LibreDisplayRuntime.getModule('qol')?.prepareMountedSettings?.();
 }
@@ -436,6 +436,7 @@ const SETTINGS_SECTION_SUMMARIES={
   'settings-naturescape-birds':'Tune regional birds, flocking, size, flight, visibility, height, species diversity, and rare/large species.',
   'settings-naturescape-dog':'Choose the first dog or cat, breed, coat, accessory, sleep schedule, size and activity.',
   'settings-naturescape-companion-two':'Enable a second dog or cat independently, choose their appearance and sleeping schedule, and configure or preview behaviors.',
+  's-pet2-behaviors':'Control the second companion’s personality, action frequencies and preview.',
   'settings-naturescape-dog-behaviors':'Control how often each companion behavior occurs, preview individual actions, and start from behavior presets.',
   'settings-naturescape-holidays':'Enable special-day scenery, choose which holidays may appear, tune intensity, and preview every holiday overlay.',
   'settings-naturescape-owls':'Optional owl naturescape with region-aware species, ground, glide and swoop behavior, size, visibility and diversity controls.',

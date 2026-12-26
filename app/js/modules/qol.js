@@ -5,15 +5,15 @@ const sharedApi=LibreDisplayRuntime.getModule('shared');
 const {serverPath}=bootstrapApi;
 const {resilientFetch}=sharedApi;
 const DOG_BEHAVIORS=Object.freeze([
-  ['rest','Rest'],['sit','Sit'],['sleep','Sleep'],['sniff','Sniff'],['watch','Watch surroundings'],['wander','Wander'],['inspect','Inspect dashboard'],['survey','Survey room'],['stretch','Stretch'],['scratch','Scratch'],['dig','Dig / groom'],['roll','Roll over'],['fetch','Fetch / play with toys'],['bird','Watch / chase birds']
+  ['rest','Rest'],['sit','Sit'],['sleep','Sleep'],['sniff','Sniff'],['watch','Watch surroundings'],['wander','Wander'],['inspect','Inspect dashboard'],['survey','Survey room'],['stretch','Stretch'],['scratch','Scratch'],['dig','Dig / groom'],['roll','Roll over'],['fetch','Fetch / play with toys'],['bird','Watch / chase birds'],['friend','Play with companion']
 ]);
 const DOG_BEHAVIOR_DEFAULTS=Object.freeze(Object.fromEntries(DOG_BEHAVIORS.map(([key])=>[key,100])));
-const DOG_BEHAVIOR_CONTROL_IDS=Object.freeze(['s-weather-dog-behavior-rest', 's-weather-dog-behavior-sit', 's-weather-dog-behavior-sleep', 's-weather-dog-behavior-sniff', 's-weather-dog-behavior-watch', 's-weather-dog-behavior-wander', 's-weather-dog-behavior-inspect', 's-weather-dog-behavior-survey', 's-weather-dog-behavior-stretch', 's-weather-dog-behavior-scratch', 's-weather-dog-behavior-dig', 's-weather-dog-behavior-roll', 's-weather-dog-behavior-fetch', 's-weather-dog-behavior-bird']);
+const DOG_BEHAVIOR_CONTROL_IDS=Object.freeze(['s-weather-dog-behavior-rest', 's-weather-dog-behavior-sit', 's-weather-dog-behavior-sleep', 's-weather-dog-behavior-sniff', 's-weather-dog-behavior-watch', 's-weather-dog-behavior-wander', 's-weather-dog-behavior-inspect', 's-weather-dog-behavior-survey', 's-weather-dog-behavior-stretch', 's-weather-dog-behavior-scratch', 's-weather-dog-behavior-dig', 's-weather-dog-behavior-roll', 's-weather-dog-behavior-fetch', 's-weather-dog-behavior-bird','s-weather-dog-behavior-friend']);
 const DOG_BEHAVIOR_PRESETS=Object.freeze({
-  calm:{rest:155,sit:145,sleep:160,sniff:105,watch:120,wander:65,inspect:65,survey:75,stretch:100,scratch:85,dig:25,roll:30,fetch:20,bird:35},
+  calm:{rest:155,sit:145,sleep:160,sniff:105,watch:120,wander:65,inspect:65,survey:75,stretch:100,scratch:85,dig:25,roll:30,fetch:20,bird:35,friend:45},
   natural:{...DOG_BEHAVIOR_DEFAULTS},
-  playful:{rest:70,sit:75,sleep:55,sniff:120,watch:95,wander:145,inspect:130,survey:105,stretch:110,scratch:90,dig:150,roll:160,fetch:185,bird:145},
-  active:{rest:50,sit:55,sleep:35,sniff:135,watch:100,wander:180,inspect:165,survey:125,stretch:120,scratch:95,dig:175,roll:175,fetch:200,bird:180}
+  playful:{rest:70,sit:75,sleep:55,sniff:120,watch:95,wander:145,inspect:130,survey:105,stretch:110,scratch:90,dig:150,roll:160,fetch:185,bird:145,friend:170},
+  active:{rest:50,sit:55,sleep:35,sniff:135,watch:100,wander:180,inspect:165,survey:125,stretch:120,scratch:95,dig:175,roll:175,fetch:200,bird:180,friend:185}
 });
 const SECTION_GROUPS=Object.freeze({
   calendars:{label:'Calendars',match:(key)=>key==='calendars'||key==='calendarOrder'||key.startsWith('calendar')||['showEventTimes','showNoEvents','uiCalendarPct'].includes(key)},
@@ -28,7 +28,6 @@ const SECTION_GROUPS=Object.freeze({
   displaycare:{label:'Display care',match:(key)=>key.startsWith('burnIn')}
 });
 const PRESET_DEFS=Object.freeze({
-  'settings-naturescape-dog-behaviors':{label:'Dog behavior',presets:{calm:'Calm',natural:'Natural',playful:'Playful',active:'Very active'},apply:(key)=>applyDogBehaviorPreset(key)},
   'settings-naturescape-birds':{label:'Bird activity',presets:{subtle:'Subtle',natural:'Natural',lively:'Lively'},values:{
     subtle:{'s-weather-bird-intensity':25,'s-weather-bird-flock':30,'s-weather-bird-speed':90,'s-weather-bird-rare':12},
     natural:{'s-weather-bird-intensity':55,'s-weather-bird-flock':60,'s-weather-bird-speed':100,'s-weather-bird-rare':30},
@@ -111,7 +110,7 @@ function currentValueLabel(el){if(!el)return '';if(el.type==='checkbox')return e
 function setPresetValues(values){for(const [id,value] of Object.entries(values||{})){const el=document.getElementById(id);if(el)setControlValue(el,value);}LibreDisplayRuntime.getModule('system').markSettingsDirty?.();globalThis.previewAppearance?.();}
 function installSectionPresets(){for(const [sectionId,def] of Object.entries(PRESET_DEFS)){const section=document.getElementById(sectionId);if(!section||section.querySelector('.settings-section-preset'))continue;const row=document.createElement('div');row.className='settings-section-preset';const label=document.createElement('label');label.textContent=def.label+' preset';const select=document.createElement('select');select.dataset.qolGenerated='1';select.innerHTML='<option value="custom">Custom</option>'+Object.entries(def.presets).map(([key,name])=>`<option value="${esc(key)}">${esc(name)}</option>`).join('');select.value=sectionId==='settings-naturescape-dog-behaviors'?(document.getElementById('s-weather-dog-behavior-preset')?.value||'natural'):'custom';select.addEventListener('change',()=>{if(select.value==='custom')return;if(def.apply)def.apply(select.value);else setPresetValues(def.values?.[select.value]);});row.append(label,select);const howto=section.querySelector(':scope > .howto');howto?.after(row);for(const el of section.querySelectorAll('input,select')){if(el===select||el.id==='s-weather-dog-behavior-preset')continue;el.addEventListener('input',()=>{select.value='custom';if(sectionId==='settings-naturescape-dog-behaviors')syncDogBehaviorPresetCustom();});}}
 }
-function applyDogBehaviorPreset(key){const preset=DOG_BEHAVIOR_PRESETS[key]||DOG_BEHAVIOR_PRESETS.natural;for(const [behavior] of DOG_BEHAVIORS){const el=document.getElementById('s-weather-dog-behavior-'+behavior);if(el)setControlValue(el,preset[behavior]??100);}const select=document.getElementById('s-weather-dog-behavior-preset');if(select)select.value=key;LibreDisplayRuntime.getModule('system').markSettingsDirty?.();}
+function applyDogBehaviorPreset(key,slot=0){const select=document.getElementById(slot?'s-pet2-personality':'s-weather-dog-behavior-preset'),prefix=slot?'s-pet2-behavior-':'s-weather-dog-behavior-';if(key!=='custom'&&DOG_BEHAVIOR_PRESETS[key])for(const [behavior] of DOG_BEHAVIORS){const el=document.getElementById(prefix+behavior);if(!el)continue;el.value=String(DOG_BEHAVIOR_PRESETS[key][behavior]??100);const precision=el.closest('.s-row')?.querySelector('.settings-range-number');if(precision)precision.value=el.value;const label=document.getElementById(el.id+'-value');if(label)label.textContent=el.value+'%';refreshModifiedState(el);}if(select){select.value=key;refreshModifiedState(select);}LibreDisplayRuntime.getModule('system').markSettingsDirty?.();globalThis.previewAppearance?.();}
 function syncDogBehaviorPresetCustom(){const select=document.getElementById('s-weather-dog-behavior-preset');if(select)select.value='custom';}
 function renderEventRules(){const host=document.getElementById('calendar-event-rules-list');if(!host)return;host.replaceChildren();if(!eventRulesDraft.length){host.innerHTML='<div class="settings-note">No rules yet. Add one to hide, emphasize, recolor, or label matching events.</div>';return;}for(const rule of eventRulesDraft){const card=document.createElement('div');card.className='calendar-event-rule';card.dataset.ruleId=rule.id;card.innerHTML=`<label class="checkline"><input data-rule="enabled" type="checkbox" ${rule.enabled!==false?'checked':''}> Rule enabled</label><div class="calendar-rule-grid"><select data-rule="field"><option value="title">Event title</option><option value="calendar">Calendar name</option><option value="location">Location</option><option value="allDay">All-day event</option></select><select data-rule="operator"><option value="contains">contains</option><option value="equals">equals</option><option value="startsWith">starts with</option><option value="endsWith">ends with</option></select><input data-rule="value" type="text" maxlength="120" placeholder="Match text" value="${esc(rule.value)}"></div><div class="calendar-rule-actions"><label><input data-rule="hide" type="checkbox" ${rule.hide?'checked':''}> Hide matching events</label><input data-rule="titlePrefix" type="text" maxlength="12" placeholder="Prefix, e.g. 🎂" value="${esc(rule.titlePrefix)}"><label>Text <input data-rule="color" type="color" value="${esc(rule.color||'#ffffff')}"></label><label>Card <input data-rule="background" type="color" value="${esc(rule.background||'#223344')}"></label><select data-rule="emphasis"><option value="normal">Normal</option><option value="strong">Emphasize</option><option value="muted">Mute</option></select><button type="button" class="btn-util" data-rule-remove>Remove</button></div>`;for(const field of ['field','operator','emphasis'])card.querySelector(`[data-rule="${field}"]`).value=rule[field];host.append(card);}bindEventRuleInputs();}
 function bindEventRuleInputs(){const host=document.getElementById('calendar-event-rules-list');if(!host||host.dataset.bound==='1')return;host.dataset.bound='1';const update=event=>{const card=event.target.closest('.calendar-event-rule');if(!card)return;const rule=eventRulesDraft.find(x=>x.id===card.dataset.ruleId);if(!rule)return;const name=event.target.dataset.rule;if(!name)return;if(['enabled','hide'].includes(name))rule[name]=!!event.target.checked;else if(['color','background'].includes(name))rule[name]=safeHex(event.target.value,'');else rule[name]=String(event.target.value||'').slice(0,name==='titlePrefix'?12:120);LibreDisplayRuntime.getModule('system').markSettingsDirty?.();};host.addEventListener('input',update);host.addEventListener('change',update);host.addEventListener('click',event=>{const btn=event.target.closest('[data-rule-remove]');if(!btn)return;const id=btn.closest('.calendar-event-rule')?.dataset.ruleId;eventRulesDraft=eventRulesDraft.filter(x=>x.id!==id);renderEventRules();LibreDisplayRuntime.getModule('system').markSettingsDirty?.();});}
@@ -246,5 +245,82 @@ function shelterPosition(x,ground,min,max){
  }
  return best;
 }
-LibreDisplayRuntime.exposeModule('qol',{playFetch,shelterPosition,DOG_BEHAVIORS,DOG_BEHAVIOR_CONTROL_IDS,DOG_BEHAVIOR_DEFAULTS,DOG_BEHAVIOR_PRESETS,SECTION_GROUPS,normalizeDogBehaviorWeights,dogBehaviorWeight,normalizeFavorites,normalizeInheritance,normalizeEventRules,sectionKeys,copySectionConfig,applyInheritedConfig,prepareMountedSettings,enhanceSettings,hydrateSettings,applyDraftToConfig,resetSettingsSession,toggleFavorite,moveFavorite,renderFavorites,refreshModifiedState,applyModifiedFilter,applyDogBehaviorPreset,syncDogBehaviorPresetCustom,applyCalendarEventRules,addEventRule,copySectionBetweenDisplays,renderSectionCopyUi,applyControlAliasesToSearchText,currentValueLabel,searchControlProxy},{},{globals:false});
+const companionActors=new Map(),companionHomes=new Map();
+let companionMeeting=null,lastCompanionMeeting=0;
+function companionPlatformTarget(rect,bounds,ground,currentX,species,vh){
+ const size=bounds.visualWidth/240, height=vh-rect.top-ground-15*size, maxHeight=(species==='cat'?220:145)*size;
+ if(height<24*size||height>maxHeight||rect.right-rect.left<185*size)return null;
+ const clamp=x=>Math.max(bounds.minX,Math.min(bounds.maxX,x));
+ const sides=[{x:rect.left-220*size,landing:rect.left-20*size,exit:rect.left-220*size,right:true},{x:rect.right-20*size,landing:rect.right-220*size,exit:rect.right-20*size,right:false}].filter(t=>t.x>=bounds.minX&&t.x<=bounds.maxX&&t.landing>=bounds.minX&&t.landing<=bounds.maxX);
+ sides.sort((a,b)=>Math.abs(a.x-currentX)-Math.abs(b.x-currentX));
+ if(!sides.length)return null;
+ const t=sides[0],step=clamp(t.landing+(t.right?1:-1)*Math.min(52*size,Math.max(0,rect.width-205*size)));
+ return {...t,bottom:ground,platformBottom:ground+height,step,top:rect.top,left:rect.left,aimX:t.landing+(t.right?213:27)*size};
+}
+function runCompanionPlatform(t,a){
+ const land=(next)=>{a.state('wander');const d=a.move({x:t.exit,bottom:t.bottom,hop:true},130);a.after(d*1000+140,next);};
+ const down=()=>land(a.next);
+ a.state('wander');
+ a.after(a.move({x:t.x,bottom:t.bottom},65)*1000+150,()=>{
+   if(!a.valid()){a.next();return;}
+   a.after(a.move({x:t.landing,bottom:t.platformBottom,hop:true},145)*1000+140,()=>{
+     if(!a.valid()){down();return;}
+     a.look(t.aimX,t.top);a.state('surface-sniff');a.interest();
+     a.after(1800,()=>{
+       if(!a.valid()){down();return;}
+       a.state('surface-paw');a.interest();
+       a.after(1200,()=>{if(!a.valid()||Math.abs(t.step-t.landing)<8){down();return;}a.state('wander');a.after(a.move({x:t.step,bottom:t.platformBottom},45)*1000+200,down);});
+     });
+   });
+ });
+}
+function reserveCompanionHome(slot,x,ground,min,max,size){
+ const vw=window.innerWidth||1280,vh=window.innerHeight||720,scale=Math.min(size,Math.max(.25,(vw-24)/450)),width=194*scale,height=144*scale,offset=23*scale;
+ const other=companionHomes.get(slot===0?1:0), hi=Math.max(8,vw-width-offset-8),lo=8;
+ const preferred=shelterPosition(x,ground,Math.max(lo,min),Math.max(Math.max(lo,min),Math.min(max,hi)));
+ const xs=[preferred.x,x,min,max,lo,hi,...(other?[other.x+other.offset+other.width-offset+14,other.x+other.offset-offset-width-14]:[])],ys=[preferred.bottom,ground,...(other?[other.bottom+other.height+12]:[])];
+ let best=null,score=Infinity;
+ for(const raw of xs)for(const bottom of ys){
+   const px=Math.max(lo,Math.min(hi,raw));if(bottom<ground||bottom+height>vh-5)continue;
+   if(other&&px+offset<other.x+other.offset+other.width+10&&px+offset+width>other.x+other.offset-10&&bottom<other.bottom+other.height+9&&bottom+height>other.bottom-9)continue;
+   const cost=Math.abs(px-preferred.x)+Math.abs(bottom-preferred.bottom)*1.6+(px<min||px>max?180:0);
+   if(cost<score){score=cost;best={x:px,bottom,scale,width,height,offset};}
+ }
+ if(!best)best={x:other&&other.x<vw/2?hi:lo,bottom:ground,scale,width,height,offset};
+ companionHomes.set(slot,best);
+ return best;
+}
+function releaseCompanionHome(slot){companionHomes.delete(slot);}
+function registerCompanion(slot,actor){companionActors.set(slot,actor);}
+function isCompanionMeeting(slot){return companionMeeting?.slots.includes(slot)===true;}
+function cancelCompanionMeeting(skip=-1){
+ if(!companionMeeting)return;
+ const meeting=companionMeeting;companionMeeting=null;clearTimeout(meeting.timer);
+ for(const slot of meeting.slots)if(slot!==skip){const a=companionActors.get(slot);if(a?.alive())a.resume();}
+}
+function unregisterCompanion(slot){companionActors.delete(slot);releaseCompanionHome(slot);if(isCompanionMeeting(slot))cancelCompanionMeeting(slot);}
+function companionMeetingPlan(a,b,vh){
+ const left=a.x<=b.x?a:b,right=left===a?b:a,ls=left.size,rs=right.size,gap=8;
+ const min=Math.max(left.bounds.minX+210*ls,right.bounds.minX+30*rs-gap),max=Math.min(left.bounds.maxX+210*ls,right.bounds.maxX+30*rs-gap);
+ if(max<min)return null;
+ const center=Math.min(max,Math.max(min,(left.x+120*ls+right.x+120*rs)/2)),ground=Math.min(54,Math.max(18,vh*.035));
+ const l={x:center-210*ls,bottom:ground},r={x:center+gap-30*rs,bottom:ground};
+ return left===a?[l,r]:[r,l];
+}
+function tryCompanionMeeting(slot,force=false){
+ if(companionMeeting||(!force&&Date.now()-lastCompanionMeeting<35000))return false;
+ const slots=[slot,slot===0?1:0],actors=slots.map(i=>companionActors.get(i));
+ if(actors.some(a=>!a?.alive()))return false;
+ const snaps=actors.map(a=>a.snapshot());
+ if(snaps.some(s=>!s.eligible||(!force&&s.friendWeight<=0)))return false;
+ const vh=window.innerHeight||720,targets=companionMeetingPlan(...snaps,vh);if(!targets)return false;
+ const meeting={slots,timer:0};companionMeeting=meeting;lastCompanionMeeting=Date.now();
+ const active=()=>companionMeeting===meeting&&actors.every(a=>a.alive());
+ const phase=(fn,ms)=>{meeting.timer=setTimeout(()=>{if(!active()){if(companionMeeting===meeting)cancelCompanionMeeting();return;}fn();},ms);};
+ const pose=k=>actors.forEach((a,i)=>{const other=targets[1-i],size=snaps[1-i].size;a.pose(k,{x:other.x+120*size,y:vh-other.bottom-80*size});});
+ const duration=Math.max(...actors.map((a,i)=>a.begin(targets[i])));
+ phase(()=>{pose('friend-sniff');phase(()=>{pose('friend-play');phase(()=>{pose('friend-rest');phase(()=>cancelCompanionMeeting(),1900);},2200);},2200);},duration*1000+220);
+ return true;
+}
+LibreDisplayRuntime.exposeModule('qol',{playFetch,shelterPosition,reserveCompanionHome,releaseCompanionHome,companionPlatformTarget,runCompanionPlatform,registerCompanion,unregisterCompanion,isCompanionMeeting,tryCompanionMeeting,companionMeetingPlan,DOG_BEHAVIORS,DOG_BEHAVIOR_CONTROL_IDS,DOG_BEHAVIOR_DEFAULTS,DOG_BEHAVIOR_PRESETS,SECTION_GROUPS,normalizeDogBehaviorWeights,dogBehaviorWeight,normalizeFavorites,normalizeInheritance,normalizeEventRules,sectionKeys,copySectionConfig,applyInheritedConfig,prepareMountedSettings,enhanceSettings,hydrateSettings,applyDraftToConfig,resetSettingsSession,toggleFavorite,moveFavorite,renderFavorites,refreshModifiedState,applyModifiedFilter,applyDogBehaviorPreset,syncDogBehaviorPresetCustom,applyCalendarEventRules,addEventRule,copySectionBetweenDisplays,renderSectionCopyUi,applyControlAliasesToSearchText,currentValueLabel,searchControlProxy},{},{globals:false});
 }

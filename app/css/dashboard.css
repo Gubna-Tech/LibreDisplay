@@ -4696,3 +4696,27 @@ html.ld-native-live-ready body:not(:has(#settings-preview-return.show)) > #app .
 #weather-effects-overlay .weather-fx-dog-v2[data-species="cat"] :is(.catv2-svg,.dogv2-facing-stage,.dogv2-pose-stage,.dogv2-body-group,.dogv2-head-group,.catv2-den){backface-visibility:visible!important;transform-style:flat!important}
 #weather-effects-overlay .weather-fx-dog-v2[data-species="cat"].dog-shelter-house:has(.catv2-den) .dogv2-doghouse{display:block!important;visibility:visible!important}
 #weather-effects-overlay .weather-fx-dog-v2[data-species="cat"].dog-shelter-house:not(:has(.catv2-den))>.catv2-svg{display:block!important;visibility:visible!important}
+
+.weather-fx-dog-v2.dog-state-chase-bird:not(.dog-moving) .dogv2-pose-stage{animation:none}
+.weather-fx-dog-v2.dog-state-watch .dogv2-head-group{animation-iteration-count:1}
+.weather-fx-dog-v2.dog-state-roll .dogv2-pose-stage{animation:ldCompanionSettleRoll 3.8s ease-in-out 1 both}
+@keyframes ldCompanionSettleRoll{0%,100%{transform:translateY(0)}25%{transform:translateY(11px) rotate(9deg) scaleY(.82)}48%,65%{transform:translateY(22px) rotate(15deg) scaleY(.64)}82%{transform:translateY(12px) rotate(7deg) scaleY(.81)}}
+.weather-fx-dog-v2.dog-leaping .dogv2-pose-stage{animation:none;transform:translateY(-2px) rotate(-5deg)}
+.weather-fx-dog-v2.dog-leaping .dogv2-leg{animation:none!important}
+.weather-fx-dog-v2.dog-leaping .dogv2-leg-front-near,.weather-fx-dog-v2.dog-leaping .dogv2-leg-front-far{transform:rotate(-28deg)}
+.weather-fx-dog-v2.dog-leaping .dogv2-leg-rear-near,.weather-fx-dog-v2.dog-leaping .dogv2-leg-rear-far{transform:rotate(20deg)}
+.weather-fx-dog-v2:is(.dog-state-surface-sniff,.dog-state-friend-sniff) .dogv2-head-group{animation:ldCompanionNose 1.7s ease-in-out 1 both}
+.weather-fx-dog-v2:is(.dog-state-surface-paw,.dog-state-friend-play) .dogv2-leg-front-near{animation:ldCompanionPaw 1.15s ease-in-out 2;transform-origin:50% 12%}
+.weather-fx-dog-v2.dog-state-friend-play .dogv2-pose-stage{animation:ldCompanionBow 2.2s ease-in-out 1}
+.weather-fx-dog-v2.dog-state-friend-rest .dogv2-head-group{transform:rotate(var(--dog-look-angle,0deg))}
+.weather-fx-dog-v2:is(.dog-state-friend-sniff,.dog-state-friend-play) .dogv2-tail{animation-duration:.85s}
+@keyframes ldCompanionNose{0%,100%{transform:rotate(var(--dog-look-angle,0deg))}35%,65%{transform:rotate(var(--dog-look-angle,0deg)) translate(2px,1px)}50%{transform:rotate(var(--dog-look-angle,0deg)) translate(4px,2px)}}
+@keyframes ldCompanionPaw{0%,100%{transform:rotate(0)}43%,60%{transform:rotate(-24deg)}}
+@keyframes ldCompanionBow{0%,100%{transform:rotate(0)}35%,70%{transform:translateY(5px) rotate(6deg)}}
+.weather-fx-dog-v2.dog-shelter-house .dogv2-doghouse{scale:var(--dog-house-scale,var(--dog-size,1));left:calc(23px * var(--dog-house-scale,var(--dog-size,1)))}
+.weather-fx-dog-v2.dog-still :is(.dogv2-head-group,.dogv2-pose-stage,.dogv2-leg){animation:none!important}
+.weather-fx-dog-v2.dog-state-scratch .dogv2-scratch-point{animation:ldDogScratchMotion 3.55s ease-in-out 1 both}
+.weather-fx-dog-v2.dog-leaping .dogv2-lower-limb,.weather-fx-dog-v2.dog-leaping .dogv2-upper-limb{animation:none!important}
+.weather-fx-dog-v2.dog-state-survey .dogv2-head-group{animation-iteration-count:1}
+.weather-fx-dog-v2.dog-state-roll .dogv2-leg{animation:ldCompanionRollLeg 3.8s ease-in-out 1 both;transform-origin:50% 10%}
+@keyframes ldCompanionRollLeg{0%,100%{transform:rotate(0)}27%{transform:rotate(38deg) translateY(-4px)}45%,65%{transform:rotate(80deg) translateY(-8px)}85%{transform:rotate(25deg)}}
