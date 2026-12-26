@@ -3507,10 +3507,6 @@ html.ld-pi4-device .weather-fx-owl .weather-fx-bird-art{will-change:auto}
 .weather-fx-dog-v2.dog-state-stretch .dogv2-leg-front-near,.weather-fx-dog-v2.dog-state-stretch .dogv2-leg-front-far{transform:translate(9px,8px) rotate(28deg)}
 .weather-fx-dog-v2.dog-state-stretch .dogv2-leg-rear-near,.weather-fx-dog-v2.dog-state-stretch .dogv2-leg-rear-far{transform:translate(-3px,-3px) rotate(-8deg)}
 .weather-fx-dog-v2.dog-state-stretch .dogv2-tail{animation-duration:.95s}
-.weather-fx-dog-v2.dog-state-scratch .dogv2-body-group{transform:translateY(8px) rotate(3deg)}
-.weather-fx-dog-v2.dog-state-scratch .dogv2-head-group{transform:translate(-2px,1px) rotate(-10deg)}
-.weather-fx-dog-v2.dog-state-scratch .dogv2-leg-rear-near{transform-origin:50% 10%;animation:ld11031DogScratch .42s ease-in-out infinite alternate}
-@keyframes ld11031DogScratch{from{transform:translate(-8px,2px) rotate(48deg)}to{transform:translate(-1px,-7px) rotate(88deg)}}
 .weather-fx-dog-v2.dog-state-survey .dogv2-head-group{animation:ld11031DogSurvey 4.2s ease-in-out infinite}
 .weather-fx-dog-v2.dog-state-survey .dogv2-tail{animation-duration:1.6s}
 @keyframes ld11031DogSurvey{0%,100%{transform:translateY(-3px) rotate(-4deg)}35%{transform:translate(2px,-7px) rotate(-12deg)}70%{transform:translate(-2px,-5px) rotate(7deg)}}
@@ -4623,3 +4619,49 @@ html.ld-native-live-ready body:not(:has(#settings-preview-return.show)) > #weath
 .windmaps-editor-preview iframe[data-camera-ready='1']{pointer-events:auto}
 
 html.ld-native-live-ready body:not(:has(#settings-preview-return.show)) > #app .windmaps-map-frame{display:none!important}
+
+
+.weather-fx-dog-v2 .dogv2-body-group{transform-box:view-box;transform-origin:var(--body-x,110px) var(--body-y,80px)}
+.weather-fx-dog-v2 .dogv2-head-group{transform-box:view-box;transform-origin:var(--shoulder-x,142px) var(--shoulder-y,75px);transition:transform .32s ease-in-out}
+.weather-fx-dog-v2.dog-state-sniff .dogv2-head-group{transform:rotate(var(--dog-sniff-angle,32deg))}
+.weather-fx-dog-v2.dog-state-dig .dogv2-head-group{transform:rotate(calc(var(--dog-sniff-angle,32deg) * .7))}
+.weather-fx-dog-v2.dog-state-ball-pickup .dogv2-head-group{transform:rotate(var(--dog-pickup-angle,40deg))}
+.weather-fx-dog-v2.dog-state-ball-throw .dogv2-head-group{transform:rotate(-9deg)}
+.weather-fx-dog-v2.dog-state-ball-chase .dogv2-head-group{transform:rotate(5deg)}
+.weather-fx-dog-v2.dog-state-ball-carry .dogv2-head-group{transform:rotate(-3deg)}
+.weather-fx-dog-v2.dog-state-sit .dogv2-head-group{transform:rotate(-6deg)}
+.weather-fx-dog-v2.dog-state-rest .dogv2-head-group{transform:rotate(12deg)!important}
+.weather-fx-dog-v2.dog-state-sleep .dogv2-head-group{transform:rotate(22deg)!important}
+.weather-fx-dog-v2.dog-state-stretch .dogv2-head-group{transform:rotate(19deg)}
+.weather-fx-dog-v2.dog-state-shelter .dogv2-head-group,.weather-fx-dog-v2.dog-state-recover .dogv2-head-group{transform:rotate(6deg)}
+.weather-fx-dog-v2.dog-state-watch .dogv2-head-group{animation:ldDogShoulderWatch 4.8s ease-in-out infinite}
+.weather-fx-dog-v2.dog-state-survey .dogv2-head-group{animation:ldDogShoulderSurvey 4.2s ease-in-out infinite}
+.weather-fx-dog-v2.dog-state-inspect .dogv2-head-group{animation:ldDogShoulderSniff 3.1s ease-in-out infinite}
+@keyframes ldDogShoulderWatch{0%,24%,100%{transform:rotate(-2deg)}45%,60%{transform:rotate(-10deg)}82%{transform:rotate(5deg)}}
+@keyframes ldDogShoulderSurvey{0%,100%{transform:rotate(-5deg)}35%{transform:rotate(-14deg)}70%{transform:rotate(5deg)}}
+@keyframes ldDogShoulderSniff{0%,100%{transform:rotate(8deg)}40%,55%{transform:rotate(22deg)}75%{transform:rotate(12deg)}}
+
+.weather-fx-dog-v2 .dogv2-scratch-limbs{display:none}
+.weather-fx-dog-v2.dog-state-scratch .dogv2-scratch-limbs{display:inline}
+.weather-fx-dog-v2.dog-state-scratch :is(.dogv2-leg-rear-near,.dogv2-leg-rear-far){display:none}
+.weather-fx-dog-v2.dog-state-scratch .dogv2-body-group{transform:translateY(3px) rotate(-4deg)}
+.weather-fx-dog-v2.dog-state-scratch .dogv2-head-group{transform:rotate(-13deg)}
+.weather-fx-dog-v2.dog-state-scratch .dogv2-scratch-shin{transform-box:view-box;transform-origin:var(--scratch-x) var(--scratch-y);animation:ldDogScratchTap 3.55s ease-in-out 1 both}
+@keyframes ldDogScratchTap{0%,14%,86%,100%{transform:rotate(10deg)}22%,37%,52%,67%,80%{transform:rotate(-9deg)}29%,44%,59%,74%{transform:rotate(7deg)}}
+.weather-fx-dog-v2.dog-state-scratch .dogv2-tail{animation-duration:2.3s}
+
+.weather-fx-dog-v2:is(.dog-state-watch-bird,.dog-state-chase-bird,.dog-state-bird-hop,.dog-state-gaze-display) .dogv2-head-group{transform:rotate(var(--dog-look-angle,-20deg))}
+.weather-fx-dog-v2.dog-state-inspect-display .dogv2-head-group{animation:ldDogObjectSniff 3.3s ease-in-out 1 both}
+@keyframes ldDogObjectSniff{0%,100%{transform:rotate(var(--dog-look-angle,8deg))}25%,65%{transform:rotate(calc(var(--dog-look-angle,8deg) + 8deg))}45%,85%{transform:rotate(calc(var(--dog-look-angle,8deg) + 2deg))}}
+.weather-fx-dog-v2.dog-state-inspect-display .dogv2-tail{animation-duration:1.2s}
+.weather-fx-dog-v2.dog-state-gaze-display .dogv2-tail{animation-duration:2.1s}
+.weather-fx-dog-v2.dog-state-bird-hop .dogv2-pose-stage{transform-box:view-box;transform-origin:120px 125px;animation:ldDogBirdHop 1.2s ease-in-out 1 both}
+.weather-fx-dog-v2.dog-state-bird-hop .dogv2-leg-front-near,.weather-fx-dog-v2.dog-state-bird-hop .dogv2-leg-front-far{transform-origin:50% 12%;animation:ldDogHopForelegs 1.2s ease-in-out 1 both}
+.weather-fx-dog-v2.dog-state-bird-hop .dogv2-leg-rear-near,.weather-fx-dog-v2.dog-state-bird-hop .dogv2-leg-rear-far{transform-origin:50% 12%;animation:ldDogHopHindlegs 1.2s ease-in-out 1 both}
+@keyframes ldDogBirdHop{0%,100%{transform:none}20%{transform:translateY(4px) scaleY(.96)}44%{transform:translateY(-23px) rotate(-14deg)}60%{transform:translateY(-20px) rotate(-6deg)}82%{transform:translateY(3px) scaleY(.97)}}
+@keyframes ldDogHopForelegs{0%,100%{transform:none}20%{transform:rotate(8deg)}44%,56%{transform:rotate(-30deg)}80%{transform:rotate(6deg)}}
+@keyframes ldDogHopHindlegs{0%,100%{transform:none}20%{transform:rotate(-12deg)}44%,56%{transform:rotate(24deg)}80%{transform:rotate(-7deg)}}
+.weather-fx-dog-v2.dog-still .dogv2-head-group{transition:none;animation:none!important}
+
+.weather-fx-dog-v2.dog-state-scratch .dogv2-scratch-near{transform-box:view-box;transform-origin:var(--scratch-hip-x) var(--scratch-hip-y);animation:ldDogScratchRaise 3.55s ease-in-out 1 both}
+@keyframes ldDogScratchRaise{0%,100%{transform:rotate(31deg)}18%,82%{transform:rotate(0deg)}}
