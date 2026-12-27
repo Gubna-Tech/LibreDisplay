@@ -409,21 +409,165 @@ function createAtmosphere(){
     const settled=Number.isFinite(temp)&&temp<=2&&(Number(current?.snow_depth)>0||Number(current?.snowfall)>0&&freezing);
     return {temp,freezing,settled};
   }
-  function appendIllustration(frag,host,condition,source,data,wind,world,lite,day,allowed){
+  const motionClasses=new Set(['at-drift','at-traverse','at-ripple','at-twinkle','at-bob','at-flutter','at-beam','at-dust','at-drop','at-rings','at-thermal','at-arc','at-radiance','at-sweep','at-tumble','at-scud','at-spray','at-slant','at-bounce','at-lift','at-surf','at-bend','at-heave']);
+  const atlasCache=new Map(),spriteCache=new Map();let spriteCacheBytes=0;
+  const atlasStats={builds:0,reuses:0,fallbacks:0,actors:0,images:0,vectorNodes:0,sourceNodes:0,lastBuildMs:0,lastError:''};
+  const vectorNS='http://www.w3.org/2000/svg';
+  const actorClass=node=>Array.from(node.classList||[]).find(name=>motionClasses.has(name))||'';
+  function transformOf(node){
+    const list=node.transform?.baseVal;
+    let m=new DOMMatrix();
+    if(list)for(let i=0;i<list.numberOfItems;i++)m=m.multiply(list.getItem(i).matrix);
+    return m;
+  }
+  function artworkBounds(nodes){
+    let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+    for(const node of nodes){
+      const b=node.getBBox(),m=transformOf(node);
+      for(const [x,y] of [[b.x,b.y],[b.x+b.width,b.y],[b.x,b.y+b.height],[b.x+b.width,b.y+b.height]]){
+        const px=m.a*x+m.c*y+m.e,py=m.b*x+m.d*y+m.f;
+        left=Math.min(left,px);top=Math.min(top,py);right=Math.max(right,px);bottom=Math.max(bottom,py);
+      }
+    }
+    if(![left,top,right,bottom].every(Number.isFinite))throw new Error('Invalid illustration geometry');
+    const pad=24,x=Math.floor(left-pad),y=Math.floor(top-pad),w=Math.max(1,Math.ceil(right+pad-x)),h=Math.max(1,Math.ceil(bottom+pad-y));
+    if(w>4600||h>4600)throw new Error('Illustration sprite exceeds geometry budget');
+    return {x,y,w,h};
+  }
+  function motionPlan(svg,defs){
+    let actors=0,images=0,nodes=svg.querySelectorAll('*').length;
+    const serializer=new XMLSerializer(),motion=new WeakMap();
+    function hasMotion(node){
+      if(!motion.has(node))motion.set(node,!!actorClass(node)||Array.from(node.children||[]).some(hasMotion));
+      return motion.get(node);
+    }
+    function staticRun(run){
+      const body=run.map(node=>{
+        const clone=node.cloneNode(true);for(const d of clone.querySelectorAll('defs'))d.remove();
+        return serializer.serializeToString(clone);
+      }).join('');
+      const key=defs+'\n'+body,existing=spriteCache.get(key);
+      if(existing){spriteCache.delete(key);spriteCache.set(key,existing);images++;atlasStats.spriteReuses=(atlasStats.spriteReuses||0)+1;return existing;}
+      const b=artworkBounds(run);
+      const markup='<svg xmlns="'+vectorNS+'" width="'+b.w+'" height="'+b.h+'" viewBox="'+[b.x,b.y,b.w,b.h].join(' ')+'" stroke-linecap="round" stroke-linejoin="round"><defs>'+defs+'</defs>'+body+'</svg>';
+      const sprite={kind:'image',...b,url:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(markup)};
+      const bytes=2*(key.length+sprite.url.length);
+      if(bytes<=6*1024*1024){spriteCache.set(key,sprite);spriteCacheBytes+=bytes;while(spriteCache.size>192||spriteCacheBytes>6*1024*1024){const first=spriteCache.keys().next().value,old=spriteCache.get(first);spriteCacheBytes-=2*(first.length+old.url.length);spriteCache.delete(first);}}
+      images++;return sprite;
+    }
+    function branch(parent){
+      const children=[],run=[];
+      const flush=()=>{if(run.length){children.push(staticRun(run));run.length=0;}};
+      for(const node of parent.children){
+        if(node.localName==='defs')continue;
+        if(!hasMotion(node)){run.push(node);continue;}
+        if(node.localName!=='g')throw new Error('Unsupported illustrated motion node');
+        flush();
+        const cls=actorClass(node),m=transformOf(node);
+        for(const a of node.attributes)if(!['class','style','transform','opacity'].includes(a.name))throw new Error('Unsupported illustrated group attribute');
+        if(cls)actors++;
+        children.push({kind:'group',cls,style:node.getAttribute('style')||'',opacity:node.getAttribute('opacity')||'',matrix:[m.a,m.b,m.c,m.d,m.e,m.f],children:branch(node)});
+      }
+      flush();return children;
+    }
+    const children=branch(svg);
+    return {children,actors,images,nodes,cls:svg.getAttribute('class'),viewBox:Array.from(['x','y','width','height'],k=>svg.viewBox.baseVal[k])};
+  }
+  function atlasPlan(scene){
+    const key=scene.innerHTML,old=atlasCache.get(key);
+    if(old){atlasCache.delete(key);atlasCache.set(key,old);atlasStats.reuses++;return old;}
+    const serializer=new XMLSerializer(),defNodes=new Map();
+    for(const d of scene.querySelectorAll('defs'))for(const node of d.children){if(node.id)defNodes.set(node.id,serializer.serializeToString(node));}
+    const defs=[...defNodes.values()].join(''),layers=Array.from(scene.querySelectorAll(':scope > svg')).map(svg=>motionPlan(svg,defs));
+    const plan={layers,actors:layers.reduce((n,l)=>n+l.actors,0),images:layers.reduce((n,l)=>n+l.images,0),nodes:layers.reduce((n,l)=>n+l.nodes,0)};
+    if(!layers.length||plan.actors>96||plan.images>120)throw new Error('Illustration exceeds compositor layer budget');
+    atlasCache.set(key,plan);while(atlasCache.size>4)atlasCache.delete(atlasCache.keys().next().value);
+    return plan;
+  }
+  function atlasLayer(plan,images,actors){
+    const layer=document.createElement('span'),space=document.createElement('span');
+    layer.className=plan.cls+' at-raster-layer';space.className='at-raster-space';layer.appendChild(space);
+    const [vx,vy,vw,vh]=plan.viewBox;
+    let fitKey='';const fit=()=>{
+      const style=getComputedStyle(layer),w=parseFloat(style.width)||layer.clientWidth,h=parseFloat(style.height)||layer.clientHeight,key=w+'x'+h;if(!w||!h||key===fitKey)return;fitKey=key;
+      const k=Math.min(w/vw,h/vh),x=(w-vw*k)/2-vx*k,y=(h-vh*k)/2-vy*k;
+      space.style.transform='matrix('+[k,0,0,k,x,y].join(',')+')';
+    };
+    function append(parent,items){
+      for(const item of items){
+        if(item.kind==='image'){
+          const image=document.createElement('img');image.className='at-raster-image';image.alt='';image.draggable=false;image.decoding='async';
+          Object.assign(image.style,{left:item.x+'px',top:item.y+'px',width:item.w+'px',height:item.h+'px'});
+          image.src=item.url;images.push(image);parent.appendChild(image);continue;
+        }
+        const wrapper=document.createElement('span');wrapper.className='at-raster-group';
+        if(item.opacity!=='')wrapper.style.opacity=item.opacity;
+        if(item.matrix.some((n,i)=>n!==[1,0,0,1,0,0][i]))wrapper.style.transform='matrix('+item.matrix.join(',')+')';
+        parent.appendChild(wrapper);
+        if(item.cls){
+          const actor=document.createElement('span');actor.className=item.cls+' at-motion-actor';actor.style.cssText=item.style;
+          wrapper.appendChild(actor);actors.push(actor);append(actor,item.children);
+        }else append(wrapper,item.children);
+      }
+    }
+    append(space,plan.children);
+    return {layer,fit};
+  }
+  async function compositeIllustration(frame,host){
+    if(!frame?.isConnected||!host.contains(frame)||frame.dataset.atlasState)return false;
+    const scene=frame.querySelector('.at-scene');
+    if(!scene||typeof DOMMatrix!=='function'||typeof XMLSerializer!=='function'||typeof ResizeObserver!=='function')return false;
+    if(host.classList.contains('weather-fx-static')||host.classList.contains('weather-fx-pi-static')||document.hidden)return false;
+    frame.dataset.atlasState='loading';
+    const start=performance.now();
+    let observer=null;const swaps=[];
+    try{
+      const plan=atlasPlan(scene),images=[],actors=[],layers=plan.layers.map(layer=>atlasLayer(layer,images,actors));
+      await Promise.all(images.map(img=>img.decode()));
+      if(!frame.isConnected||!host.contains(frame))return false;
+      const sourceActors=Array.from(scene.querySelectorAll('g')).filter(actorClass),times=sourceActors.map(node=>node.getAnimations?.()[0]?.currentTime);
+      const originals=Array.from(scene.querySelectorAll(':scope > svg'));
+      if(originals.length!==layers.length||sourceActors.length!==actors.length)throw new Error('Illustration changed during preparation');
+      for(let i=0;i<layers.length;i++){originals[i].replaceWith(layers[i].layer);swaps.push([originals[i],layers[i].layer]);}
+      for(const l of layers)l.fit();
+      const animations=actors.map(actor=>actor.getAnimations?.()[0]);for(let i=0;i<animations.length;i++){if(animations[i]&&Number.isFinite(times[i]))animations[i].currentTime=times[i];}
+      observer=new ResizeObserver(()=>{if(!frame.isConnected){observer.disconnect();return;}for(const l of layers)l.fit();});
+      observer.observe(frame);
+      frame._ldAtlasDispose=()=>observer.disconnect();
+      frame.dataset.atlasState='ready';frame.dataset.atlasActors=String(plan.actors);frame.dataset.atlasImages=String(plan.images);
+      atlasStats.builds++;atlasStats.actors=plan.actors;atlasStats.images=plan.images;atlasStats.sourceNodes=plan.nodes;atlasStats.vectorNodes=frame.querySelectorAll('*').length;atlasStats.lastBuildMs=+(performance.now()-start).toFixed(1);atlasStats.lastError='';
+      return true;
+    }catch(error){
+      observer?.disconnect();for(const [original,layer] of swaps)if(layer.isConnected)layer.replaceWith(original);frame.dataset.atlasState='fallback';atlasStats.fallbacks++;atlasStats.lastError=String(error?.message||error).slice(0,120);return false;
+    }
+  }
+  function illustrationTelemetry(){
+    const frame=document.querySelector('#weather-effects-overlay .at-frame');
+    return {...atlasStats,state:frame?.dataset?.atlasState||'vector',cacheEntries:atlasCache.size,spriteCacheEntries:spriteCache.size,spriteCacheBytes,spriteReuses:atlasStats.spriteReuses||0,activeActors:Number(frame?.dataset?.atlasActors||0),activeImages:Number(frame?.dataset?.atlasImages||0)};
+  }
+  function scheduleCompositedIllustration(frame,host){
+    const caps=LibreDisplayRuntime.getModule('performance')?.frontendCapabilities?.();
+    if(!caps?.pi4Class)return;
+    requestAnimationFrame(()=>{if(frame.isConnected)compositeIllustration(frame,host);});
+  }
+  function appendIllustration(frag,host,condition,source,data,wind,world,lite,day,allowed,retained=null){
     host.classList.remove('at-branched','at-dry-heat');
     const first=world.hazards?.[0],hazard=first?.subtype||first?.key||'';
     host.classList.toggle('at-night',!day);
     host.classList.toggle('at-no-lightning',source.weatherEffectLightning===false||source.weatherLightningStreaks===false||Number(source.weatherLightningBolts)===0);
-    if(!source.weatherAnimationsEnabled||!source.weatherFullscreenEffects||source.weatherIllustrations===false||(!hazard&&!allowed))return;
+    if(!source.weatherAnimationsEnabled||!source.weatherFullscreenEffects||source.weatherIllustrations===false||(!hazard&&!allowed)){host.querySelector('.at-frame')?._ldAtlasDispose?.();return;}
     const {lunarPhaseDetails,moonIlluminatedPath}=LibreDisplayRuntime.getModule('weather');
     const moon=day||hazard||!['clear','partly'].includes(condition)?null:lunarPhaseDetails(data?.current?.time,data?.latitude??source.lat??0,data?.utc_offset_seconds);
     const moonPath=moon?moonIlluminatedPath(moon):'';
     const artwork=art({condition,day,moonPath,lit:moon?.illumination??0,dusk:day?0:twilight(data),warmth:day?sunlight(data):0,cover:data?.current?.cloud_cover,...weatherSurface(data?.current),code:Number(data?.current?.weather_code),source,hazard,lite,holiday:!!world.holidayKeys?.length,wind:{...wind,fast:weatherWindKmh(data)>=30}});
-    if(!artwork)return;
-    const frame=document.createElement('span');
-    frame.className='at-frame'+(hazard?' at-warning':'');
-    frame.innerHTML=artwork;
-    frag.appendChild(frame);
+    if(!artwork){host.querySelector('.at-frame')?._ldAtlasDispose?.();return;}
+    const old=retained?host.querySelector('.at-frame'):null;
+    if(old?._ldArtwork===artwork&&old.classList.contains('at-warning')===!!hazard){retained.add(old);if(!old.dataset.atlasState)scheduleCompositedIllustration(old,host);}
+    else{
+      old?._ldAtlasDispose?.();
+      const frame=document.createElement('span');frame.className='at-frame'+(hazard?' at-warning':'');frame._ldArtwork=artwork;
+      frame.innerHTML=artwork;frag.appendChild(frame);scheduleCompositedIllustration(frame,host);
+    }
     host.classList.toggle('at-branched',artwork.includes('at-arc'));
     host.classList.toggle('at-dry-heat',hazard==='heat');
     return source.weatherEffectClouds!==false&&Number(source.weatherCloudDensity??100)>0&&Number(source.weatherCloudOpacity??100)>0&&(artwork.includes('class="at-scud"')||artwork.includes('class="at-traverse"')||artwork.includes('url(#at-cell)'));
@@ -470,6 +614,6 @@ function createAtmosphere(){
     if(/hawk|falcon|kite|osprey/.test(name))return index%2?'arc':'bank';
     return '';
   }
-  return {flightPaths,flightRoute,art,sunlight,twilight,weatherWindKmh,weatherSurface,appendIllustration};
+  return {flightPaths,flightRoute,art,sunlight,twilight,weatherWindKmh,weatherSurface,appendIllustration,illustrationTelemetry,compositeIllustration};
 }
 LibreDisplayRuntime.exposeModule('atmosphere',createAtmosphere(),{},{globals:false});

@@ -3096,6 +3096,7 @@ def normalize_frontend_performance(value):
     frame_stalls = animation.get("frameStalls") if isinstance(animation.get("frameStalls"), dict) else {}
     workload = value.get("animationWorkload") if isinstance(value.get("animationWorkload"), dict) else {}
     graphics = value.get("graphics") if isinstance(value.get("graphics"), dict) else {}
+    atmosphere = value.get("atmosphereRenderer") if isinstance(value.get("atmosphereRenderer"), dict) else {}
     long_tasks = value.get("longTasks") if isinstance(value.get("longTasks"), dict) else {}
     long_task_recent = long_tasks.get("recent") if isinstance(long_tasks.get("recent"), list) else []
     calendar_runtime = value.get("calendarRuntime") if isinstance(value.get("calendarRuntime"), dict) else {}
@@ -3151,6 +3152,22 @@ def normalize_frontend_performance(value):
             "weatherNodes": bounded_int(workload.get("weatherNodes"), 0, 100000),
             "playingVideos": bounded_int(workload.get("playingVideos"), 0, 1000),
         } if workload else {},
+        "atmosphereRenderer": {
+            "state": str(atmosphere.get("state") or "")[:24],
+            "builds": bounded_int(atmosphere.get("builds"), 0, 10**9),
+            "reuses": bounded_int(atmosphere.get("reuses"), 0, 10**9),
+            "fallbacks": bounded_int(atmosphere.get("fallbacks"), 0, 10**9),
+            "sourceNodes": bounded_int(atmosphere.get("sourceNodes"), 0, 100000),
+            "vectorNodes": bounded_int(atmosphere.get("vectorNodes"), 0, 100000),
+            "activeActors": bounded_int(atmosphere.get("activeActors"), 0, 1000),
+            "activeImages": bounded_int(atmosphere.get("activeImages"), 0, 1000),
+            "cacheEntries": bounded_int(atmosphere.get("cacheEntries"), 0, 16),
+            "spriteCacheEntries": bounded_int(atmosphere.get("spriteCacheEntries"), 0, 256),
+            "spriteCacheBytes": bounded_int(atmosphere.get("spriteCacheBytes"), 0, 8*1024*1024),
+            "spriteReuses": bounded_int(atmosphere.get("spriteReuses"), 0, 10**9),
+            "lastBuildMs": bounded_float(atmosphere.get("lastBuildMs"), 0, 10**9, 1),
+            "lastError": str(atmosphere.get("lastError") or "")[:120],
+        } if atmosphere else {},
         "graphics": {
             "webgl": bool(graphics.get("webgl")),
             "webgl2": bool(graphics.get("webgl2")),
@@ -3290,7 +3307,7 @@ def normalize_display_performance_benchmark(value):
     result = value.get("result") if isinstance(value.get("result"), dict) else None
     if result:
         stages = []
-        for row in (result.get("stages") if isinstance(result.get("stages"), list) else [])[:24]:
+        for row in (result.get("stages") if isinstance(result.get("stages"), list) else [])[:32]:
             if not isinstance(row, dict):
                 continue
             stages.append({
@@ -3301,7 +3318,11 @@ def normalize_display_performance_benchmark(value):
                 "elapsedMs": bounded_float(row.get("elapsedMs"), 0, 120000, 1),
                 "p50Ms": bounded_float(row.get("p50Ms"), 0, 120000, 1),
                 "p90Ms": bounded_float(row.get("p90Ms"), 0, 120000, 1),
+                "p95Ms": bounded_float(row.get("p95Ms"), 0, 120000, 1),
                 "p99Ms": bounded_float(row.get("p99Ms"), 0, 120000, 1),
+                "maxMs": bounded_float(row.get("maxMs"), 0, 120000, 1),
+                "slow30Pct": bounded_float(row.get("slow30Pct"), 0, 100, 1),
+                "over50msPct": bounded_float(row.get("over50msPct"), 0, 100, 1),
                 "droppedPct": bounded_float(row.get("droppedPct"), 0, 100, 1),
                 "deltaFps": bounded_float(row.get("deltaFps"), -240, 240, 1),
                 "longTasks": {
@@ -3324,6 +3345,7 @@ def normalize_display_performance_benchmark(value):
             "baselineFps": bounded_float(result.get("baselineFps"), 0, 240, 1),
             "ceilingFps": bounded_float(result.get("ceilingFps"), 0, 240, 1),
             "stages": stages,
+            "atmosphereRenderer": normalize_frontend_performance({"atmosphereRenderer":result.get("atmosphereRenderer")}).get("atmosphereRenderer",{}),
             "diagnosis": {
                 "kind": str(diagnosis.get("kind") or "")[:40],
                 "summary": str(diagnosis.get("summary") or "")[:1200],

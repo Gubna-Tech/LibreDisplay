@@ -877,7 +877,7 @@ Use it when:
 
 Automatic is the recommended default.
 
-Pi 3 Automatic prioritizes high-quality static scenery rather than continuous expensive animation. Pi 4 has adaptive pacing with more headroom. Pi 5 generally has more motion budget.
+Pi 3 Automatic prioritizes high-quality static scenery rather than continuous expensive animation. Pi 4 targets 30 FPS for scheduled drawing work while native compositor animations retain their normal timing. Automatic mode does not reduce scene detail or suppress companion movements under load. Pi 5 generally has more motion budget.
 
 On Pi 4 and Pi 5, LibreDisplay preserves the full-detail bird/owl and dog artwork while keeping the compositor layer budget bounded. Wing flapping, dog gait/limbs/head/tail/accessory motion, wildlife species detail, and NatureScape density remain visually intact; moving subparts are not permanently promoted into separate browser surfaces. Still-image backgrounds are decoded while hidden and become compositor-ready only shortly before their rotation, so the dashboard does not keep two full-screen photos actively composed for most of the interval.
 
@@ -2058,7 +2058,7 @@ Heavy combinations can include:
 - many wildlife actors
 - several translucent/blurred panels
 
-Automatic performance mode is the recommended default because it can adapt pacing to measured headroom. Pi 4 Automatic keeps animated weather and severe-weather overlays active; precipitation and cloud/fog motion are not replaced by the Pi 3 static-scene model.
+Automatic performance mode is the recommended default. Pi 4 caches illustrated weather artwork as independently composited image layers, reuses unchanged scenes, and keeps animated weather, severe-weather effects, and companion movements active. The original vector artwork remains available if a scene cannot be prepared. Use Settings > System > Display performance bottleneck test to compare the illustrated atmosphere and the full scene. If thermal limiting is active, check cooling and airflow before evaluating animation performance.
 
 ---
 
@@ -2134,7 +2134,7 @@ Docker deployments serve LibreDisplay but do not use the native Pi Chromium/kios
 For a first-time Docker Engine/Desktop or NAS deployment, use the same one-command bootstrap shown in `README.md`:
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/Gubna-Tech/LibreDisplay/v1.16.86/scripts/docker-install-one-line.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Gubna-Tech/LibreDisplay/v1.16.87/scripts/docker-install-one-line.sh)"
 ```
 
 The bootstrap requires a running Docker Engine/Desktop with Compose v2. It creates `~/libredisplay-docker`, downloads `docker/docker-compose.deploy.yml` from the pinned release, writes a private `.env`, creates persistent `data/` and `media/` directories, and tries to pull the pinned multi-architecture LibreDisplay image. If the image is unavailable, it downloads the exact tagged source archive and builds a local image from `docker/Dockerfile` instead. It starts the container and requires a healthy status before reporting success. A published GitHub tag is required for either path. It defaults to port `8787` on the trusted LAN. Set `LIBREDISPLAY_DOCKER_HOME`, `DASHBOARD_BIND`, or `DASHBOARD_PORT` before the command when you need different host paths or binding. **First-use authentication:** Docker network forwarding does not grant the browser local Owner access, even when the user opens `127.0.0.1`. The one-line installer generates a one-time Owner enrollment code inside the container and prints the corresponding `/connect` URL. Open this link to pair your management browser before visiting the ordinary dashboard URL; it expires in approximately 10 minutes and must not be shared. If the installer cannot obtain a code, use the container-shell enrollment command in `README.md`.
@@ -2145,7 +2145,7 @@ For manual source builds, from the extracted release root use `./scripts/docker-
 
 ### TrueNAS SCALE — quick installation
 
-For TrueNAS SCALE 24.10+, LibreDisplay supports a **copy-paste YAML install without terminal commands**. In **Apps > Discover > ⋮ > Install via YAML**, name the app `libredisplay` and paste the complete `docker/truenas-compose.yml` from this release. This file uses `ghcr.io/gubna-tech/libredisplay:v1.16.86`, port `18787`, and Docker-managed volumes, with a secure, opt-in first-time Owner code printed in the NAS application's logs. The normal Docker image/deploy configurations do **not** automatically print enrollment codes.
+For TrueNAS SCALE 24.10+, LibreDisplay supports a **copy-paste YAML install without terminal commands**. In **Apps > Discover > ⋮ > Install via YAML**, name the app `libredisplay` and paste the complete `docker/truenas-compose.yml` from this release. This file uses `ghcr.io/gubna-tech/libredisplay:v1.16.87`, port `18787`, and Docker-managed volumes, with a secure, opt-in first-time Owner code printed in the NAS application's logs. The normal Docker image/deploy configurations do **not** automatically print enrollment codes.
 
 After TrueNAS reports the container as running/healthy, select the application and open **Logs**. Find **LibreDisplay NAS FIRST-TIME OWNER SETUP** and its **One-time Owner code**. From a browser on your trusted LAN, open `http://YOUR-NAS-IP:18787/` to reach first-time setup. Enter the one-time code, name this browser, and create your own Owner username and password (minimum 12 characters). No default username or password exists. The code can be used only once and expires in approximately 10 minutes. If it expires while the installation is still unpaired, **restart the TrueNAS app** and view the newest logs to receive a fresh code. Never share application logs while they contain a live code.
 

@@ -4425,7 +4425,7 @@ html.ld-pi3-static .fe-bit,html.ld-reduce-motion body.ld-weather-respect-reduced
 .at-frame,.at-scene{position:absolute;inset:0;display:block;pointer-events:none;overflow:hidden}
 .at-frame{z-index:1}
 .at-frame.at-warning{z-index:13}
-.at-scene>svg{display:block;position:absolute;width:100%;left:0;overflow:visible;height:auto}
+.at-scene>:is(svg,.at-raster-layer){display:block;position:absolute;width:100%;left:0;overflow:visible;height:auto}
 .at-sky{top:0}
 .at-land{bottom:-1px}
 .at-frame:not(.at-warning) .at-land{transform-origin:50% 100%;transform:scaleY(.9)}
@@ -4434,9 +4434,9 @@ html.ld-pi3-static .fe-bit,html.ld-reduce-motion body.ld-weather-respect-reduced
 .at-festive .at-land{opacity:.12}
 .at-festive .at-sky{opacity:.82}
 .at-scene::after{position:absolute;content:"";inset:0;background:linear-gradient(#02132c63,transparent 18%,transparent 68%,#02132ca8)}
-.at-scene g[class^="at-"]{animation-duration:calc(var(--period) / var(--at-speed));animation-delay:var(--offset);animation-timing-function:ease-in-out;animation-iteration-count:infinite;animation-direction:alternate;transform-origin:0 0}
+.at-scene :is(g,.at-motion-actor)[class^="at-"]{animation-duration:calc(var(--period) / var(--at-speed));animation-delay:var(--offset);animation-timing-function:ease-in-out;animation-iteration-count:infinite;animation-direction:alternate;transform-origin:0 0}
 .at-scene .at-drift{animation-name:atDrift}
-.at-scene g.at-traverse{animation-name:atTraverse;animation-direction:var(--at-course,normal);animation-timing-function:linear;animation-duration:var(--cloud-period,132s);animation-delay:var(--cloud-offset,-30s)}
+.at-scene :is(g,.at-motion-actor).at-traverse{animation-name:atTraverse;animation-direction:var(--at-course,normal);animation-timing-function:linear;animation-duration:var(--cloud-period,132s);animation-delay:var(--cloud-offset,-30s)}
 .at-scene.at-westward g.at-traverse{animation-delay:var(--cloud-offset,-30s)}
 @keyframes atTraverse{from{transform:translateX(calc(var(--origin,0px) - 450px))}to{transform:translateX(calc(var(--origin,0px) + 2050px))}}
 .at-scene .at-ripple{animation-name:atRipple}
@@ -4445,12 +4445,12 @@ html.ld-pi3-static .fe-bit,html.ld-reduce-motion body.ld-weather-respect-reduced
 .at-scene .at-flutter{animation-name:atFlutter}
 .at-scene .at-beam{animation-name:atBeam}
 .at-scene .at-dust{animation-name:atDust}
-.at-scene g.at-drop,.at-scene g.at-rings,.at-scene g.at-thermal,.at-scene g.at-arc{animation-direction:normal;animation-timing-function:linear}
+.at-scene :is(g,.at-motion-actor).at-drop,.at-scene :is(g,.at-motion-actor).at-rings,.at-scene :is(g,.at-motion-actor).at-thermal,.at-scene :is(g,.at-motion-actor).at-arc{animation-direction:normal;animation-timing-function:linear}
 .at-scene .at-radiance{animation-name:atRadiance}
 .at-scene .at-drop{animation-name:atDrop}
 .at-scene .at-rings{animation-name:atRings}
 .at-scene .at-thermal{animation-name:atThermal}
-.at-scene g.at-arc{animation-name:atArc;animation-duration:var(--period);opacity:0}
+.at-scene :is(g,.at-motion-actor).at-arc{animation-name:atArc;animation-duration:var(--period);opacity:0}
 @keyframes atDrift{from{transform:translateX(calc(-52px * var(--at-wind)))}to{transform:translateX(calc(53px * var(--at-wind)))}}
 @keyframes atRipple{from{transform:translate(-24px,3px)}to{transform:translate(26px,-3px)}}
 @keyframes atTwinkle{from{opacity:.38}to{opacity:1}}
@@ -4463,10 +4463,10 @@ html.ld-pi3-static .fe-bit,html.ld-reduce-motion body.ld-weather-respect-reduced
 @keyframes atThermal{from{opacity:0;transform:scale(.5)}35%{opacity:.88}to{transform:translate(133px,-203px) scale(1.5);opacity:0}}
 @keyframes atArc{0%,20%,28%,100%{opacity:0}21%{opacity:.86}24%{opacity:.22}}
 @keyframes atDust{from{transform:translateX(-50px) scaleX(.78)}to{transform:translateX(36px) scaleX(1.06)}}
-.at-lite :is(.at-radiance,.at-twinkle,.at-thermal),.weather-fx-static .at-scene g,.weather-fx-pi-static .at-scene g,html.ld-pi3-static .at-scene g{animation:none!important}
-@media(prefers-reduced-motion:reduce){body.ld-weather-respect-reduced-motion .at-scene g{animation:none!important}}
-@media(max-aspect-ratio:1/1){.at-scene>svg{width:119%;left:-9.5%}}
-@media(min-aspect-ratio:21/9){.at-scene>svg{max-height:48vh;object-fit:contain}}
+.at-lite :is(.at-radiance,.at-twinkle,.at-thermal),.weather-fx-static .at-scene :is(g,.at-motion-actor),.weather-fx-pi-static .at-scene :is(g,.at-motion-actor),html.ld-pi3-static .at-scene :is(g,.at-motion-actor){animation:none!important}
+@media(prefers-reduced-motion:reduce){body.ld-weather-respect-reduced-motion .at-scene :is(g,.at-motion-actor){animation:none!important}}
+@media(max-aspect-ratio:1/1){.at-scene>:is(svg,.at-raster-layer){width:119%;left:-9.5%}}
+@media(min-aspect-ratio:21/9){.at-scene>:is(svg,.at-raster-layer){max-height:48vh;object-fit:contain}}
 #weather-effects-overlay.at-night.weather-fx-clear::before,#weather-effects-overlay.at-night.weather-fx-clear .weather-fx-primary,#weather-effects-overlay.at-night .hazard-heat-sun{display:none!important}
 #weather-effects-overlay.at-branched .hazard-storm-bolt,#weather-effects-overlay.at-branched .weather-fx-lightning-bolt{display:none!important}
 #weather-effects-overlay.at-no-lightning .hazard-storm-bolt{display:none!important}
@@ -4482,17 +4482,17 @@ html.ld-pi3-static .fe-bit,html.ld-reduce-motion body.ld-weather-respect-reduced
 :is(.weather-fx-static,.weather-fx-pi-static,html.ld-pi3-static,html.ld-reduce-motion) .weather-fx-dog-v2 .dogv2-sleep .dogv2-z{animation:none!important;opacity:1!important;transform:translate(var(--zdx),var(--zdy))}
 #weather-effects-overlay .weather-fx-hazard-tropical{inset:0;background:linear-gradient(156deg,#0e1d3277,transparent 52%,#08243733);animation:none}
 #weather-effects-overlay .weather-fx-hazard-wind{background:none}
-.at-scene g:is(.at-sweep,.at-tumble,.at-scud,.at-spray,.at-slant,.at-bounce){animation-direction:normal;animation-timing-function:linear}
-.at-scene g.at-sweep,.at-scene g.at-scud{animation-duration:calc(var(--period) / var(--at-flow,1));animation-delay:calc(var(--offset) / var(--at-flow,1))}
-.at-scene g.at-sweep{animation-name:atSweep}
-.at-scene g.at-scud{animation-name:atScud}
-.at-scene g.at-tumble{animation-name:atTumble}
-.at-scene g.at-lift{animation-name:atLift}
-.at-scene g.at-surf{animation-name:atSurf}
-.at-scene g.at-slant{animation-name:atSlant}
-.at-scene g.at-bend{animation-name:atBend}
-.at-scene g.at-spray{animation-name:atSpray}
-.at-scene g.at-heave{animation-name:atHeave}
+.at-scene :is(g,.at-motion-actor):is(.at-sweep,.at-tumble,.at-scud,.at-spray,.at-slant,.at-bounce){animation-direction:normal;animation-timing-function:linear}
+.at-scene :is(g,.at-motion-actor).at-sweep,.at-scene :is(g,.at-motion-actor).at-scud{animation-duration:calc(var(--period) / var(--at-flow,1));animation-delay:calc(var(--offset) / var(--at-flow,1))}
+.at-scene :is(g,.at-motion-actor).at-sweep{animation-name:atSweep}
+.at-scene :is(g,.at-motion-actor).at-scud{animation-name:atScud}
+.at-scene :is(g,.at-motion-actor).at-tumble{animation-name:atTumble}
+.at-scene :is(g,.at-motion-actor).at-lift{animation-name:atLift}
+.at-scene :is(g,.at-motion-actor).at-surf{animation-name:atSurf}
+.at-scene :is(g,.at-motion-actor).at-slant{animation-name:atSlant}
+.at-scene :is(g,.at-motion-actor).at-bend{animation-name:atBend}
+.at-scene :is(g,.at-motion-actor).at-spray{animation-name:atSpray}
+.at-scene :is(g,.at-motion-actor).at-heave{animation-name:atHeave}
 .at-scene .at-bounce{animation-name:atBounce}
 @keyframes atSweep{from{transform:translateX(var(--start))}39%{transform:translate(calc(var(--start) + 740px + var(--kick)),var(--drop))}to{transform:translateX(calc(var(--start) + 1870px))}}
 @keyframes atLift{0%{transform:translateY(16px)}37%{transform:translateY(calc(-1 * var(--rise)))}76%{transform:translateY(3px)}100%{transform:translateY(calc(-.32 * var(--rise)))}}
@@ -4720,3 +4720,11 @@ html.ld-native-live-ready body:not(:has(#settings-preview-return.show)) > #app .
 .weather-fx-dog-v2.dog-state-survey .dogv2-head-group{animation-iteration-count:1}
 .weather-fx-dog-v2.dog-state-roll .dogv2-leg{animation:ldCompanionRollLeg 3.8s ease-in-out 1 both;transform-origin:50% 10%}
 @keyframes ldCompanionRollLeg{0%,100%{transform:rotate(0)}27%{transform:rotate(38deg) translateY(-4px)}45%,65%{transform:rotate(80deg) translateY(-8px)}85%{transform:rotate(25deg)}}
+
+.at-scene>.at-raster-layer{aspect-ratio:1600/450}
+.at-raster-space,.at-raster-group,.at-motion-actor{position:absolute;left:0;top:0;width:0;height:0;overflow:visible;transform-origin:0 0;pointer-events:none}
+.at-raster-image{position:absolute;display:block;max-width:none;max-height:none;pointer-events:none}
+.at-motion-actor{will-change:transform,opacity;backface-visibility:hidden}
+
+html.ld-bench-no-illustration #weather-effects-overlay .at-frame{visibility:hidden!important}
+html.ld-bench-no-illustration #weather-effects-overlay .at-frame *,html.ld-bench-no-overlay #weather-effects-overlay *,html.ld-bench-minimal #weather-effects-overlay *{animation-play-state:paused!important}
