@@ -13,10 +13,10 @@ Free, open-source, self-hosted home dashboards for Raspberry Pi, Docker, NAS, mi
 Use a current Raspberry Pi OS **with Desktop**, then paste this into Terminal:
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/Gubna-Tech/LibreDisplay/v1.16.85/scripts/install-one-line.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Gubna-Tech/LibreDisplay/v1.16.86/scripts/install-one-line.sh)"
 ```
 
-The bootstrap validates the pinned **v1.16.85** release before starting the installer. It preserves completed installations and user data. If a first installation was interrupted, running the same command again safely resumes it; use `libredisplay update` only after a completed install. Reboot when prompted.
+The bootstrap validates the pinned **v1.16.86** release before starting the installer. It preserves completed installations and user data. If a first installation was interrupted, running the same command again safely resumes it; use `libredisplay update` only after a completed install. Reboot when prompted.
 
 > Raspberry Pi OS Lite is not supported by the native kiosk installer. A native Pi can, however, be switched to **Server-only mode** after installation so it runs LibreDisplay without launching a local webpage. Docker/NAS/Linux server deployments are already server-style hosts.
 
@@ -122,7 +122,7 @@ Not with the native kiosk installer. Install on Pi OS Desktop and switch to Serv
 Enable Remote Access, choose **Add Owner Device**, then scan the QR or open the displayed `/connect` address and enter the short-lived one-time code.
 
 **Do I still need to copy a long Owner pairing URL?**  
-No. New Owner devices use the stable `/connect` address plus a short-lived one-time code, or the QR for one-scan setup. Existing `/pair?access=…` links remain accepted temporarily for upgrade compatibility but are no longer the normal setup workflow.
+No. New Owner devices use the stable `/connect` address plus a short-lived one-time code, or the QR for one-scan setup. Existing enrolled Owner devices stay connected. Reusable legacy `/pair?access=…` links are disabled by default; reconnect using a fresh one-time code.
 
 **Can I create a connection code over SSH?**  
 Yes. Run `libredisplay connect`. Use `libredisplay addresses` to print the stable connection/login addresses first.
@@ -275,7 +275,7 @@ Supported updates keep settings, media, display endpoints, and custom plugins.
 Docker Engine/Desktop and Docker Compose v2 users can install the pinned release with one command:
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/Gubna-Tech/LibreDisplay/v1.16.85/scripts/docker-install-one-line.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Gubna-Tech/LibreDisplay/v1.16.86/scripts/docker-install-one-line.sh)"
 ```
 
 The installer creates `~/libredisplay-docker`, downloads `docker/docker-compose.deploy.yml` from the pinned release, creates persistent `data/` and `media/` directories, and starts the server on port `8787` for the trusted LAN. It tries the public multi-architecture container image first; if it cannot pull that image, it downloads the matching tagged source and builds locally using Docker. A published GitHub tag and a working Docker daemon are required for either path. The installer checks container health before reporting success. **First-time Docker access:** the installer also prints a short-lived, one-time Owner connection link. Open that link on the browser you want to manage LibreDisplay from; opening the ordinary dashboard URL before pairing will show an Owner authorization error because Docker networking is not a local Owner session. Keep the code private and use it within approximately 10 minutes.
@@ -316,11 +316,11 @@ For manual source builds, run `./scripts/docker-setup.sh` from the extracted rel
 
 ## Remote access and privacy
 
-LibreDisplay is for a trusted home network or private VPN. Do **not** port-forward it directly to the public Internet.
+LibreDisplay is for a trusted home network or encrypted private VPN. Do **not** port-forward it directly to the public Internet. The built-in server uses HTTP; do not enter credentials or access private display data over an untrusted network.
 
 Use **Add Owner Device** to authorize a trusted browser with a short-lived, single-use code or QR. `/login` remains available for named-account sign-in/reconnect, and each **Display Link** is read-only for one screen.
 
-LibreDisplay needs no cloud account and sends no analytics or telemetry. External integrations only contact services you choose.
+LibreDisplay needs no cloud account and sends no analytics or telemetry. External integrations only contact services you choose. Keep Display Links, enrollment codes, configuration backups, and provider credentials private. Report suspected vulnerabilities privately through the repository’s Security tab when private vulnerability reporting is available.
 
 The remote Owner dashboard renders animations in your browser using the Pi’s layout dimensions. It follows the kiosk’s background selection and matching Deadhead quotes and shows. Network updates can take a few seconds. Birds, dogs and video playback run locally, so their exact positions and timing can differ.
 

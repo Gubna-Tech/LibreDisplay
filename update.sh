@@ -335,7 +335,14 @@ python3 "$INSTALL_DIR/scripts/boot-provision.py" --release "$INSTALL_DIR" --home
 PRIV_HELPER=/usr/local/libexec/libredisplay-privileged
 helper_ready=0
 if [ -x "$PRIV_HELPER" ] && command -v sudo >/dev/null 2>&1 && sudo -n "$PRIV_HELPER" probe >/dev/null 2>&1; then
-  helper_ready=1
+  if ! cmp -s "$INSTALL_DIR/scripts/libredisplay-privileged" "$PRIV_HELPER"; then
+    if ! sudo -n install -o root -g root -m 755 "$INSTALL_DIR/scripts/libredisplay-privileged" "$PRIV_HELPER"; then
+      printf 'Security maintenance: refresh the privileged helper from a trusted terminal using sudo install -o root -g root -m 755 "%s/scripts/libredisplay-privileged" "%s", then run sudo %s install-cli.\n' "$INSTALL_DIR" "$PRIV_HELPER" "$PRIV_HELPER" >&2
+    fi
+  fi
+  if cmp -s "$INSTALL_DIR/scripts/libredisplay-privileged" "$PRIV_HELPER"; then
+    helper_ready=1
+  fi
 else
   SUDOERS_NAME=$(id -un | tr -cd 'A-Za-z0-9_.-')
   sudo install -d -m 755 /usr/local/libexec
@@ -353,8 +360,9 @@ fi
 if [ "$helper_ready" -eq 1 ]; then
   sudo -n "$PRIV_HELPER" install-cli
 else
-  sudo install -m 755 "$INSTALL_DIR/scripts/libredisplay" /usr/local/bin/libredisplay
+  printf 'The CLI launcher could not be refreshed; use %s/scripts/libredisplay directly.\n' "$INSTALL_DIR" >&2
 fi
+[ -x /usr/local/bin/libredisplay ] || printf 'The system CLI launcher is missing.\n' >&2
 chmod 644 "$INSTALL_DIR/README.md" "$INSTALL_DIR/HELP.md" "$INSTALL_DIR/LICENSE" "$INSTALL_DIR/VERSION"
 for file in docker/Dockerfile docker/docker-compose.deploy.yml docker/docker-compose.yml docker/truenas-compose.yml .dockerignore; do
   [ -f "$INSTALL_DIR/$file" ] || continue

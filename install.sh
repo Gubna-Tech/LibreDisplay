@@ -184,8 +184,6 @@ chmod 600 "$DATA_DIR/libredisplay.env"
 
 chmod 755 "$INSTALL_DIR/install.sh" "$INSTALL_DIR/update.sh" "$INSTALL_DIR/uninstall.sh" "$INSTALL_DIR/scripts/"*.sh "$INSTALL_DIR/scripts/libredisplay" "$INSTALL_DIR/scripts/libredisplay-privileged" "$INSTALL_DIR/scripts/release-rollback.py" "$INSTALL_DIR/scripts/field-readiness.py" "$INSTALL_DIR/app/dashboard_server.py"
 
-sudo install -m 755 "$INSTALL_DIR/scripts/libredisplay" /usr/local/bin/libredisplay
-
 PRIV_HELPER=/usr/local/libexec/libredisplay-privileged
 SUDOERS_NAME=$(id -un | tr -cd 'A-Za-z0-9_.-')
 sudo install -d -m 755 /usr/local/libexec
@@ -196,6 +194,8 @@ chmod 600 "$sudoers_tmp"
 if command -v visudo >/dev/null 2>&1; then sudo visudo -cf "$sudoers_tmp" >/dev/null; fi
 sudo install -o root -g root -m 440 "$sudoers_tmp" "/etc/sudoers.d/libredisplay-$SUDOERS_NAME"
 rm -f "$sudoers_tmp"
+sudo -n "$PRIV_HELPER" install-cli
+[ -x /usr/local/bin/libredisplay ] || exit 1
 find "$INSTALL_DIR" -type f -name '*.md' -exec chmod 644 {} \;
 chmod 644 "$INSTALL_DIR/app/dashboard.html" "$INSTALL_DIR/docker/Dockerfile" "$INSTALL_DIR/docker/docker-compose.deploy.yml" "$INSTALL_DIR/docker/docker-compose.yml" "$INSTALL_DIR/docker/truenas-compose.yml" "$INSTALL_DIR/VERSION" "$INSTALL_DIR/LICENSE" "$INSTALL_DIR/README.md" "$INSTALL_DIR/HELP.md"
 find "$INSTALL_DIR/app/js" "$INSTALL_DIR/app/css" -type f -exec chmod 644 {} +

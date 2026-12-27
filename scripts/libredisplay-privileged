@@ -18,7 +18,23 @@ case "${1:-}" in
   install-cli)
     [ -f "$INSTALL_DIR/VERSION" ] || { printf 'LibreDisplay installation was not found.\n' >&2; exit 1; }
     [ -f "$CLI_SRC" ] && [ ! -L "$CLI_SRC" ] || { printf 'LibreDisplay CLI source is missing or unsafe.\n' >&2; exit 1; }
-    install -o root -g root -m 755 "$CLI_SRC" /usr/local/bin/libredisplay
+    launcher=$(mktemp /usr/local/bin/.libredisplay-launcher.XXXXXX)
+    trap 'rm -f "$launcher"' EXIT HUP INT TERM
+    cat > "$launcher" <<'LAUNCHER'
+#!/bin/sh
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+if [ "$(id -u)" -eq 0 ]; then
+  printf 'Run libredisplay as your normal installation user, not root.\n' >&2
+  exit 1
+fi
+HOME_DIR=$(getent passwd "$(id -u)" | awk -F: 'NR==1{print $6}')
+[ -n "$HOME_DIR" ] || exit 1
+exec /usr/bin/python3 -I "$HOME_DIR/libredisplay/scripts/libredisplay" "$@"
+LAUNCHER
+    chmod 755 "$launcher"
+    chown root:root "$launcher"
+    mv -f "$launcher" /usr/local/bin/libredisplay
     ;;
   reboot)
     [ -f "$INSTALL_DIR/VERSION" ] || { printf 'LibreDisplay installation was not found.\n' >&2; exit 1; }

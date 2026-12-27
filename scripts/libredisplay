@@ -20,6 +20,7 @@ API_URL = f"https://api.github.com/repos/{REPOSITORY}/releases?per_page=30"
 MAX_ARCHIVE_BYTES = 300 * 1024 * 1024
 MAX_MEMBER_BYTES = 150 * 1024 * 1024
 MAX_TOTAL_UNPACKED_BYTES = 700 * 1024 * 1024
+MAX_ARCHIVE_MEMBERS = 20000
 
 
 def fail(message, code=1):
@@ -348,6 +349,26 @@ def version_tuple(value):
     return tuple(int(part) for part in match.groups())
 
 
+
+class GithubReleaseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        validate_release_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def validate_release_url(url):
+    parsed = urllib.parse.urlsplit(url)
+    hosts = {"github.com", "api.github.com", "codeload.github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"}
+    if (parsed.scheme != "https" or parsed.hostname not in hosts or parsed.port not in (None, 443)
+            or parsed.username is not None or parsed.password is not None):
+        raise ValueError("Release download must use an official GitHub HTTPS host")
+
+
+def github_release_open(request, timeout):
+    validate_release_url(request.full_url)
+    return urllib.request.build_opener(GithubReleaseRedirect()).open(request, timeout=timeout)
+
+
 def github_request(url, timeout=20):
     request = urllib.request.Request(
         url,
@@ -357,7 +378,7 @@ def github_request(url, timeout=20):
             "X-GitHub-Api-Version": "2022-11-28",
         },
     )
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    with github_release_open(request, timeout=timeout) as response:
         return response.read()
 
 
@@ -403,7 +424,10 @@ def latest_release():
     if asset is not None:
         digest = str(asset.get("digest") or "").strip().lower()
         if digest and not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
-            digest = ""
+            fail("Invalid GitHub release asset digest")
+        expected_url = f"https://github.com/{REPOSITORY}/releases/download/{urllib.parse.quote(release_tag, safe='')}/{urllib.parse.quote(str(asset.get('name')), safe='')}"
+        if str(asset["browser_download_url"]) != expected_url:
+            fail("Release asset URL does not match the official repository")
         try:
             size = int(asset.get("size") or 0)
         except (TypeError, ValueError, OverflowError):
@@ -411,7 +435,7 @@ def latest_release():
         return {
             "version": latest,
             "tag": release_tag,
-            "url": str(asset["browser_download_url"]),
+            "url": expected_url,
             "alternate_url": tag_url,
             "fallback_urls": [tag_url, alternate_url],
             "digest": digest,
@@ -461,7 +485,7 @@ def download_release(release, destination):
         hasher = hashlib.sha256()
         total = 0
         try:
-            with urllib.request.urlopen(request, timeout=45) as response, destination.open("wb") as output:
+            with github_release_open(request, timeout=45) as response, destination.open("wb") as output:
                 while True:
                     chunk = response.read(1024 * 1024)
                     if not chunk:
@@ -492,17 +516,20 @@ def safe_extract(archive, destination):
     total = 0
     try:
         with zipfile.ZipFile(archive) as bundle:
+            if not bundle.infolist() or len(bundle.infolist()) > MAX_ARCHIVE_MEMBERS:
+                fail("Invalid release archive member count")
             for info in bundle.infolist():
                 raw = info.filename.replace("\\", "/")
                 path = PurePosixPath(raw)
-                if not raw or raw.startswith("/") or ".." in path.parts:
+                if not raw or raw.startswith("/") or "\\" in info.filename or ".." in path.parts or not path.parts or ":" in path.parts[0]:
                     fail("The release archive contains an unsafe path.")
-                if raw in seen:
+                normalized = path.as_posix()
+                if normalized in seen:
                     fail("The release archive contains duplicate entries.")
-                seen.add(raw)
+                seen.add(normalized)
                 mode = (info.external_attr >> 16) & 0xFFFF
-                if stat.S_ISLNK(mode):
-                    fail("The release archive contains a symbolic link.")
+                if stat.S_IFMT(mode) not in {0, stat.S_IFREG, stat.S_IFDIR}:
+                    fail("The release archive contains a link or special file.")
                 if info.file_size > MAX_MEMBER_BYTES:
                     fail("The release archive contains an unexpectedly large file.")
                 total += info.file_size
@@ -600,6 +627,8 @@ def run_field_check(duration_minutes=None, interval_seconds=None, once=False, re
 
 
 def main():
+    if os.geteuid() == 0:
+        fail("Run libredisplay as your normal installation user, not root.")
     if len(sys.argv) > 1 and sys.argv[1] == "-update":
         sys.argv[1] = "update"
 

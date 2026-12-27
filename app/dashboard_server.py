@@ -7,6 +7,7 @@ import html
 import hmac
 import http.client
 import ipaddress
+import io
 import mimetypes
 import json
 import math
@@ -21,6 +22,7 @@ import subprocess
 import sys
 import time
 import threading
+import weakref
 import datetime
 import importlib.util
 import queue
@@ -101,10 +103,13 @@ except OSError:
 DATA_ROOT = Path(os.environ.get("DASHBOARD_DATA_DIR", str(PROJECT_ROOT / "data"))).expanduser().resolve()
 MAX_BYTES = 25 * 1024 * 1024
 MAX_BACKGROUND_IMAGE_BYTES = _env_int("DASHBOARD_MAX_BACKGROUND_IMAGE_BYTES", 128 * 1024 * 1024, minimum=1, maximum=256 * 1024 * 1024)
+BACKGROUND_PROXY_LOCAL = threading.BoundedSemaphore(2)
+BACKGROUND_PROXY_REMOTE = threading.BoundedSemaphore(2)
 MAX_STATE_BYTES = 2 * 1024 * 1024
 MAX_MEDIA_FILE_BYTES = _env_int("DASHBOARD_MAX_MEDIA_FILE_BYTES", 100 * 1024 * 1024, minimum=1)
 MAX_MEDIA_ITEMS = _env_int("DASHBOARD_MAX_MEDIA_ITEMS", 20000, minimum=1)
 CACHE_MAX_BYTES = _env_int("DASHBOARD_CACHE_MAX_BYTES", 512 * 1024 * 1024, minimum=0)
+MAX_CACHE_ITEMS = 2048
 CONFIG_PATH = DATA_ROOT / "dashboard_config.json"
 CONFIG_BACKUP_PATH = DATA_ROOT / "dashboard_config.previous.json"
 PROFILES_PATH = DATA_ROOT / "dashboard_profiles.json"
@@ -114,6 +119,9 @@ CACHE_DIR = DATA_ROOT / "dashboard_cache"
 ENDPOINTS_PATH = DATA_ROOT / "dashboard_endpoints.json"
 ENDPOINT_CONFIG_DIR = DATA_ROOT / "endpoints"
 CALENDAR_FILES_DIR = DATA_ROOT / "calendar_files"
+CALENDAR_UPLOAD_LOCK = threading.Lock()
+MAX_CALENDAR_STORAGE_BYTES = 128 * 1024 * 1024
+MAX_CALENDAR_STORAGE_FILES = 256
 BROKER_DIR = DATA_ROOT / "broker"
 SCENE_BASE_DIR = DATA_ROOT / "scene_base"
 RESTORE_POINTS_DIR = DATA_ROOT / "restore_points"
@@ -128,6 +136,7 @@ DISPLAY_COOKIE_NAME = "libredisplay_display"
 DISPLAY_COOKIE_MAX_AGE = _env_int("DASHBOARD_DISPLAY_SESSION_SECONDS", 365 * 24 * 60 * 60, minimum=3600)
 REMOTE_NETWORKS_RAW = str(os.environ.get("DASHBOARD_REMOTE_NETWORKS", "private")).strip()
 REMOTE_DEFAULT_ENABLED = str(os.environ.get("DASHBOARD_REMOTE_ENABLED", "0")).strip().lower() in {"1", "true", "yes", "on"}
+LEGACY_PAIRING_ENABLED = str(os.environ.get("DASHBOARD_LEGACY_PAIRING", "0")).strip().lower() in {"1", "true", "yes", "on"}
 ALLOWED_HOSTS_RAW = str(os.environ.get("DASHBOARD_ALLOWED_HOSTS", "")).strip()
 REMOTE_ACCESS_PATH = DATA_ROOT / "remote_access.json"
 REMOTE_SESSIONS_PATH = DATA_ROOT / "remote_sessions.json"
@@ -135,6 +144,8 @@ CONTAINER_AUTO_OWNER_SETUP = str(os.environ.get("DASHBOARD_CONTAINER_AUTO_OWNER_
 CONTAINER_OWNER_SETUP_PATH = DATA_ROOT / "container_owner_setup_complete.json"
 USERS_PATH = DATA_ROOT / "dashboard_users.json"
 REMOTE_SESSION_LOCK = threading.Lock()
+REMOTE_SESSION_PERSIST_LOCK = threading.Lock()
+AUTH_WORK_SLOTS = threading.BoundedSemaphore(2)
 REMOTE_SESSIONS = {}
 MAX_REMOTE_SESSIONS = _env_int("DASHBOARD_MAX_REMOTE_SESSIONS", 512, minimum=64, maximum=4096)
 MAX_REMOTE_SESSIONS_PER_USER = _env_int("DASHBOARD_MAX_REMOTE_SESSIONS_PER_USER", 64, minimum=8, maximum=256)
@@ -163,7 +174,8 @@ GOOGLE_RPC_ID = "snAcKc"
 
 
 BROKER_LOCK = threading.Lock()
-BROKER_KEY_LOCKS = {}
+BROKER_KEY_LOCKS = weakref.WeakValueDictionary()
+MAX_BROKER_STATUS_ROWS = 2048
 BROKER_STATUS = {}
 BROKER_REFRESHING = set()
 BROKER_REFRESH_WORKERS = _env_int("DASHBOARD_BROKER_REFRESH_WORKERS", 4, minimum=1, maximum=16)
@@ -185,6 +197,8 @@ OUTBOUND_HEALTH = {
 }
 DEVICE_LOCK = threading.Lock()
 DEVICE_STATE = {}
+MAX_DEVICE_ROWS = 256
+MAX_EVENT_SUBSCRIBERS = 24
 DEVICE_COMMAND_LOCK = threading.Lock()
 DEVICE_PENDING_COMMANDS = {}
 DEVICE_COMMAND_TTL_SECONDS = 180
@@ -456,11 +470,11 @@ def household_slug(value, prefix="item"):
 
 def account_password_hash(password, salt=None):
     value = str(password or "")
-    if len(value) < 8 or len(value) > 256:
-        raise ValueError("Password must contain 8 to 256 characters")
+    if len(value) < 12 or len(value) > 256:
+        raise ValueError("Password must contain 12 to 256 characters")
     salt_bytes = secrets.token_bytes(16) if salt is None else bytes.fromhex(salt)
-    digest = hashlib.pbkdf2_hmac("sha256", value.encode("utf-8"), salt_bytes, 240000)
-    return f"pbkdf2-sha256$240000${salt_bytes.hex()}${digest.hex()}"
+    digest = hashlib.pbkdf2_hmac("sha256", value.encode("utf-8"), salt_bytes, 600000)
+    return f"pbkdf2-sha256$600000${salt_bytes.hex()}${digest.hex()}"
 
 
 def account_password_valid(password, encoded):
@@ -946,24 +960,28 @@ def broker_save(key, data, content_type, source=""):
     try:
         bodies = [x for x in BROKER_DIR.glob("*.bin") if x.is_file()]
         total = sum(x.stat().st_size for x in bodies)
-        if total > CACHE_MAX_BYTES:
+        if total > CACHE_MAX_BYTES or len(bodies) > MAX_CACHE_ITEMS:
             bodies.sort(key=lambda x: x.stat().st_mtime)
+            remaining = len(bodies)
             for body in bodies:
-                if total <= CACHE_MAX_BYTES:
+                if total <= CACHE_MAX_BYTES and remaining <= MAX_CACHE_ITEMS:
                     break
                 size = body.stat().st_size
                 body.unlink(missing_ok=True)
                 body.with_suffix(".json").unlink(missing_ok=True)
                 total -= size
+                remaining -= 1
     except Exception:
         pass
 
 
 def broker_record(key, **values):
     with BROKER_LOCK:
-        row = dict(BROKER_STATUS.get(key) or {})
+        row = dict(BROKER_STATUS.pop(key, {}) or {})
         row.update(values)
         BROKER_STATUS[key] = row
+        while len(BROKER_STATUS) > MAX_BROKER_STATUS_ROWS:
+            BROKER_STATUS.pop(next(iter(BROKER_STATUS)))
 
 
 def broker_backoff_seconds(failures):
@@ -1043,7 +1061,7 @@ def broker_refresh_once(key, ttl, fetcher, source, cached=None, max_bytes=MAX_BY
 
 def broker_start_background_refresh(key, ttl, fetcher, source, cached, max_bytes=MAX_BYTES):
     with BROKER_LOCK:
-        if key in BROKER_REFRESHING:
+        if key in BROKER_REFRESHING or len(BROKER_REFRESHING) >= BROKER_REFRESH_WORKERS * 4:
             return False
         BROKER_REFRESHING.add(key)
     def worker():
@@ -1107,7 +1125,13 @@ def broker_fetch(key, ttl_seconds, fetcher, source="", force=False, max_bytes=MA
                 lastSuccessAt=cached[2], refreshing=True, consecutiveFailures=0, retryAt=0,
             )
             response_state = "refreshing"
-        broker_start_background_refresh(key, ttl, fetcher, source, cached, max_bytes=max_bytes)
+        scheduled = broker_start_background_refresh(key, ttl, fetcher, source, cached, max_bytes=max_bytes)
+        if not scheduled:
+            with BROKER_LOCK:
+                active = key in BROKER_REFRESHING
+            if not active:
+                broker_record(key, refreshing=False, status="stale")
+                response_state = "stale"
         return cached[0], cached[1], response_state, age
 
     lock = broker_lock_for(key)
@@ -1234,9 +1258,14 @@ def publish_event(endpoint_id, event, payload=None):
                 pass
 
 
-def subscribe_events(endpoint_id):
+def subscribe_events(endpoint_id, local=False):
     q = queue.Queue(maxsize=32)
+    q.local_client = bool(local)
     with EVENT_LOCK:
+        limit = 8 if local else MAX_EVENT_SUBSCRIBERS
+        if sum(1 for rows in EVENT_SUBSCRIBERS.values() for subscriber in rows
+               if bool(getattr(subscriber, "local_client", False)) == bool(local)) >= limit:
+            raise OverflowError("Too many live display connections")
         EVENT_SUBSCRIBERS.setdefault(endpoint_id, set()).add(q)
     return q
 
@@ -1641,12 +1670,13 @@ def _serializable_remote_sessions(now=None):
 
 
 def persist_remote_sessions():
-    with REMOTE_SESSION_LOCK:
-        payload = {"version": 1, "sessions": _serializable_remote_sessions()}
-    try:
-        atomic_write_json_file(REMOTE_SESSIONS_PATH, payload)
-    except Exception:
-        pass
+    with REMOTE_SESSION_PERSIST_LOCK:
+        with REMOTE_SESSION_LOCK:
+            payload = {"version": 1, "sessions": _serializable_remote_sessions()}
+        try:
+            atomic_write_json_file(REMOTE_SESSIONS_PATH, payload)
+        except Exception:
+            pass
 
 
 def load_remote_sessions():
@@ -1903,7 +1933,7 @@ def owner_device_rows(current_token=""):
             rows.append({
                 "id": device_id, "name": name[:96], "source": source[:40],
                 "createdAt": float(row.get("createdAt") or 0), "lastSeen": float(row.get("lastSeen") or row.get("createdAt") or 0),
-                "expiresAt": float(row.get("expires") or 0), "current": bool(current_token and secrets.compare_digest(str(token), str(current_token))),
+                "expiresAt": float(row.get("expires") or 0), "current": bool(current_token and str(current_token).isascii() and secrets.compare_digest(str(token), str(current_token))),
                 "userAgent": str(row.get("userAgent") or "")[:240],
             })
     if prune: persist_remote_sessions()
@@ -2041,7 +2071,7 @@ def display_session_endpoint(token):
             return ""
         body = f"{endpoint_id}.{expires}.{nonce}"
         expected = hmac.new(endpoint["displayToken"].encode("utf-8"), body.encode("utf-8"), hashlib.sha256).hexdigest()
-        return endpoint_id if hmac.compare_digest(signature, expected) else ""
+        return endpoint_id if signature.isascii() and hmac.compare_digest(signature, expected) else ""
     except (TypeError, ValueError):
         return ""
 
@@ -2064,13 +2094,12 @@ def remote_session_principal(token):
             expiry = float(row or 0)
             principal = {"username": "paired-owner", "role": "owner", "endpoints": []} if expiry else None
         if not expiry or expiry <= now:
-            REMOTE_SESSIONS.pop(str(token), None)
-            changed = True
+            changed = REMOTE_SESSIONS.pop(str(token), None) is not None
             principal = None
         else:
             principal = dict(principal or {"username": "paired-owner", "role": "owner", "endpoints": []})
             username = str(principal.get("username") or "").strip()
-            if username and username != "paired-owner":
+            if username and (username != "paired-owner" or (isinstance(row, dict) and row.get("source") == "account")):
                 account = account_lookup(username)
                 if not account:
                     REMOTE_SESSIONS.pop(str(token), None)
@@ -2168,6 +2197,21 @@ def _bounded_getaddrinfo(host, port, deadline=None):
     raise payload
 
 
+def outbound_address(raw):
+    ip = ipaddress.ip_address(str(raw).split("%", 1)[0])
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        return ip.ipv4_mapped
+    return ip
+
+
+def unsafe_outbound_address(ip):
+    return (ip.is_unspecified or ip.is_multicast or ip.is_link_local or ip.is_reserved
+            or ip.is_loopback or (isinstance(ip, ipaddress.IPv6Address) and
+                (ip.is_site_local or ip.sixtofour is not None or ip.teredo is not None
+                 or ip in ipaddress.ip_network("64:ff9b::/96")
+                 or ip in ipaddress.ip_network("64:ff9b:1::/48"))))
+
+
 def resolve_public_addresses(host, port, deadline=None):
     infos = _bounded_getaddrinfo(host, port, deadline)
     if not infos:
@@ -2175,8 +2219,8 @@ def resolve_public_addresses(host, port, deadline=None):
     found = []
     for info in infos:
         raw = info[4][0].split("%", 1)[0]
-        ip = ipaddress.ip_address(raw)
-        if not ip.is_global:
+        ip = outbound_address(raw)
+        if not ip.is_global or unsafe_outbound_address(ip):
             raise ValueError("Remote URL resolves to a local/private address")
         value = str(ip)
         if value not in found:
@@ -2207,8 +2251,8 @@ def resolve_trusted_addresses(host, port, deadline=None):
     found = []
     for info in infos:
         raw = info[4][0].split("%", 1)[0]
-        ip = ipaddress.ip_address(raw)
-        if ip.is_unspecified or ip.is_multicast or ip.is_link_local or ip.is_reserved:
+        ip = outbound_address(raw)
+        if unsafe_outbound_address(ip):
             raise ValueError("Remote URL resolves to an unsafe address")
         value = str(ip)
         if value not in found:
@@ -2223,8 +2267,8 @@ def resolve_private_addresses(host, port, deadline=None):
     found = []
     for info in infos:
         raw = info[4][0].split("%", 1)[0]
-        ip = ipaddress.ip_address(raw)
-        if not private_lan_address(ip):
+        ip = outbound_address(raw)
+        if unsafe_outbound_address(ip) or not private_lan_address(ip):
             raise ValueError("Remote URL must resolve only to a private LAN/VPN address")
         value = str(ip)
         if value not in found:
@@ -2244,6 +2288,8 @@ def validate_trusted_outbound_url(target, deadline=None):
         raise ValueError("Invalid remote port") from exc
     if not 1 <= port <= 65535:
         raise ValueError("Invalid remote port")
+    if port == PORT:
+        raise ValueError("Integrations cannot request the LibreDisplay service port")
     return u, port, resolve_trusted_addresses(u.hostname, port, deadline)
 
 
@@ -2259,6 +2305,8 @@ def validate_private_outbound_url(target, deadline=None):
         raise ValueError("Invalid remote port") from exc
     if not 1 <= port <= 65535:
         raise ValueError("Invalid remote port")
+    if port == PORT:
+        raise ValueError("Integrations cannot request the LibreDisplay service port")
     return u, port, resolve_private_addresses(u.hostname, port, deadline)
 
 
@@ -2455,6 +2503,47 @@ def resilient_safe_fetch(target, method="GET", headers=None, body=None, timeout=
             OUTBOUND_HEALTH["inFlight"] = max(0, int(OUTBOUND_HEALTH.get("inFlight") or 0) - 1)
 
 
+def abort_outbound_socket(sock):
+    try:
+        sock.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
+
+
+def close_outbound_response(conn, response=None, watchdog=None):
+    if watchdog:
+        watchdog.cancel()
+    try:
+        close = getattr(response, "close", None)
+        if callable(close):
+            close()
+    finally:
+        if conn:
+            conn.close()
+
+
+def read_outbound_response(response, conn, deadline, max_bytes):
+    read_one = getattr(response, "read1", None)
+    if not callable(read_one):
+        data = response.read(max_bytes + 1)
+        outbound_remaining_seconds(deadline)
+        return data
+    result = io.BytesIO()
+    while result.tell() <= max_bytes:
+        remaining = outbound_remaining_seconds(deadline)
+        sock = getattr(conn, "sock", None)
+        if sock is None:
+            sock = getattr(getattr(getattr(response, "fp", None), "raw", None), "_sock", None)
+        if sock is not None:
+            sock.settimeout(remaining)
+        chunk = read_one(min(65536, max_bytes + 1 - result.tell()))
+        if not chunk:
+            break
+        result.write(chunk)
+    outbound_remaining_seconds(deadline)
+    return result.getvalue()
+
+
 def safe_fetch(target, method="GET", headers=None, body=None, timeout=25, max_bytes=MAX_BYTES, redirects=5, allow_private=False, private_only=False, verify_tls=True):
     current = str(target or "").strip()
     current_method = str(method or "GET").upper()
@@ -2476,6 +2565,7 @@ def safe_fetch(target, method="GET", headers=None, body=None, timeout=25, max_by
         last_error = None
         response = None
         conn = None
+        watchdog = None
         for ip in addresses:
             try:
                 remaining = outbound_remaining_seconds(deadline)
@@ -2491,16 +2581,21 @@ def safe_fetch(target, method="GET", headers=None, body=None, timeout=25, max_by
                 is_default_port = (u.scheme == "http" and port == 80) or (u.scheme == "https" and port == 443)
                 req_headers.setdefault("Host", host_for_header if is_default_port else f"{host_for_header}:{port}")
                 conn.request(current_method, path, body=current_body, headers=req_headers)
+                sock = getattr(conn, "sock", None)
+                if isinstance(sock, socket.socket):
+                    watchdog = threading.Timer(outbound_remaining_seconds(deadline), abort_outbound_socket, args=(sock,))
+                    watchdog.daemon = True
+                    watchdog.start()
                 response = conn.getresponse()
                 break
             except (OSError, ssl.SSLError, http.client.HTTPException) as exc:
                 last_error = exc
                 try:
-                    if conn:
-                        conn.close()
+                    close_outbound_response(conn, response, watchdog)
                 except Exception:
                     pass
                 conn = None
+                watchdog = None
                 if time.monotonic() >= deadline:
                     last_error = OutboundRequestError("timeout", outbound_public_error("timeout"))
                     break
@@ -2511,21 +2606,20 @@ def safe_fetch(target, method="GET", headers=None, body=None, timeout=25, max_by
         response_headers = {k: v for k, v in response.getheaders()}
         if status in {301, 302, 303, 307, 308}:
             location = response.getheader("Location")
+            close_outbound_response(conn, response, watchdog)
             if redirects <= 0:
-                response.read(min(4096, max_bytes))
-                conn.close()
                 return status, response_headers, b"", current
             outbound_remaining_seconds(deadline)
-            response.read(4096)
-            conn.close()
             if not location:
                 return status, response_headers, b"", current
             next_url = urljoin(current, location)
             if urlparse(current).scheme == "https" and urlparse(next_url).scheme == "http":
                 raise ValueError("HTTPS redirects to HTTP are not allowed")
             if _url_origin(current) != _url_origin(next_url):
-                sensitive = {"authorization", "proxy-authorization", "cookie", "cookie2", "x-api-key", "api-key", "x-auth-token"}
-                current_headers = {k: v for k, v in current_headers.items() if str(k).lower() not in sensitive and str(k).lower() != "host"}
+                if status in {307, 308} and (current_method not in {"GET", "HEAD"} or current_body is not None):
+                    raise ValueError("Cross-origin redirects cannot forward request bodies")
+                portable = {"accept", "accept-language", "user-agent", "cache-control", "pragma"}
+                current_headers = {k: v for k, v in current_headers.items() if str(k).lower() in portable}
             current = next_url
             if status in {301, 302, 303} and current_method != "HEAD":
                 current_method = "GET"
@@ -2536,20 +2630,14 @@ def safe_fetch(target, method="GET", headers=None, body=None, timeout=25, max_by
         if raw_length:
             try:
                 if int(raw_length) > max_bytes:
-                    conn.close()
+                    close_outbound_response(conn, response, watchdog)
                     raise OverflowError("Remote response is too large")
             except ValueError:
                 pass
         try:
-            remaining = outbound_remaining_seconds(deadline)
-            try:
-                if getattr(conn, "sock", None) is not None:
-                    conn.sock.settimeout(remaining)
-            except Exception:
-                pass
-            data = response.read(max_bytes + 1)
+            data = read_outbound_response(response, conn, deadline, max_bytes)
         finally:
-            conn.close()
+            close_outbound_response(conn, response, watchdog)
         if len(data) > max_bytes:
             raise OverflowError("Remote response is too large")
         return status, response_headers, data, current
@@ -3611,7 +3699,37 @@ def broker_remote_url(target, ttl_seconds=300, *, background_image=False):
         if base_type not in ALLOWED_BROKER_TYPES or (background_image and not base_type.startswith("image/")):
             raise ValueError("Remote content type is not allowed by the LibreDisplay data broker")
         return data, content_type
-    return broker_fetch(key, ttl_seconds, fetcher, target, max_bytes=limit)
+    data, content_type, state, age = broker_fetch(key, ttl_seconds, fetcher, target, max_bytes=limit)
+    base_type = str(content_type or "").split(";", 1)[0].strip().lower()
+    if base_type not in ALLOWED_BROKER_TYPES or (background_image and not base_type.startswith("image/")):
+        raise ValueError("Cached remote content type is not permitted")
+    return data, content_type, state, age
+
+
+def endpoint_calendar_prefix(endpoint_id):
+    return "upload-" + hashlib.sha256(str(endpoint_id).encode("utf-8")).hexdigest()[:20] + "-"
+
+
+def local_calendar_sources(config):
+    calendars = config.get("calendars") if isinstance(config, dict) else []
+    return {str(item.get("url") or "") for item in calendars if isinstance(item, dict)
+            and str(item.get("url") or "").startswith("/calendar-files/")} if isinstance(calendars, list) else set()
+
+
+def private_integration_settings(config, retained=None):
+    result = []
+    blocks = config.get("customBlocks") if isinstance(config, dict) else []
+    for block in blocks if isinstance(blocks, list) else []:
+        if not isinstance(block, dict) or block.get("type") != "integration":
+            continue
+        settings = block.get("config")
+        if not isinstance(settings, dict) or plugin_slug(settings.get("plugin")) not in TRUSTED_PRIVATE_PLUGINS:
+            continue
+        identity = (str(block.get("id") or ""), plugin_slug(settings.get("plugin")))
+        if retained is not None and identity in retained and settings.get("settings") in (None, {}):
+            settings["settings"] = retained[identity]
+        result.append((*identity, settings.get("settings")))
+    return sorted(json.dumps(row, sort_keys=True, ensure_ascii=False) for row in result)
 
 
 def integration_block_for(endpoint_id, block_id):
@@ -3622,8 +3740,9 @@ def integration_block_for(endpoint_id, block_id):
     return None
 
 
-def integration_payload(endpoint_id, block_id, force_live=False):
-    block = integration_block_for(endpoint_id, block_id)
+def integration_payload(endpoint_id, block_id, force_live=False, *, block=None):
+    if block is None:
+        block = integration_block_for(endpoint_id, block_id)
     if not block:
         raise ValueError("Integration block is not configured for this display")
     config = block.get("config") if isinstance(block.get("config"), dict) else {}
@@ -3784,6 +3903,7 @@ def integration_error_kind(message):
 
 def public_integration_error(message):
     text = str(message or "").strip().replace("\r", " ").replace("\n", " ")
+    text = re.sub(r"(https?)://[^/\s?#]*@([^/\s?#]+)[^\s]*", r"\1://\2/…", text, flags=re.I)
     text = re.sub(r"(https?)://([^/\s?#]+)[^\s]*", r"\1://\2/…", text, flags=re.I)
     text = re.sub(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]+", r"\1[redacted]", text)
     text = re.sub(r"(?i)(basic\s+)[A-Za-z0-9+/=]+", r"\1[redacted]", text)
@@ -4015,9 +4135,17 @@ def normalized_host_header(value):
     raw = str(value or "").strip()
     if not raw:
         return ""
+    if any(ch.isspace() or ord(ch) < 32 for ch in raw) or any(ch in raw for ch in "/\\@?#,"):
+        return ""
     try:
-        host = urlparse("//" + raw).hostname or ""
-    except Exception:
+        parsed = urlparse("//" + raw)
+        host = parsed.hostname or ""
+        port = parsed.port
+        if parsed.username is not None or parsed.password is not None or raw.endswith(":") or port == 0:
+            return ""
+        if ":" in host and not raw.startswith("["):
+            return ""
+    except (ValueError, TypeError):
         return ""
     return host.rstrip(".").lower()
 
@@ -4103,7 +4231,7 @@ def remote_link_hosts():
 
 def remote_management_urls(token):
     hosts = remote_link_hosts()
-    settings_urls = [f"http://{host}:{PORT}/pair?access={token}" for host in hosts]
+    settings_urls = [f"http://{host}:{PORT}/pair?access={token}" if LEGACY_PAIRING_ENABLED else f"http://{host}:{PORT}/connect" for host in hosts]
     display_urls = [{"id": e["id"], "name": e["name"], "url": f"http://{host}:{PORT}/display/{e['id']}?access={e['displayToken']}"} for host in hosts for e in endpoint_items()]
     return settings_urls, display_urls
 
@@ -4312,6 +4440,65 @@ class LocalWindmaps:
 
 local_windmaps = LocalWindmaps()
 
+class BoundedDashboardServer(ThreadingHTTPServer):
+    def __init__(self, *args, **kwargs):
+        self.remote_slots = threading.BoundedSemaphore(40)
+        self.local_slots = threading.BoundedSemaphore(16)
+        self.client_slots_lock = threading.Lock()
+        self.client_slots = {}
+        super().__init__(*args, **kwargs)
+
+    def request_slots(self, client_address):
+        try:
+            return self.local_slots if outbound_address(client_address[0]).is_loopback else self.remote_slots
+        except ValueError:
+            return self.remote_slots
+
+    def process_request(self, request, client_address):
+        slots = self.request_slots(client_address)
+        remote = slots is self.remote_slots
+        address = str(client_address[0])
+        acquired = slots.acquire(blocking=False)
+        if acquired and remote:
+            with self.client_slots_lock:
+                if self.client_slots.get(address, 0) >= 12:
+                    slots.release()
+                    acquired = False
+                else:
+                    self.client_slots[address] = self.client_slots.get(address, 0) + 1
+        if not acquired:
+            try:
+                request.settimeout(0.2)
+                request.sendall(b"HTTP/1.0 503 Service Unavailable\r\nConnection: close\r\nRetry-After: 3\r\nContent-Length: 0\r\n\r\n")
+            except OSError:
+                pass
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.release_request_slot(client_address)
+            raise
+
+    def release_request_slot(self, client_address):
+        slots = self.request_slots(client_address)
+        if slots is self.remote_slots:
+            address = str(client_address[0])
+            with self.client_slots_lock:
+                count = self.client_slots.get(address, 0)
+                if count <= 1:
+                    self.client_slots.pop(address, None)
+                else:
+                    self.client_slots[address] = count - 1
+        slots.release()
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.release_request_slot(client_address)
+
+
 class DashboardHandler(BaseHTTPRequestHandler):
     server_version = "LibreDisplay"
     sys_version = ""
@@ -4401,6 +4588,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def request_host_allowed(self):
+        if len(self.headers.get_all("Host", [])) != 1:
+            return False
         host = normalized_host_header(self.headers.get("Host", ""))
         if not host:
             return False
@@ -4452,8 +4641,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
         return principal
 
     def authorized(self, parsed=None):
-        endpoint_id = requested_endpoint(parsed or urlparse(self.path)) or "main"
-        return principal_allows_endpoint(self.session_principal(), endpoint_id, write=True)
+        endpoint_id = requested_endpoint(parsed or urlparse(self.path))
+        return bool(endpoint_id and principal_allows_endpoint(self.session_principal(), endpoint_id, write=True))
 
     def owner_authorized(self):
         principal = self.session_principal()
@@ -4527,26 +4716,39 @@ class DashboardHandler(BaseHTTPRequestHandler):
         return False
 
     def post_origin_ok(self):
-        origin = str(self.headers.get("Origin", "")).strip()
-        if not origin:
+        if str(self.headers.get("Sec-Fetch-Site", "")).lower() == "cross-site":
+            return False
+        origins = self.headers.get_all("Origin", [])
+        if not origins:
             return self.client_is_loopback()
+        if len(origins) != 1:
+            return False
         try:
-            return urlparse(origin).netloc.lower() == str(self.headers.get("Host", "")).lower()
-        except Exception:
+            origin = urlparse(origins[0].strip())
+            return (origin.scheme == "http" and not origin.path and not origin.params and not origin.query
+                    and not origin.fragment and origin.username is None and origin.password is None
+                    and bool(normalized_host_header(origin.netloc))
+                    and origin.netloc.lower() == str(self.headers.get("Host", "")).lower())
+        except (ValueError, TypeError):
             return False
 
     def read_json_body(self):
-        try:
-            length = int(self.headers.get("Content-Length", "0"))
-        except ValueError:
-            raise ValueError("Invalid Content-Length")
+        lengths = self.headers.get_all("Content-Length", [])
+        if self.headers.get_all("Transfer-Encoding", []) or len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,10}", lengths[0].strip()):
+            raise ValueError("Invalid request body framing")
+        length = int(lengths[0])
         if length <= 0 or length > MAX_STATE_BYTES:
             raise ValueError("Request body is missing or too large")
         raw = self.rfile.read(length)
+        if len(raw) != length:
+            raise ValueError("Incomplete request body")
         try:
-            return strict_json_loads(raw.decode("utf-8"))
-        except Exception as exc:
-            raise ValueError(f"Invalid JSON: {exc}") from exc
+            value = strict_json_loads(raw.decode("utf-8"))
+            if not isinstance(value, dict):
+                raise ValueError("Expected a JSON object")
+            return value
+        except (ValueError, UnicodeError, RecursionError) as exc:
+            raise ValueError("Invalid JSON object") from exc
 
     @staticmethod
     def load_json_file(path, fallback=None):
@@ -4591,17 +4793,19 @@ class DashboardHandler(BaseHTTPRequestHandler):
         try:
             bodies = [p for p in CACHE_DIR.glob("*.bin") if p.is_file()]
             total = sum(p.stat().st_size for p in bodies)
-            if total <= CACHE_MAX_BYTES:
+            if total <= CACHE_MAX_BYTES and len(bodies) <= MAX_CACHE_ITEMS:
                 return
             bodies.sort(key=lambda p: p.stat().st_mtime)
+            remaining = len(bodies)
             for body in bodies:
-                if total <= CACHE_MAX_BYTES:
+                if total <= CACHE_MAX_BYTES and remaining <= MAX_CACHE_ITEMS:
                     break
                 size = body.stat().st_size
                 meta = body.with_suffix(".json")
                 body.unlink(missing_ok=True)
                 meta.unlink(missing_ok=True)
                 total -= size
+                remaining -= 1
         except Exception:
             pass
 
@@ -4624,7 +4828,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return False
         data, content_type, saved_at = cached
         age = max(0, int(time.time()) - saved_at)
-        self.bytes_response(200, data, content_type, {
+        self.bytes_response(200, data, "text/plain; charset=utf-8", {
             "X-LibreDisplay-Cache": "stale",
             "X-LibreDisplay-Cache-Age": str(age),
             "X-LibreDisplay-Cache-Reason": reason[:160],
@@ -4678,7 +4882,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         path = media_path_allowed(value, require_dir=require_dir, require_file=require_file)
         if not path:
             return None
-        if self.authorized(parsed):
+        if self.owner_authorized():
             return path
         config, endpoint_id = self.endpoint_config(parsed)
         if not endpoint_id:
@@ -4691,11 +4895,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
         return path if any(_path_within(path, root) for root in allowed) else None
 
     def calendar_file_allowed_for_display(self, filename, parsed):
-        if self.authorized(parsed):
+        if self.owner_authorized():
             return True
         config, endpoint_id = self.endpoint_config(parsed)
         if not endpoint_id:
             return False
+        if self.authorized(parsed) and filename.startswith(endpoint_calendar_prefix(endpoint_id)):
+            return True
         target = f"/calendar-files/{filename}"
         for item in config.get("calendars", []) if isinstance(config.get("calendars"), list) else []:
             if isinstance(item, dict) and str(item.get("url") or "") == target:
@@ -4933,7 +5139,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
         endpoint_id = requested_endpoint(parsed)
         if not endpoint_id:
             return self.json_response(404, {"ok": False, "error": "Unknown display endpoint"})
-        q = subscribe_events(endpoint_id)
+        try:
+            q = subscribe_events(endpoint_id, local=self.client_is_loopback())
+        except OverflowError:
+            return self.json_response(503, {"ok": False, "error": "Too many live display connections; retry shortly"})
         try:
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -4945,8 +5154,14 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.wfile.flush()
             started = time.time()
             while time.time() - started < 55:
+                if not self.display_authorized(parsed):
+                    break
                 try:
                     message = q.get(timeout=12)
+                    if not self.display_authorized(parsed):
+                        break
+                    if message.get("event") in {"preview-layout", "clear-layout-preview"} and not self.client_is_loopback():
+                        continue
                     payload = json.dumps(message.get("data") or {}, ensure_ascii=False, separators=(",", ":"))
                     chunk = f"event: {message.get('event') or 'message'}\ndata: {payload}\n\n".encode("utf-8")
                 except queue.Empty:
@@ -4965,6 +5180,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
         target = str(qs.get("url", [""])[0] or "").strip()
         if not target:
             return self.text_response(400, "Missing url")
+        slots = None
+        if parsed.path == "/proxy":
+            slots = BACKGROUND_PROXY_LOCAL if self.client_is_loopback() else BACKGROUND_PROXY_REMOTE
+            if not slots.acquire(blocking=False):
+                return self.text_response(503, "Background image service is busy; retry shortly", {"Retry-After": "2"})
         try:
             ttl = max(5, min(86400, int(qs.get("ttl", ["300"])[0] or 300)))
             data, content_type, state, age = broker_remote_url(target, ttl, background_image=(parsed.path == "/proxy"))
@@ -4979,9 +5199,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
         except OverflowError:
             return self.text_response(413, "Remote response is too large")
         except ValueError as exc:
-            return self.text_response(403, str(exc))
+            return self.text_response(403, public_integration_error(exc))
         except Exception as exc:
-            return self.text_response(502, f"Data broker could not fetch the source: {exc}")
+            return self.text_response(502, "Data broker could not fetch the source: " + public_integration_error(exc))
+        finally:
+            if slots is not None:
+                slots.release()
 
     def handle_calendar_source(self, parsed):
         if not self.require_display_authorized(parsed):
@@ -5014,7 +5237,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         except ValueError as exc:
             return self.text_response(404, str(exc))
         except Exception as exc:
-            return self.text_response(502, f"Calendar source failed: {exc}")
+            return self.text_response(502, "Calendar source failed: " + public_integration_error(exc))
 
     def handle_block_source(self, parsed):
         if not self.require_display_authorized(parsed):
@@ -5036,7 +5259,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         except ValueError as exc:
             return self.text_response(404, str(exc))
         except Exception as exc:
-            return self.text_response(502, f"Data block source failed: {exc}")
+            return self.text_response(502, "Data block source failed: " + public_integration_error(exc))
 
     def handle_integration_data(self, parsed):
         if not self.require_display_authorized(parsed):
@@ -5086,6 +5309,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if not callable(handler):
                 raise ValueError("This photo source does not use the protected-media proxy")
             settings = integration_clean_settings(block, plugin)
+            listing, _, _, _, _ = integration_payload(endpoint_id, block_id, block=block)
+            payload = json.loads(listing)
+            photos = payload.get("photos") if isinstance(payload, dict) and payload.get("protected") is True else None
+            if not isinstance(photos, list) or not any(isinstance(photo, dict) and photo.get("id") == item_id for photo in photos):
+                raise ValueError("Photo is not in the configured collection")
             provider_key = integration_cache_key(plugin_id, settings, plugin["manifest"])
             key_material = json.dumps({"providerKey": provider_key, "item": item_id}, sort_keys=True, ensure_ascii=False)
             cache_key = hashlib.sha256(("integration-media\n" + key_material).encode("utf-8", "replace")).hexdigest()
@@ -5094,12 +5322,15 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 if not isinstance(payload, (bytes, bytearray)):
                     raise ValueError("Photo provider returned invalid media")
                 base = str(content_type or "").split(";", 1)[0].lower()
-                if not base.startswith("image/"):
-                    raise ValueError("Photo provider did not return an image")
+                if base not in ALLOWED_BROKER_TYPES or not base.startswith("image/"):
+                    raise ValueError("Photo provider did not return a supported raster image")
                 if len(payload) > MAX_MEDIA_FILE_BYTES:
                     raise OverflowError("Photo is too large")
                 return bytes(payload), content_type
             data, content_type, state, age = broker_fetch(cache_key, 3600, fetcher, f"plugin-media:{plugin_id}")
+            base = str(content_type or "").split(";", 1)[0].strip().lower()
+            if base not in ALLOWED_BROKER_TYPES or not base.startswith("image/"):
+                raise ValueError("Photo provider did not return a supported raster image")
             return self.bytes_response(200, data, content_type, {"Cache-Control":"private, max-age=300", "X-LibreDisplay-Broker":state, "X-LibreDisplay-Broker-Age":str(age)})
         except ValueError as exc:
             return self.text_response(404, public_integration_error(exc))
@@ -5178,6 +5409,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return self.json_response(403, {"ok": False, "error": "Proxy-forwarded requests are not enabled by the built-in server"})
         if not self.post_origin_ok():
             return self.json_response(403, {"ok": False, "error": "Cross-site write blocked"})
+        lengths = self.headers.get_all("Content-Length", [])
+        if self.headers.get_all("Transfer-Encoding", []) or len(lengths) > 1 or (lengths and
+                (not re.fullmatch(r"[0-9]{1,10}", lengths[0].strip()) or int(lengths[0]) > MAX_STATE_BYTES)):
+            return self.json_response(400, {"ok": False, "error": "Invalid request body framing"})
         if parsed.path == "/api/login":
             if not self.client_network_allowed():
                 return self.json_response(403, {"ok": False, "error": "Login is limited to trusted LAN/private VPN clients."})
@@ -5186,7 +5421,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
             try:
                 body = self.read_json_body() or {}
                 username = str(body.get("username") or "").strip()[:64]
-                account = authenticate_account(username, body.get("password"))
+                if not AUTH_WORK_SLOTS.acquire(blocking=False):
+                    return self.json_response(429, {"ok": False, "error": "Sign-in is busy. Try again shortly."})
+                try:
+                    account = authenticate_account(username, body.get("password"))
+                finally:
+                    AUTH_WORK_SLOTS.release()
                 if not account:
                     self.note_auth_failure()
                     return self.json_response(403, {"ok": False, "error": "Invalid username or password."})
@@ -5283,11 +5523,15 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 username = re.sub(r"[^A-Za-z0-9_.-]+", "-", str(body.get("username") or "").strip()).strip("-")[:64]
                 if not username:
                     raise ValueError("username is required")
+                if action == "create" and username.lower() in {"paired-owner", "local-display"}:
+                    raise ValueError("That username is reserved for internal display access")
                 existing = next((x for x in users if str(x.get("username") or "").lower() == username.lower()), None)
                 if action in {"create", "update"}:
                     role = str(body.get("role") or (existing or {}).get("role") or "viewer").lower()
                     if role not in {"owner", "editor", "viewer"}: raise ValueError("role must be owner, editor, or viewer")
                     endpoints = [endpoint_slug(x) for x in (body.get("endpoints") or []) if endpoint_by_id(endpoint_slug(x))]
+                    if existing is not None and action == "create":
+                        raise ValueError("That username already exists")
                     if existing is None:
                         if action == "update": raise ValueError("Unknown user")
                         existing = {"username": username, "passwordHash": account_password_hash(body.get("password")), "role": role, "endpoints": endpoints, "enabled": True}; users.append(existing)
@@ -5324,7 +5568,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
                         raise ValueError("Owner password must contain 12 to 256 characters.")
                     if password != str(body.get("confirmPassword") or ""):
                         raise ValueError("Owner passwords do not match.")
-                    password_hash = account_password_hash(password)
+                    if not AUTH_WORK_SLOTS.acquire(blocking=False):
+                        return self.json_response(429, {"ok": False, "error": "Owner enrollment is busy. Try again shortly."})
+                    try:
+                        password_hash = account_password_hash(password)
+                    finally:
+                        AUTH_WORK_SLOTS.release()
                 row = consume_owner_enrollment(body.get("code"))
                 if not row:
                     self.note_auth_failure(); return self.json_response(403, {"ok": False, "error": "That connection code is invalid, expired, or has already been used."})
@@ -5449,6 +5698,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 body = self.read_json_body() or {}
                 endpoint_id = requested_endpoint(parsed)
                 block_id = str(body.get("block") or "")[:120]
+                block = integration_block_for(endpoint_id, block_id)
+                settings = (block or {}).get("config") or {}
+                if plugin_slug(settings.get("plugin")) in TRUSTED_PRIVATE_PLUGINS and not self.owner_authorized():
+                    return self.json_response(403, {"ok": False, "error": "Owner access is required for private-network integration actions."})
                 result = integration_action(endpoint_id, block_id, str(body.get("action") or ""), body.get("payload") or {})
                 return self.json_response(200, {"ok": True, "result": result})
             except ValueError as exc:
@@ -5492,6 +5745,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 device_id = re.sub(r"[^A-Za-z0-9_-]+", "-", str((body or {}).get("deviceId") or "").strip())[:80]
                 if not device_id:
                     raise ValueError("deviceId is required")
+                mode = str(body.get("mode") or "browser").strip()[:40]
+                is_local = self.client_is_loopback()
+                if mode == "local" and not is_local:
+                    return self.json_response(403, {"ok": False, "error": "Only the local kiosk may report physical display state."})
                 width = max(0, min(20000, int((body or {}).get("width") or 0)))
                 height = max(0, min(20000, int((body or {}).get("height") or 0)))
                 viewport_width = max(0, min(20000, int((body or {}).get("viewportWidth") or width)))
@@ -5523,7 +5780,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     "fontProbeWidth": font_probe_width,
                     "fontProbeHeight": font_probe_height,
                     "fontName": str((body or {}).get("fontName") or "").strip()[:80],
-                    "mode": str((body or {}).get("mode") or "browser").strip()[:40],
+                    "mode": mode,
                     "version": str((body or {}).get("version") or "").strip()[:40],
                     "configSavedAt": max(0, int((body or {}).get("configSavedAt") or 0)),
                     "userAgent": str((body or {}).get("userAgent") or "").strip()[:220],
@@ -5546,9 +5803,22 @@ class DashboardHandler(BaseHTTPRequestHandler):
                         "cards": [{key: str(card.get(key) or "")[:128] for key in ("id", "quote", "show")}
                                   for card in cards[:32] if isinstance(card, dict)] if isinstance(cards, list) else [],
                     }
+                identity = self.headers.get("Cookie", "") if not is_local else ""
+                owner_key = hashlib.sha256(identity.encode("utf-8", "replace")).hexdigest()[:24]
+                state_key = endpoint_id + ":" + device_id if is_local else endpoint_id + ":remote:" + owner_key + ":" + device_id
                 with DEVICE_LOCK:
-                    DEVICE_STATE[endpoint_id + ":" + device_id] = row
-                if bool((body or {}).get("connectivityRecovered")):
+                    now = time.time()
+                    for key, old in list(DEVICE_STATE.items()):
+                        if now - float(old.get("lastSeen") or 0) > 7 * 86400:
+                            DEVICE_STATE.pop(key, None)
+                    if state_key not in DEVICE_STATE and len(DEVICE_STATE) >= MAX_DEVICE_ROWS:
+                        removable = [(key, old) for key, old in DEVICE_STATE.items() if old.get("mode") != "local"]
+                        if not removable:
+                            return self.json_response(503, {"ok": False, "error": "Display device capacity reached"})
+                        oldest = min(removable, key=lambda item: float(item[1].get("lastSeen") or 0))[0]
+                        DEVICE_STATE.pop(oldest, None)
+                    DEVICE_STATE[state_key] = row
+                if is_local and bool(body.get("connectivityRecovered")):
                     broker_release_transient_backoff()
                 pending_command = None
                 observed_saved_at = int(row.get("configSavedAt") or 0)
@@ -5616,6 +5886,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 if target_saved_at:
                     event_payload["targetSavedAt"] = target_saved_at
                 if action in {"preview-layout", "clear-layout-preview"}:
+                    if not self.client_is_loopback():
+                        return self.json_response(403, {"ok": False, "error": "Physical draft commands are local-only; save the remote layout to publish changes."})
                     preview_id = re.sub(r"[^A-Za-z0-9_-]+", "-", str((body or {}).get("previewId") or "").strip())[:96]
                     if not preview_id:
                         raise ValueError("previewId is required")
@@ -5683,6 +5955,19 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 endpoint_id = requested_endpoint(parsed)
                 if not endpoint_id:
                     raise ValueError("Unknown display endpoint")
+                if not self.owner_authorized():
+                    previous = load_endpoint_config_resilient(endpoint_id) or {}
+                    if (config.get("mediaFolders") or []) != (previous.get("mediaFolders") or []):
+                        return self.json_response(403, {"ok": False, "error": "Only an Owner may change local media folders."})
+                    previous_files = local_calendar_sources(previous)
+                    for target in local_calendar_sources(config) - previous_files:
+                        filename = target.removeprefix("/calendar-files/")
+                        if filename != Path(filename).name or not filename.startswith(endpoint_calendar_prefix(endpoint_id)):
+                            return self.json_response(403, {"ok": False, "error": "A locally imported calendar must belong to this display."})
+                    previous_private = private_integration_settings(previous)
+                    retained = {(row[0], row[1]): row[2] for row in map(json.loads, previous_private)}
+                    if private_integration_settings(config, retained) != previous_private:
+                        return self.json_response(403, {"ok": False, "error": "Only an Owner may add, remove or change private-network integration settings."})
                 self.atomic_write_json(endpoint_config_path(endpoint_id), config, endpoint_backup_path(endpoint_id))
                 with DEVICE_COMMAND_LOCK:
                     DEVICE_LAYOUT_PREVIEWS.pop(endpoint_id, None)
@@ -5791,10 +6076,17 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 if "BEGIN:VCALENDAR" not in content[:4096].upper():
                     raise ValueError("That file does not look like an iCalendar (.ics) file")
                 stem = re.sub(r"[^A-Za-z0-9._-]+", "-", Path(name).stem).strip(".-")[:60] or "calendar"
-                filename = f"{stem}-{secrets.token_hex(5)}.ics"
+                filename = f"{endpoint_calendar_prefix(requested_endpoint(parsed))}{stem}-{secrets.token_hex(8)}.ics"
                 target = CALENDAR_FILES_DIR / filename
-                target.write_text(content, encoding="utf-8")
-                os.chmod(target, 0o600)
+                encoded = content.encode("utf-8")
+                with CALENDAR_UPLOAD_LOCK:
+                    files = [item for item in CALENDAR_FILES_DIR.glob("*.ics") if item.is_file()]
+                    total = sum(item.stat().st_size for item in files)
+                    if len(files) >= MAX_CALENDAR_STORAGE_FILES or total + len(encoded) > MAX_CALENDAR_STORAGE_BYTES:
+                        return self.json_response(413, {"ok": False, "error": "Imported calendar storage is full. Ask an Owner to review older imported files."})
+                    with target.open("xb") as fh:
+                        fh.write(encoded)
+                    os.chmod(target, 0o600)
                 return self.json_response(200, {"ok": True, "url": f"/calendar-files/{filename}", "name": name})
             except ValueError as exc:
                 return self.json_response(400, {"ok": False, "error": str(exc)})
@@ -5849,12 +6141,14 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 return self.json_response(403, {"ok": False})
             return self.json_response(200, {"ok": True, "version": APP_VERSION})
         if parsed.path == "/pair":
+            if not LEGACY_PAIRING_ENABLED:
+                return self.text_response(403, "Reusable Owner pairing links are disabled. Open /connect and use a new one-time Owner device code.")
             if not self.client_network_allowed():
                 return self.text_response(403, "Remote management is limited to private/LAN/VPN clients by default.")
             token = self.pairing_token(parsed)
             if self.auth_rate_limited():
                 return self.text_response(429, "Too many failed remote access attempts. Try again shortly.")
-            if not token or not secrets.compare_digest(str(token), ACCESS_TOKEN):
+            if not token or not token.isascii() or not secrets.compare_digest(token, ACCESS_TOKEN):
                 self.note_auth_failure()
                 return self.text_response(403, "Invalid or expired legacy pairing link")
             session_token = create_remote_session(session_seconds=OWNER_DEVICE_SESSION_SECONDS, device_id=secrets.token_urlsafe(12), device_name="Legacy paired Owner browser", source="legacy-pair", user_agent=self.headers.get("User-Agent", ""))
@@ -5874,7 +6168,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             token = self.pairing_token(parsed)
             if self.auth_rate_limited():
                 return self.text_response(429, "Too many failed access attempts. Try again shortly.")
-            if not token or not secrets.compare_digest(str(token), endpoint["displayToken"]):
+            if not token or not token.isascii() or not secrets.compare_digest(token, endpoint["displayToken"]):
                 self.note_auth_failure()
                 return self.text_response(403, "Invalid or expired display link")
             display_session = create_display_session(endpoint_id)
@@ -6133,18 +6427,19 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 return self.json_response(404, {"ok": False, "error": "Unknown display endpoint"})
             config = load_endpoint_config_resilient(endpoint_id)
             outgoing = config if isinstance(config, dict) else None
-            if outgoing is not None and not self.authorized(parsed):
+            if outgoing is not None and not self.owner_authorized():
+                editable = self.authorized(parsed)
                 outgoing = json.loads(json.dumps(outgoing))
-                for calendar in outgoing.get("calendars") or []:
+                for calendar in outgoing.get("calendars") or [] if not editable else []:
                     if isinstance(calendar, dict):
                         calendar["configured"] = bool(calendar.get("url"))
                         calendar["url"] = ""
                 for block in outgoing.get("customBlocks") or []:
                     if not isinstance(block, dict) or not isinstance(block.get("config"), dict):
                         continue
-                    if block.get("type") == "integration":
+                    if block.get("type") == "integration" and (not editable or plugin_slug(block["config"].get("plugin")) in TRUSTED_PRIVATE_PLUGINS):
                         block["config"]["settings"] = {}
-                    if block.get("type") in {"rss", "json"}:
+                    if not editable and block.get("type") in {"rss", "json"}:
                         block["config"]["url"] = ""
             return self.json_response(200, {"ok": True, "endpoint": endpoint_id, "exists": isinstance(config, dict), "config": outgoing, "savedAt": (config or {}).get("_savedAt", 0) if isinstance(config, dict) else 0})
         if parsed.path == "/api/profiles":
@@ -6225,7 +6520,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     if self.serve_cached(cache_key, f"Google Photos HTTP {status}"):
                         return
                 return self.text_response(status, f"Google Photos pagination returned HTTP {status}")
-            content_type = response_headers.get("Content-Type", "text/plain; charset=utf-8")
+            content_type = "text/plain; charset=utf-8"
             self.save_cache(cache_key, data, content_type)
             self.bytes_response(200, data, content_type, {"X-LibreDisplay-Cache": "fresh"})
         except OverflowError:
@@ -6256,7 +6551,7 @@ if __name__ == "__main__":
                 probe.flush()
         except OSError as exc:
             raise SystemExit(f"LibreDisplay cannot write /data as UID {os.getuid()}, GID {os.getgid()}. Mount a writable data directory and grant that user access on the host. Keep /media read-only. {exc}") from exc
-    server = ThreadingHTTPServer((HOST, PORT), DashboardHandler)
+    server = BoundedDashboardServer((HOST, PORT), DashboardHandler)
     server.daemon_threads = True
     offer_container_owner_first_use()
     threading.Thread(target=automatic_release_checks, name="libredisplay-releases", daemon=True).start()

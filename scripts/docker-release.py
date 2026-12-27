@@ -21,6 +21,7 @@ API_URL = f"https://api.github.com/repos/{REPOSITORY}/releases?per_page=30"
 MAX_ARCHIVE_BYTES = 300 * 1024 * 1024
 MAX_MEMBER_BYTES = 150 * 1024 * 1024
 MAX_TOTAL_UNPACKED_BYTES = 700 * 1024 * 1024
+MAX_ARCHIVE_MEMBERS = 20000
 MANAGED_DIRS = ("app", "scripts", "tests", "assets", "docker")
 MANAGED_FILES = (
     ".dockerignore",
@@ -124,8 +125,28 @@ def github_json(url: str, user_agent: str):
             "X-GitHub-Api-Version": "2022-11-28",
         },
     )
-    with urllib.request.urlopen(request, timeout=20) as response:
+    with github_release_open(request, timeout=20) as response:
         return json.loads(response.read().decode("utf-8"))
+
+
+
+class GithubReleaseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        validate_release_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def validate_release_url(url):
+    parsed = urllib.parse.urlsplit(url)
+    hosts = {"github.com", "api.github.com", "codeload.github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"}
+    if (parsed.scheme != "https" or parsed.hostname not in hosts or parsed.port not in (None, 443)
+            or parsed.username is not None or parsed.password is not None):
+        raise ValueError("Release download must use an official GitHub HTTPS host")
+
+
+def github_release_open(request, timeout):
+    validate_release_url(request.full_url)
+    return urllib.request.build_opener(GithubReleaseRedirect()).open(request, timeout=timeout)
 
 
 def release_download(payload: dict, latest: str):
@@ -140,12 +161,15 @@ def release_download(payload: dict, latest: str):
             continue
         digest = str(asset.get("digest") or "").strip().lower()
         if digest and not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
-            digest = ""
+            raise ValueError("Invalid GitHub release asset digest")
+        expected_url = f"https://github.com/{REPOSITORY}/releases/download/{urllib.parse.quote(release_tag, safe='')}/{urllib.parse.quote(str(asset.get('name')), safe='')}"
+        if str(asset["browser_download_url"]) != expected_url:
+            raise ValueError("Release asset URL does not match the official repository")
         try:
             size = max(0, int(asset.get("size") or 0))
         except (TypeError, ValueError):
             size = 0
-        return str(asset["browser_download_url"]), digest, size, [tag_url, alternate_url]
+        return expected_url, digest, size, [tag_url, alternate_url]
     return tag_url, "", 0, [alternate_url]
 
 
@@ -153,7 +177,7 @@ def download(url: str, destination: Path, user_agent: str, expected_digest="", e
     request = urllib.request.Request(url, headers={"User-Agent": user_agent})
     total = 0
     hasher = hashlib.sha256()
-    with urllib.request.urlopen(request, timeout=45) as response, destination.open("wb") as output:
+    with github_release_open(request, timeout=45) as response, destination.open("wb") as output:
         while True:
             chunk = response.read(1024 * 1024)
             if not chunk:
@@ -175,17 +199,20 @@ def safe_extract(archive: Path, destination: Path):
     seen = set()
     total = 0
     with zipfile.ZipFile(archive) as bundle:
+        if not bundle.infolist() or len(bundle.infolist()) > MAX_ARCHIVE_MEMBERS:
+            raise ValueError("Invalid release archive member count")
         for info in bundle.infolist():
             raw = info.filename.replace("\\", "/")
             path = PurePosixPath(raw)
-            if not raw or raw.startswith("/") or ".." in path.parts:
+            if not raw or raw.startswith("/") or "\\" in info.filename or ".." in path.parts or not path.parts or ":" in path.parts[0]:
                 raise ValueError("Release archive contains an unsafe path")
-            if raw in seen:
+            normalized = path.as_posix()
+            if normalized in seen:
                 raise ValueError("Release archive contains duplicate entries")
-            seen.add(raw)
+            seen.add(normalized)
             mode = (info.external_attr >> 16) & 0xFFFF
-            if stat.S_ISLNK(mode):
-                raise ValueError("Release archive contains a symbolic link")
+            if stat.S_IFMT(mode) not in {0, stat.S_IFREG, stat.S_IFDIR}:
+                raise ValueError("Release archive contains a link or special file")
             if info.file_size > MAX_MEMBER_BYTES:
                 raise ValueError("Release archive contains an unexpectedly large file")
             total += info.file_size

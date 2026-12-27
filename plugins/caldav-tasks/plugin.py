@@ -146,8 +146,11 @@ def fetch(settings, context):
     )
     if status not in {200, 207}:
         raise RuntimeError(f"CalDAV server returned HTTP {status}")
+    xml_text = body.decode("utf-8-sig", "strict")
+    if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", xml_text, re.I):
+        raise ValueError("CalDAV response contains a disallowed XML declaration")
     try:
-        root = ET.fromstring(body)
+        root = ET.fromstring(xml_text)
     except ET.ParseError as exc:
         raise ValueError("CalDAV server returned invalid XML") from exc
     ns = {"d": "DAV:", "c": "urn:ietf:params:xml:ns:caldav"}

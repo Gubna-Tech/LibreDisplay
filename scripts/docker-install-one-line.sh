@@ -2,7 +2,7 @@
 set -eu
 umask 077
 
-VERSION="1.16.85"
+VERSION="1.16.86"
 REPO="Gubna-Tech/LibreDisplay"
 DEFAULT_IMAGE="ghcr.io/gubna-tech/libredisplay:v${VERSION}"
 DEFAULT_HOME="${HOME:-/tmp}/libredisplay-docker"
@@ -44,7 +44,7 @@ done
 
 TMP_COMPOSE="$INSTALL_DIR/.compose.yaml.tmp.$$"
 trap 'rm -f "$TMP_COMPOSE"' EXIT INT TERM HUP
-curl -fL --retry 3 --connect-timeout 10 --max-time 60 "$COMPOSE_URL" -o "$TMP_COMPOSE" \
+curl -fL --proto '=https' --proto-redir '=https' --max-filesize 1048576 --retry 3 --connect-timeout 10 --max-time 60 "$COMPOSE_URL" -o "$TMP_COMPOSE" \
   || fail "could not download the v${VERSION} Docker Compose YAML from GitHub."
 mv "$TMP_COMPOSE" "$INSTALL_DIR/compose.yaml"
 trap - EXIT INT TERM HUP
@@ -97,17 +97,46 @@ else
     fail "The requested custom image $IMAGE could not be pulled; source-build fallback only applies to the default image."
   fi
   printf 'The prebuilt image is unavailable. Attempting a local build from the pinned v%s release...\n' "$VERSION" >&2
-  command -v tar >/dev/null 2>&1 || fail "tar is required for source-build fallback."
+  command -v python3 >/dev/null 2>&1 || fail "Python 3 is required to safely validate the source-build fallback."
   SOURCE_URL="https://github.com/${REPO}/archive/refs/tags/v${VERSION}.tar.gz"
   SOURCE_ARCHIVE="$INSTALL_DIR/.source.tar.gz.tmp.$$"
-  SOURCE_STAGE="$INSTALL_DIR/.source.tmp.$$"
+  SOURCE_STAGE=$(mktemp -d "$INSTALL_DIR/.source.tmp.XXXXXX")
   trap 'rm -f "$SOURCE_ARCHIVE"; rm -rf "$SOURCE_STAGE"' EXIT INT TERM HUP
-  mkdir -p "$SOURCE_STAGE"
-  curl -fL --retry 3 --connect-timeout 10 --max-time 180 "$SOURCE_URL" -o "$SOURCE_ARCHIVE" \
+  curl -fL --proto '=https' --proto-redir '=https' --max-filesize 314572800 --retry 3 --connect-timeout 10 --max-time 180 "$SOURCE_URL" -o "$SOURCE_ARCHIVE" \
     || fail "The v${VERSION} source release is not downloadable. Publish the matching GitHub tag before offering Docker installation."
-  tar -tzf "$SOURCE_ARCHIVE" >/dev/null || fail "The downloaded source archive is invalid."
-  tar -xzf "$SOURCE_ARCHIVE" -C "$SOURCE_STAGE" --strip-components=1 \
-    || fail "The downloaded source release could not be extracted."
+  python3 - "$SOURCE_ARCHIVE" "$SOURCE_STAGE" "$VERSION" <<'PYTHON_TAR'
+import os, shutil, sys, tarfile
+from pathlib import Path, PurePosixPath
+
+archive, destination, version = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+if archive.stat().st_size > 300 * 1024 * 1024:
+    raise SystemExit("Source archive exceeds the download limit")
+seen = set()
+total = 0
+with tarfile.open(archive, "r:gz") as bundle:
+    for index, member in enumerate(bundle):
+        raw = member.name
+        path = PurePosixPath(raw)
+        if (index >= 20000 or not path.parts or path.is_absolute() or ".." in path.parts
+                or "\\" in raw or path.parts[0] != "LibreDisplay-" + version
+                or not (member.isdir() or member.isfile())):
+            raise SystemExit("Invalid source archive member")
+        normalized = path.as_posix()
+        if normalized in seen:
+            raise SystemExit("Duplicate source archive member")
+        seen.add(normalized)
+        total += member.size
+        if member.size < 0 or member.size > 150 * 1024 * 1024 or total > 700 * 1024 * 1024:
+            raise SystemExit("Source archive exceeds unpacked size limits")
+        target = destination.joinpath(*path.parts[1:])
+        if member.isdir():
+            target.mkdir(parents=True, exist_ok=True)
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with bundle.extractfile(member) as source, target.open("xb") as output:
+                shutil.copyfileobj(source, output)
+            os.chmod(target, 0o755 if member.mode & 0o111 else 0o644)
+PYTHON_TAR
   [ -f "$SOURCE_STAGE/VERSION" ] && [ "$(tr -d '\r\n' < "$SOURCE_STAGE/VERSION")" = "$VERSION" ] \
     || fail "The source release version does not match v${VERSION}."
   for required in docker/Dockerfile docker/docker-compose.yml app/dashboard_server.py app/dashboard.html plugins/_shared.py; do

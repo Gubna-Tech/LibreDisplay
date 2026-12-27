@@ -2,7 +2,7 @@
 set -eu
 umask 077
 
-VERSION="1.16.85"
+VERSION="1.16.86"
 REPOSITORY="Gubna-Tech/LibreDisplay"
 INSTALL_DIR="$HOME/libredisplay"
 TMP_ROOT=""
@@ -42,10 +42,10 @@ SOURCE_KIND="asset"
 printf '\nLibreDisplay %s one-command installer\n' "$VERSION"
 printf '========================================\n'
 printf 'Downloading the pinned v%s release from GitHub...\n' "$VERSION"
-if ! curl --fail --location --silent --show-error --retry 3 --retry-delay 2 --proto '=https' --tlsv1.2 "$ASSET_URL" -o "$ARCHIVE"; then
+if ! curl --fail --location --silent --show-error --retry 3 --retry-delay 2 --proto '=https' --proto-redir '=https' --tlsv1.2 --max-filesize 314572800 --max-time 180 "$ASSET_URL" -o "$ARCHIVE"; then
   printf 'Versioned release asset was unavailable; falling back to the GitHub tag archive...\n'
   SOURCE_KIND="tag"
-  curl --fail --location --silent --show-error --retry 3 --retry-delay 2 --proto '=https' --tlsv1.2 "$TAG_URL" -o "$ARCHIVE"
+  curl --fail --location --silent --show-error --retry 3 --retry-delay 2 --proto '=https' --proto-redir '=https' --tlsv1.2 --max-filesize 314572800 --max-time 180 "$TAG_URL" -o "$ARCHIVE"
 fi
 
 if [ "$SOURCE_KIND" = "asset" ]; then
@@ -114,15 +114,15 @@ with zipfile.ZipFile(archive) as zf:
     for item in members:
         name=item.filename.replace('\\','/')
         path=PurePosixPath(name)
-        if not name or path.is_absolute() or '..' in path.parts:
+        if not name or path.is_absolute() or '\\' in item.filename or '..' in path.parts or not path.parts or ':' in path.parts[0]:
             raise SystemExit(f'Unsafe archive path: {name}')
         normalized=path.as_posix()
         if normalized in seen:
             raise SystemExit(f'Duplicate archive entry: {normalized}')
         seen.add(normalized)
         mode=(item.external_attr >> 16) & 0xFFFF
-        if stat.S_ISLNK(mode):
-            raise SystemExit(f'Refusing symbolic link in release archive: {normalized}')
+        if stat.S_IFMT(mode) not in {0,stat.S_IFREG,stat.S_IFDIR}:
+            raise SystemExit(f'Refusing link or special file in release archive: {normalized}')
         if item.file_size > MAX_MEMBER_BYTES:
             raise SystemExit(f'Release archive member is unexpectedly large: {normalized}')
         total += item.file_size
