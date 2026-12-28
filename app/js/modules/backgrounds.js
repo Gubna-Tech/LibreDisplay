@@ -661,7 +661,7 @@ async function revealBackgroundLayer(layer,remoteUrl){
     }else{
       layer.style.zIndex='1';if(active&&active!==layer)active.style.zIndex='0';layer.classList.remove('show','ld-bg-retired','ld-bg-prepared','ld-bg-prewarming','ld-bg-prewarmed','ld-bg-retiring');layer.classList.add('ld-bg-transitioning');await nextAnimationFrame();layer.classList.add('show');await waitForBackgroundLayerVisible(layer);if(active&&active!==layer){active.classList.add('ld-bg-retired');active.classList.remove('show');await nextAnimationFrame();deferBackgroundLayerCleanup(active);}layer.classList.remove('ld-bg-transitioning');
     }
-    configApi.bgActiveLayerId=layer.id;configApi.bgLastUrl=remoteUrl;LibreDisplayRuntime.getModule("remote")?.scheduleDisplayHeartbeat?.(150);rememberLastBackground(remoteUrl);stopBackgroundRecovery();refreshBackgroundResolutionStatus();return true;
+    configApi.bgActiveLayerId=layer.id;configApi.bgLastUrl=remoteUrl;LibreDisplayRuntime.getModule("remote")?.scheduleDisplayHeartbeat?.(150,{sceneOnly:true});rememberLastBackground(remoteUrl);stopBackgroundRecovery();refreshBackgroundResolutionStatus();return true;
   }finally{const elapsed=performance.now()-transitionStarted;backgroundRuntime.transitions++;backgroundRuntime.lastTransitionMs=Number(elapsed.toFixed(1));backgroundRuntime.maxTransitionMs=Math.max(backgroundRuntime.maxTransitionMs,backgroundRuntime.lastTransitionMs);backgroundRuntimeEvent('transition-end',{ms:backgroundRuntime.lastTransitionMs});}
 }
 let kioskBackgroundUntil=0;

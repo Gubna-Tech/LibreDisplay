@@ -316,7 +316,8 @@ async function pollServerConfig(options={}){
 }
 let liveEventSource=null,heartbeatTimer=null,heartbeatResizeTimer=null;
 let physicalDisplayBenchmarkState=null;
-let heartbeatMetricsCache=null,heartbeatMetricsDirty=true,heartbeatPerformanceCache=null,heartbeatPerformanceCacheAt=0,heartbeatPerformanceRefreshPending=false;
+let heartbeatMetricsCache=null,heartbeatMetricsDirty=true,heartbeatPerformanceCache=null,heartbeatPerformanceCacheAt=0,heartbeatPerformanceRefreshPending=false,heartbeatGeometryCache=null,heartbeatGeometryKey='',heartbeatGeometryAt=0,heartbeatQueuedFull=false;
+const heartbeatWork={geometryCaptures:0,geometryReuses:0,lastGeometryMs:0,maxGeometryMs:0,lightweightSends:0,fullSends:0};
 const HEARTBEAT_PERFORMANCE_CACHE_MS=60000;
 const PHYSICAL_FIT_BLOCKS={calendar:'#top-strip',current:'.wx-main',clock:'#clock-block',details:'.wx-details',daily:'#wx-forecast',hourly:'#wx-hourly-block'};
 function capturePhysicalFitMetrics(){
@@ -336,7 +337,7 @@ function capturePhysicalFitMetrics(){
 }
 let physicalFitHeartbeatTimer=null,physicalFitObservedSignature='',physicalFitObservedAt=0,physicalFitSentSignature='';
 function pollPhysicalFitHeartbeat(){
-  if(!bootstrapApi.LOCAL_CLIENT_MODE)return;
+  if(!bootstrapApi.LOCAL_CLIENT_MODE||!document.body.classList.contains('custom-layout'))return;
   const layout=LibreDisplayRuntime.getModule('layout'),state=layout?.builtInLayoutAutoFitSnapshot?.();
   if(state&&(state.suspended||state.processing||state.deferredPending||state.idlePending||state.pending?.length))return;
   const fit=capturePhysicalFitMetrics();
@@ -458,7 +459,14 @@ function applyKioskScene(scene){
     if(card)node.ldApplyScene?.(card);
   }
 }
-async function sendDisplayHeartbeat(connectivityRecovered=false,options={}){if(!bootstrapApi.READ_ONLY_DISPLAY_MODE&&!bootstrapApi.LOCAL_CLIENT_MODE)return;try{const force=options?.full===true,m=displayViewportMetrics(force),frontendPerformance={...heartbeatPerformanceSnapshot(force),connectivity:connectivitySnapshot()};const response=await resilientFetch(serverPath('/api/device-heartbeat'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({deviceId:displayDeviceId(),...m,mode:bootstrapApi.READ_ONLY_DISPLAY_MODE?'viewer':(bootstrapApi.LOCAL_CLIENT_MODE?'local':'admin'),version:bootstrapApi.DASHBOARD_BUILD,userAgent:navigator.userAgent,configSavedAt:Number(cfg?._savedAt||0),frontendPerformance,providerCache:staleCacheSnapshot(),displayPerformanceBenchmark:bootstrapApi.LOCAL_CLIENT_MODE?physicalDisplayBenchmarkState:undefined,layoutPreviewId:bootstrapApi.LOCAL_CLIENT_MODE?physicalLayoutPreviewId:'',liveScene:bootstrapApi.LOCAL_CLIENT_MODE?kioskScene():undefined,layoutRenderSnapshot:bootstrapApi.LOCAL_CLIENT_MODE?captureLayoutRenderSnapshot(physicalLayoutPreviewId||'physical-live',physicalLayoutPreviewRevision):undefined,layoutFitMetrics:bootstrapApi.LOCAL_CLIENT_MODE?capturePhysicalFitMetrics():undefined,connectivityRecovered:!!connectivityRecovered}),cache:'no-store'},{timeoutMs:5000,retry:false});if(response.ok&&bootstrapApi.LOCAL_CLIENT_MODE){const payload=await response.json().catch(()=>({}));dispatchPendingPhysicalDisplayCommand(payload?.pendingCommand);}}catch(e){}}
+function heartbeatLayoutSnapshot(force,metrics,fit){
+  const key=JSON.stringify([Number(cfg?._savedAt)||0,metrics.layoutWidth,metrics.layoutHeight,metrics.dpr,metrics.fontName,physicalLayoutPreviewId,physicalLayoutPreviewRevision,fit?.values||{}]);
+  if(!force&&heartbeatGeometryCache&&key===heartbeatGeometryKey&&Date.now()-heartbeatGeometryAt<120000){heartbeatWork.geometryReuses++;return heartbeatGeometryCache;}
+  const started=performance.now(),snapshot=captureLayoutRenderSnapshot(physicalLayoutPreviewId||'physical-live',physicalLayoutPreviewRevision);
+  heartbeatWork.geometryCaptures++;heartbeatWork.lastGeometryMs=+(performance.now()-started).toFixed(1);heartbeatWork.maxGeometryMs=Math.max(heartbeatWork.maxGeometryMs,heartbeatWork.lastGeometryMs);
+  heartbeatGeometryCache=snapshot;heartbeatGeometryAt=Date.now();heartbeatGeometryKey=key;return snapshot;
+}
+async function sendDisplayHeartbeat(connectivityRecovered=false,options={}){if(!bootstrapApi.READ_ONLY_DISPLAY_MODE&&!bootstrapApi.LOCAL_CLIENT_MODE)return;try{const force=options?.full===true,started=performance.now(),m=displayViewportMetrics(force),local=bootstrapApi.LOCAL_CLIENT_MODE,fit=local?capturePhysicalFitMetrics():undefined,geometry=local?heartbeatLayoutSnapshot(force||!!physicalLayoutPreviewId,m,fit):undefined;heartbeatWork[force?'fullSends':'lightweightSends']++;const frontendPerformance={...heartbeatPerformanceSnapshot(force),...(force?{}:{animation:LibreDisplayRuntime.getModule('performance').animationPerformanceSnapshot(),frameContinuity:LibreDisplayRuntime.getModule('performance').frameContinuitySnapshot()}),heartbeatWork:{...heartbeatWork},connectivity:connectivitySnapshot()};const body=JSON.stringify({deviceId:displayDeviceId(),...m,mode:bootstrapApi.READ_ONLY_DISPLAY_MODE?'viewer':(bootstrapApi.LOCAL_CLIENT_MODE?'local':'admin'),version:bootstrapApi.DASHBOARD_BUILD,userAgent:navigator.userAgent,configSavedAt:Number(cfg?._savedAt||0),frontendPerformance,providerCache:staleCacheSnapshot(),displayPerformanceBenchmark:bootstrapApi.LOCAL_CLIENT_MODE?physicalDisplayBenchmarkState:undefined,layoutPreviewId:bootstrapApi.LOCAL_CLIENT_MODE?physicalLayoutPreviewId:'',liveScene:bootstrapApi.LOCAL_CLIENT_MODE?kioskScene():undefined,layoutRenderSnapshot:geometry,layoutFitMetrics:fit,connectivityRecovered:!!connectivityRecovered});LibreDisplayRuntime.getModule('performance').recordFrameWork('heartbeat-prepare',started);const response=await resilientFetch(serverPath('/api/device-heartbeat'),{method:'POST',headers:{'Content-Type':'application/json'},body,cache:'no-store'},{timeoutMs:5000,retry:false});if(response.ok&&bootstrapApi.LOCAL_CLIENT_MODE){const payload=await response.json().catch(()=>({}));dispatchPendingPhysicalDisplayCommand(payload?.pendingCommand);}}catch(e){}}
 function parseDisplayBenchmarkEvent(event){try{return JSON.parse(String(event?.data||'{}'))||{};}catch{return {};}}
 async function runPhysicalDisplayBenchmarkRequest(event){
   if(!bootstrapApi.LOCAL_CLIENT_MODE)return;
@@ -474,7 +482,7 @@ async function runPhysicalDisplayBenchmarkRequest(event){
   }
   await sendDisplayHeartbeat(false,{full:true});
 }
-function scheduleDisplayHeartbeat(delay=100){if(!bootstrapApi.READ_ONLY_DISPLAY_MODE&&!bootstrapApi.LOCAL_CLIENT_MODE)return;heartbeatMetricsDirty=true;if(heartbeatResizeTimer)clearTimeout(heartbeatResizeTimer);heartbeatResizeTimer=setTimeout(()=>{heartbeatResizeTimer=null;LibreDisplayRuntime.getModule('performance').runExclusiveTask('display-heartbeat',()=>sendDisplayHeartbeat(false,{full:true}));},Math.max(0,delay));}
+function scheduleDisplayHeartbeat(delay=100,options={}){if(!bootstrapApi.READ_ONLY_DISPLAY_MODE&&!bootstrapApi.LOCAL_CLIENT_MODE)return;const full=options.sceneOnly!==true;if(full){heartbeatMetricsDirty=true;heartbeatQueuedFull=true;}if(heartbeatResizeTimer)clearTimeout(heartbeatResizeTimer);heartbeatResizeTimer=setTimeout(()=>{heartbeatResizeTimer=null;LibreDisplayRuntime.getModule('performance').runExclusiveTask('display-heartbeat',()=>{const force=heartbeatQueuedFull;heartbeatQueuedFull=false;return sendDisplayHeartbeat(false,{full:force});},true);},Math.max(0,delay));}
 function bindDisplayViewportHeartbeat(){
   if(window.__ldViewportHeartbeatBound)return;window.__ldViewportHeartbeatBound=true;
   window.addEventListener('resize',()=>scheduleDisplayHeartbeat(80),{passive:true});
@@ -807,7 +815,7 @@ async function refreshNativeOwnerLiveViewport(){
   ownerLiveViewportBusy=true;
   try{
     const layout=LibreDisplayRuntime.getModule('layout');
-    const row=layout.bestLayoutTargetDevice(await layout.readDisplayDevices());
+    const row=layout.bestLayoutTargetDevice(await layout.readDisplayDevices(true));
     const target=layout.targetViewportFromDevice(row);
     if(document.body.classList.contains('remote-layout-live-edit')||physicalArrangeReference)return;
     if(!target?.physical||!target.online||!target.deviceId){
@@ -882,18 +890,22 @@ function clearPhysicalParityArrangeFrame(){
   frame.contentWindow.postMessage({type:'libredisplay-physical-fit-clear-v1',endpoint:bootstrapApi.ACTIVE_ENDPOINT,sentAt:Date.now()},location.origin);
 }
 let physicalParityLastAt=0,physicalParityPending=null,physicalParityReplayTimer=null,physicalParityReplayGeneration=0;
+let physicalFontMatchCache=null,physicalFontGeneration=0;
+document.fonts?.addEventListener?.('loadingdone',()=>{physicalFontGeneration++;physicalFontMatchCache=null;});
 function applyPhysicalFontMatch(payload){
   const app=document.getElementById('app'),appearance=LibreDisplayRuntime.getModule('appearance');
   if(!app||!appearance?.measureDashboardFontProbe)return;
   const requested=String(payload.fontName||'Inter'),source=String(cfg?.fontFamily||'Inter');
   if(requested!==source){
-    app.style.removeProperty('font-family');
+    physicalFontMatchCache=null;app.style.removeProperty('font-family');
     document.getElementById('alert-zone')?.style.removeProperty('font-family');
     window.__ldLastPhysicalParityFont='';
     return;
   }
   const pw=Number(payload.fontProbeWidth),ph=Number(payload.fontProbeHeight);
   if(!(pw>50&&ph>1))return;
+  const key=JSON.stringify([source,requested,pw,ph,physicalFontGeneration]),alerts=document.getElementById('alert-zone');
+  if(physicalFontMatchCache?.key===key&&physicalFontMatchCache.app===app){const css=physicalFontMatchCache.css;if(app.style.fontFamily!==css)app.style.fontFamily=css;if(alerts&&alerts.style.fontFamily!==css)alerts.style.fontFamily=css;return;}
   const families=source==='Inter'?['Inter','Noto Sans','DejaVu Sans','Liberation Sans','system']:
     source==='Noto Sans'?['Noto Sans','DejaVu Sans','Liberation Sans','system']:
     source==='DejaVu Sans'?['DejaVu Sans','Liberation Sans','system']:
@@ -910,8 +922,8 @@ function applyPhysicalFontMatch(payload){
   const original=errors.find(x=>x.family===source)||errors[0],best=errors[0];
   const accepted=best.score<.045&&best.score+0.008<original.score?best:original;
   const css=appearance.fontCssValue(accepted.family);
-  app.style.fontFamily=css;
-  const alerts=document.getElementById('alert-zone');if(alerts)alerts.style.fontFamily=css;
+  if(app.style.fontFamily!==css)app.style.fontFamily=css;
+  if(alerts&&alerts.style.fontFamily!==css)alerts.style.fontFamily=css;physicalFontMatchCache={key,app,css:app.style.fontFamily};
   window.__ldPhysicalParityFont={requested,chosen:accepted.family,piWidth:pw,piHeight:ph,remoteWidth:appearance.measureDashboardFontProbe(accepted.family).width,error:accepted.score,candidates:errors};
   if(accepted.family!==window.__ldLastPhysicalParityFont){
     window.__ldLastPhysicalParityFont=accepted.family;
@@ -928,8 +940,8 @@ function applyPendingPhysicalParity(){
   for(const [key,selector] of Object.entries(PHYSICAL_FIT_BLOCKS)){
     const el=document.querySelector(selector);if(!el)continue;
     const fit=Number(data.values?.[key]);
-    if(document.body.classList.contains('custom-layout')&&Number.isFinite(fit)&&fit>=.15&&fit<=1)el.style.setProperty('--ld-physical-fit-'+key,fit.toFixed(4));
-    else el.style.removeProperty('--ld-physical-fit-'+key);
+    const name='--ld-physical-fit-'+key,current=el.style.getPropertyValue(name),value=document.body.classList.contains('custom-layout')&&Number.isFinite(fit)&&fit>=.15&&fit<=1?fit.toFixed(4):'';
+    if(current!==value){if(value)el.style.setProperty(name,value);else el.style.removeProperty(name);}
   }
   applyPhysicalFontMatch(data);
   physicalParityLastAt=Date.now();

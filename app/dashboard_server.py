@@ -197,6 +197,8 @@ OUTBOUND_HEALTH = {
 }
 DEVICE_LOCK = threading.Lock()
 DEVICE_STATE = {}
+KIOSK_RECORD_CACHE_LOCK = threading.Lock()
+KIOSK_RECORD_CACHE = {"identity": None, "value": {}}
 MAX_DEVICE_ROWS = 256
 MAX_EVENT_SUBSCRIBERS = 24
 DEVICE_COMMAND_LOCK = threading.Lock()
@@ -1150,7 +1152,7 @@ def queue_device_command(endpoint_id, action, payload=None):
     command = {
         "action": str(action or "")[:40],
         "requestedAt": now,
-        "expiresAt": now + DEVICE_COMMAND_TTL_SECONDS,
+        "expiresAt": now + (300 if action == "performance-benchmark" else DEVICE_COMMAND_TTL_SECONDS),
     }
     if isinstance(payload, dict):
         for key in ("requestId", "requestedAt", "targetSavedAt"):
@@ -3108,6 +3110,10 @@ def normalize_frontend_performance(value):
     heap = value.get("heap") if isinstance(value.get("heap"), dict) else {}
     connectivity = value.get("connectivity") if isinstance(value.get("connectivity"), dict) else {}
     maintenance_tasks = value.get("maintenanceTasks") if isinstance(value.get("maintenanceTasks"), list) else []
+    continuity = value.get("frameContinuity") if isinstance(value.get("frameContinuity"), dict) else {}
+    heartbeat_work = value.get("heartbeatWork") if isinstance(value.get("heartbeatWork"), dict) else {}
+    def telemetry_name(raw, limit=80):
+        return re.sub(r"[^a-zA-Z0-9_$.: -]+", "", str(raw or ""))[:limit]
     payload = {
         "cores": bounded_int(value.get("cores"), 0, 256),
         "memoryGB": bounded_float(value.get("memoryGB"), 0, 1024, 2),
@@ -3138,12 +3144,42 @@ def normalize_frontend_performance(value):
                 "lastAt": bounded_int(frame_stalls.get("lastAt"), 0, 10**15),
                 "recent10s": bounded_int(frame_stalls.get("recent10s"), 0, 100000),
                 "recent": [
-                    {"ms": bounded_float(row.get("ms"), 0, 10**9, 1), "ageMs": bounded_int(row.get("ageMs"), 0, 10**9)}
+                    {"ms": bounded_float(row.get("ms"), 0, 10**9, 1), "ageMs": bounded_int(row.get("ageMs"), 0, 10**9), "atEpochMs": bounded_int(row.get("atEpochMs"), 0, 10**15), "maintenanceTask": telemetry_name(row.get("maintenanceTask"))}
                     for row in (frame_stalls.get("recent") if isinstance(frame_stalls.get("recent"), list) else [])[-8:]
                     if isinstance(row, dict)
                 ],
             } if frame_stalls else {},
         } if animation else {},
+        "frameContinuity": {
+            **{key: bounded_int(continuity.get(key), 0, 10**12) for key in (
+                "sampleMs", "sampleCount", "over80", "over150", "over250", "lifetimeVisibleMs",
+                "lifetimeOver80", "lifetimeOver150", "lifetimeOver250", "longFrameCount", "longFrameBlockingMs")},
+            **{key: bounded_float(continuity.get(key), 0, 10**9, 1) for key in ("p95Ms", "p99Ms", "maxMs", "longFrameMaxMs")},
+            "longFrameSupported": bool(continuity.get("longFrameSupported")),
+            "recentLongFrames": [
+                {
+                    **{key: bounded_float(row.get(key), 0, 10**12, 1) for key in ("startTimeMs", "durationMs", "blockingMs", "renderTailMs")},
+                    "scripts": [
+                        {"functionName": telemetry_name(script.get("functionName")),
+                         "durationMs": bounded_float(script.get("durationMs"), 0, 10**9, 1),
+                         "forcedStyleMs": bounded_float(script.get("forcedStyleMs"), 0, 10**9, 1)}
+                        for script in (row.get("scripts") if isinstance(row.get("scripts"), list) else [])[:3]
+                        if isinstance(script, dict)]
+                } for row in (continuity.get("recentLongFrames") if isinstance(continuity.get("recentLongFrames"), list) else [])[-12:]
+                if isinstance(row, dict)
+            ],
+            "recentWork": [
+                {"name": telemetry_name(row.get("name"), 48),
+                 "startTimeMs": bounded_float(row.get("startTimeMs"), 0, 10**12, 1),
+                 "durationMs": bounded_float(row.get("durationMs"), 0, 10**9, 1)}
+                for row in (continuity.get("recentWork") if isinstance(continuity.get("recentWork"), list) else [])[-16:]
+                if isinstance(row, dict)
+            ],
+        } if continuity else {},
+        "heartbeatWork": {
+            **{key: bounded_int(heartbeat_work.get(key), 0, 10**9) for key in ("geometryCaptures", "geometryReuses", "lightweightSends", "fullSends")},
+            **{key: bounded_float(heartbeat_work.get(key), 0, 10**9, 1) for key in ("lastGeometryMs", "maxGeometryMs")},
+        } if heartbeat_work else {},
         "animationWorkload": {
             "totalAnimations": bounded_int(workload.get("totalAnimations"), 0, 10000),
             "birds": bounded_int(workload.get("birds"), 0, 10000),
@@ -3188,6 +3224,10 @@ def normalize_frontend_performance(value):
             "vectorNodes": bounded_int(atmosphere.get("vectorNodes"), 0, 100000),
             "activeActors": bounded_int(atmosphere.get("activeActors"), 0, 1000),
             "activeImages": bounded_int(atmosphere.get("activeImages"), 0, 1000),
+            "activeRasterImages": bounded_int(atmosphere.get("activeRasterImages"), 0, 10000),
+            "activeRasterPixels": bounded_int(atmosphere.get("activeRasterPixels"), 0, 12 * 1024 * 1024),
+            "rasterSwaps": bounded_int(atmosphere.get("rasterSwaps"), 0, 10**9),
+            "rasterFailures": bounded_int(atmosphere.get("rasterFailures"), 0, 10**9),
             "cacheEntries": bounded_int(atmosphere.get("cacheEntries"), 0, 16),
             "spriteCacheEntries": bounded_int(atmosphere.get("spriteCacheEntries"), 0, 256),
             "spriteCacheBytes": bounded_int(atmosphere.get("spriteCacheBytes"), 0, 8*1024*1024),
@@ -5409,7 +5449,20 @@ class DashboardHandler(BaseHTTPRequestHandler):
         except Exception:
             return self.text_response(500, "Could not read plugin client script")
 
-    def device_payload(self, include_scene=False):
+    def device_persisted_kiosk(self):
+        try:
+            path = Path(KIOSK_HEARTBEAT_PATH)
+            st = path.stat()
+            identity = (str(path), st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size)
+        except OSError:
+            return {}
+        with KIOSK_RECORD_CACHE_LOCK:
+            if KIOSK_RECORD_CACHE["identity"] != identity:
+                value = load_json_path(path, {})
+                KIOSK_RECORD_CACHE.update(identity=identity, value=value if isinstance(value, dict) else {})
+            return dict(KIOSK_RECORD_CACHE["value"])
+
+    def device_payload(self, include_scene=False, view=""):
         now = time.time()
         with DEVICE_LOCK:
             rows = []
@@ -5424,7 +5477,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 item["online"] = age < 75
                 item["ageSeconds"] = int(age)
                 rows.append(item)
-        kiosk = load_json_path(KIOSK_HEARTBEAT_PATH, {})
+        kiosk = self.device_persisted_kiosk()
         if isinstance(kiosk, dict) and float(kiosk.get("lastSeen") or 0) > 0:
             endpoint_id = endpoint_slug(kiosk.get("endpoint") or "main")
             device_id = str(kiosk.get("deviceId") or "physical-kiosk")[:80]
@@ -5444,6 +5497,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 item["height"] = int(item.get("layoutHeight") or item.get("viewportHeight") or item.get("height") or 0)
                 rows.append(item)
         rows.sort(key=lambda r: (str(r.get("endpoint")), 0 if str(r.get("mode")) == "local" else 1, str(r.get("name") or r.get("deviceId"))))
+        if view == "live":
+            for row in rows:
+                for key in ("frontendPerformance", "providerCache", "displayPerformanceBenchmark", "layoutRenderSnapshot", "userAgent"):
+                    row.pop(key, None)
+        elif view == "benchmark":
+            keys = {"endpoint", "deviceId", "mode", "online", "ageSeconds", "displayPerformanceBenchmark"}
+            rows = [{key: value for key, value in row.items() if key in keys} for row in rows]
         return rows
 
     def do_OPTIONS(self):
@@ -6412,7 +6472,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if not self.require_authorized(parsed):
                 return
             principal = self.session_principal()
-            rows = [x for x in self.device_payload(include_scene=self.owner_authorized()) if principal_allows_endpoint(principal, x.get("endpoint") or "main", write=False)]
+            rows = [x for x in self.device_payload(include_scene=self.owner_authorized(), view=parse_qs(parsed.query).get("view", [""])[0]) if principal_allows_endpoint(principal, x.get("endpoint") or "main", write=False)]
             return self.json_response(200, {"ok": True, "devices": rows})
         if parsed.path == "/api/broker/status":
             if not self.require_owner():

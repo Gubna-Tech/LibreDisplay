@@ -4742,7 +4742,9 @@ html.ld-bench-no-canvas #weather-effects-overlay .weather-fx-sparse-crystals{dis
 html.ld-bench-minimal :is(#app,#cog,#weather-effects-overlay,#bg,#bg-next),html.ld-bench-no-overlay #weather-effects-overlay,html.ld-bench-no-background :is(#bg,#bg-next){display:none!important}
 html.ld-bench-no-fog #weather-effects-overlay.weather-fx-fog::before,html.ld-bench-no-fog #weather-effects-overlay :is(.weather-fx-fog-bank,.weather-fx-fog-horizon,.weather-fx-fog .weather-fx-primary){display:none!important}
 html.ld-bench-no-fog #weather-effects-overlay.weather-fx-fog.show{background:none!important}
-html.ld-pi4-device #weather-effects-overlay.weather-fx-fog .weather-fx-pi-single-motion :is(.weather-fx-bird-wing-far,.weather-fx-bird-wing-near){will-change:transform!important;backface-visibility:hidden!important}
+html.ld-pi4-device #weather-effects-overlay .weather-fx-pi-single-motion :is(.weather-fx-bird-wing-far,.weather-fx-bird-wing-near){will-change:transform!important;backface-visibility:hidden!important}
 html.ld-bench-no-canvas #weather-effects-overlay :is(.weather-fx-pi-canvas,.weather-fx-pi-cloud-canvas){display:none!important}
 html.ld-bench-no-illustration #weather-effects-overlay .at-frame,html.ld-bench-no-dashboard-ui :is(#app,#cog){display:none!important}
 html.ld-bench-pause-css-motion :is(#weather-effects-overlay,#bg,#bg-next)::before,html.ld-bench-pause-css-motion :is(#weather-effects-overlay,#bg,#bg-next)::after{animation-play-state:paused!important;transition:none!important}
+
+html.ld-pi4-device #weather-effects-overlay .at-bounded-motion{overflow:hidden;contain:paint;will-change:transform,opacity!important}

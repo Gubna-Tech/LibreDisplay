@@ -484,21 +484,79 @@ function createAtmosphere(){
     atlasCache.set(key,plan);while(atlasCache.size>4)atlasCache.delete(atlasCache.keys().next().value);
     return plan;
   }
+  function rasterSpriteSize(sprite,scale){
+    const w=Math.ceil(sprite.w*Math.max(1,scale)),h=Math.ceil(sprite.h*Math.max(1,scale));
+    return w>0&&h>0&&w<=4096&&h<=4096&&w*h<=4*1024*1024?{w,h,pixels:w*h}:null;
+  }
+  function rasterSourceAtSize(sprite,w,h){
+    const markup=decodeURIComponent(sprite.url.slice(sprite.url.indexOf(',')+1));
+    return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(markup.replace(/^(<svg[^>]*? width=")\d+("[^>]*? height=")\d+(")/,(_match,a,b,c)=>a+w+b+h+c));
+  }
+  function rasterIdle(){
+    return new Promise(resolve=>{if(typeof requestIdleCallback==='function')requestIdleCallback(resolve,{timeout:1200});else setTimeout(resolve,32);});
+  }
+  async function makeRasterTexture(sprite,size,valid){
+    const source=document.createElement('img');source.decoding='async';source.src=rasterSourceAtSize(sprite,size.w,size.h);await source.decode();
+    await rasterIdle();if(!valid())return null;
+    const begin=performance.now(),canvas=document.createElement('canvas');canvas.width=size.w;canvas.height=size.h;
+    try{
+      const ctx=canvas.getContext('2d',{alpha:true});if(!ctx)return null;
+      ctx.drawImage(source,0,0,size.w,size.h);
+      const blobPromise=new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+      LibreDisplayRuntime.getModule('performance')?.recordFrameWork?.('fog-texture-paint',begin);
+      const blob=await blobPromise;return blob&&valid()?URL.createObjectURL(blob):null;
+    }finally{canvas.width=0;canvas.height=0;}
+  }
+  function matrixScale(matrix){const [a,b,c,d]=matrix,aa=a*a+b*b,bb=c*c+d*d,ab=a*c+b*d;return Math.sqrt(Math.max(0,(aa+bb+Math.sqrt((aa-bb)**2+4*ab*ab))/2));}
+  function fogRasterController(frame,scene,layers){
+    if(!scene.classList.contains('at-scene-fog')&&!scene.classList.contains('at-scene-visibility'))return null;
+    let generation=0,disposed=false,key='',urls=[],active=[],timer=0;
+    const reset=()=>{for(const row of active)if(row.bitmap.isConnected)row.bitmap.replaceWith(row.source);active=[];for(const url of urls)URL.revokeObjectURL(url);urls=[];frame.dataset.atlasRasterImages='0';frame.dataset.atlasRasterPixels='0';};
+    const refresh=()=>{
+      if(disposed||!frame.isConnected||document.hidden)return;
+      const scale=Math.max(1,Number(globalThis.devicePixelRatio)||1),signature=layers.map(l=>l.renderScale()*scale).join('|');
+      if(signature===key||layers.some(l=>!l.renderScale()))return;key=signature;const revision=++generation;clearTimeout(timer);reset();
+      const valid=()=>!disposed&&generation===revision&&frame.isConnected&&!document.hidden;
+      const run=async()=>{
+        const cache=new Map();let pixels=0;
+        for(const l of layers)for(const row of l.rasters){
+          if(!valid())return;
+          const size=rasterSpriteSize(row.sprite,l.renderScale()*scale*row.scale);
+          if(!size)continue;
+          const cacheKey=row.sprite.url+'|'+size.w+'x'+size.h;let url=cache.get(cacheKey);
+          if(!url){
+            if(pixels+size.pixels>12*1024*1024)continue;
+            try{await rasterIdle();if(!valid())return;url=await makeRasterTexture(row.sprite,size,valid);if(!url)continue;if(!valid()){URL.revokeObjectURL(url);return;}urls.push(url);cache.set(cacheKey,url);pixels+=size.pixels;}catch(_e){atlasStats.rasterFailures=(atlasStats.rasterFailures||0)+1;continue;}
+          }
+          try{
+            const bitmap=row.source.cloneNode(false);bitmap.src=url;await bitmap.decode();
+            if(!valid())return;if(!row.source.isConnected)continue;
+            row.source.replaceWith(bitmap);active.push({source:row.source,bitmap});frame.dataset.atlasRasterImages=String(active.length);frame.dataset.atlasRasterPixels=String(pixels);
+            atlasStats.rasterSwaps=(atlasStats.rasterSwaps||0)+1;
+          }catch(_e){atlasStats.rasterFailures=(atlasStats.rasterFailures||0)+1;}
+        }
+      };
+      timer=setTimeout(()=>{timer=0;void run();},1000);
+    };
+    const visibility=()=>{if(!document.hidden){if(!key)refresh();}else{generation++;clearTimeout(timer);key='';}};
+    document.addEventListener('visibilitychange',visibility);
+    return {refresh,dispose(){disposed=true;generation++;clearTimeout(timer);document.removeEventListener('visibilitychange',visibility);reset();}};
+  }
   function atlasLayer(plan,images,actors){
     const layer=document.createElement('span'),space=document.createElement('span');
     layer.className=plan.cls+' at-raster-layer';space.className='at-raster-space';layer.appendChild(space);
-    const [vx,vy,vw,vh]=plan.viewBox;
-    let fitKey='';const fit=()=>{
+    const [vx,vy,vw,vh]=plan.viewBox,rasters=[];
+    let fitKey='',renderScale=0;const fit=()=>{
       const style=getComputedStyle(layer),w=parseFloat(style.width)||layer.clientWidth,h=parseFloat(style.height)||layer.clientHeight,key=w+'x'+h;if(!w||!h||key===fitKey)return;fitKey=key;
       const k=Math.min(w/vw,h/vh),x=(w-vw*k)/2-vx*k,y=(h-vh*k)/2-vy*k;
-      space.style.transform='matrix('+[k,0,0,k,x,y].join(',')+')';
+      renderScale=k;space.style.transform='matrix('+[k,0,0,k,x,y].join(',')+')';
     };
-    function append(parent,items){
+    function append(parent,items,scale=1,rasterSafe=true){
       for(const item of items){
         if(item.kind==='image'){
           const image=document.createElement('img');image.className='at-raster-image';image.alt='';image.draggable=false;image.decoding='async';
           Object.assign(image.style,{left:item.x+'px',top:item.y+'px',width:item.w+'px',height:item.h+'px'});
-          image.src=item.url;images.push(image);parent.appendChild(image);continue;
+          image.src=item.url;images.push(image);parent.appendChild(image);if(rasterSafe)rasters.push({source:image,sprite:item,scale});continue;
         }
         const wrapper=document.createElement('span');wrapper.className='at-raster-group';
         if(item.opacity!=='')wrapper.style.opacity=item.opacity;
@@ -506,12 +564,15 @@ function createAtmosphere(){
         parent.appendChild(wrapper);
         if(item.cls){
           const actor=document.createElement('span');actor.className=item.cls+' at-motion-actor';actor.style.cssText=item.style;
-          wrapper.appendChild(actor);actors.push(actor);append(actor,item.children);
-        }else append(wrapper,item.children);
+          wrapper.appendChild(actor);actors.push(actor);const translating=/^at-(?:drift|traverse|scud|ripple|heave|twinkle)$/.test(item.cls);append(actor,item.children,scale*matrixScale(item.matrix),rasterSafe&&translating);
+          if(translating&&item.children.length===1&&item.children[0].kind==='image'){
+            const sprite=item.children[0];actor.classList.add('at-bounded-motion');Object.assign(actor.style,{left:sprite.x+'px',top:sprite.y+'px',width:sprite.w+'px',height:sprite.h+'px'});const image=actor.firstElementChild;if(image)Object.assign(image.style,{left:'0px',top:'0px'});
+          }
+        }else append(wrapper,item.children,scale*matrixScale(item.matrix),rasterSafe);
       }
     }
     append(space,plan.children);
-    return {layer,fit};
+    return {layer,fit,rasters,renderScale:()=>renderScale};
   }
   async function compositeIllustration(frame,host){
     if(!frame?.isConnected||!host.contains(frame)||frame.dataset.atlasState)return false;
@@ -520,7 +581,7 @@ function createAtmosphere(){
     if(host.classList.contains('weather-fx-static')||host.classList.contains('weather-fx-pi-static')||document.hidden)return false;
     frame.dataset.atlasState='loading';
     const start=performance.now();
-    let observer=null;const swaps=[];
+    let observer=null,raster=null;const swaps=[];
     try{
       const plan=atlasPlan(scene),images=[],actors=[],layers=plan.layers.map(layer=>atlasLayer(layer,images,actors));
       await Promise.all(images.map(img=>img.decode()));
@@ -531,19 +592,19 @@ function createAtmosphere(){
       for(let i=0;i<layers.length;i++){originals[i].replaceWith(layers[i].layer);swaps.push([originals[i],layers[i].layer]);}
       for(const l of layers)l.fit();
       const animations=actors.map(actor=>actor.getAnimations?.()[0]);for(let i=0;i<animations.length;i++){if(animations[i]&&Number.isFinite(times[i]))animations[i].currentTime=times[i];}
-      observer=new ResizeObserver(()=>{if(!frame.isConnected){observer.disconnect();return;}for(const l of layers)l.fit();});
-      observer.observe(frame);
-      frame._ldAtlasDispose=()=>observer.disconnect();
+      raster=fogRasterController(frame,scene,layers);observer=new ResizeObserver(()=>{if(!frame.isConnected){observer.disconnect();raster?.dispose();return;}for(const l of layers)l.fit();raster?.refresh();});
+      observer.observe(frame);raster?.refresh();
+      frame._ldAtlasDispose=()=>{observer.disconnect();raster?.dispose();};
       frame.dataset.atlasState='ready';frame.dataset.atlasActors=String(plan.actors);frame.dataset.atlasImages=String(plan.images);
       atlasStats.builds++;atlasStats.actors=plan.actors;atlasStats.images=plan.images;atlasStats.sourceNodes=plan.nodes;atlasStats.vectorNodes=frame.querySelectorAll('*').length;atlasStats.lastBuildMs=+(performance.now()-start).toFixed(1);atlasStats.lastError='';
       return true;
     }catch(error){
-      observer?.disconnect();for(const [original,layer] of swaps)if(layer.isConnected)layer.replaceWith(original);frame.dataset.atlasState='fallback';atlasStats.fallbacks++;atlasStats.lastError=String(error?.message||error).slice(0,120);return false;
+      observer?.disconnect();raster?.dispose();for(const [original,layer] of swaps)if(layer.isConnected)layer.replaceWith(original);frame.dataset.atlasState='fallback';atlasStats.fallbacks++;atlasStats.lastError=String(error?.message||error).slice(0,120);return false;
     }
   }
   function illustrationTelemetry(){
     const frame=document.querySelector('#weather-effects-overlay .at-frame');
-    return {...atlasStats,state:frame?.dataset?.atlasState||'vector',cacheEntries:atlasCache.size,spriteCacheEntries:spriteCache.size,spriteCacheBytes,spriteReuses:atlasStats.spriteReuses||0,activeActors:Number(frame?.dataset?.atlasActors||0),activeImages:Number(frame?.dataset?.atlasImages||0)};
+    return {...atlasStats,state:frame?.dataset?.atlasState||'vector',cacheEntries:atlasCache.size,spriteCacheEntries:spriteCache.size,spriteCacheBytes,spriteReuses:atlasStats.spriteReuses||0,activeActors:Number(frame?.dataset?.atlasActors||0),activeImages:Number(frame?.dataset?.atlasImages||0),activeRasterImages:Number(frame?.dataset?.atlasRasterImages||0),activeRasterPixels:Number(frame?.dataset?.atlasRasterPixels||0)};
   }
   function scheduleCompositedIllustration(frame,host){
     const caps=LibreDisplayRuntime.getModule('performance')?.frontendCapabilities?.();

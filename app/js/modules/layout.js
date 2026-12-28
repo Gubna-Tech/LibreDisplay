@@ -1355,8 +1355,8 @@ function bestLayoutTargetDevice(rows,{freshSince=0,physicalOnly=true}={}){
   });
   return candidates[0]||null;
 }
-async function readDisplayDevices(){
-  const res=await resilientFetch(serverPath('/api/devices'),{cache:'no-store'}),data=await res.json().catch(()=>({}));
+async function readDisplayDevices(liveOnly=false){
+  const res=await resilientFetch(serverPath(liveOnly?'/api/devices?view=live':'/api/devices'),{cache:'no-store'}),data=await res.json().catch(()=>({}));
   if(!res.ok||!Array.isArray(data.devices))throw new Error(data.error||('HTTP '+res.status));
   return data.devices;
 }

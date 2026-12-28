@@ -36,8 +36,8 @@
     "module": "performance",
     "part": "bundle",
     "path": "/js/modules/performance.js",
-    "lines": 389,
-    "functions": 45
+    "lines": 415,
+    "functions": 49
   },
   {
     "order": 6,
@@ -52,7 +52,7 @@
     "module": "atmosphere",
     "part": "bundle",
     "path": "/js/modules/atmosphere.js",
-    "lines": 692,
+    "lines": 753,
     "functions": 8
   },
   {
@@ -108,15 +108,15 @@
     "module": "remote",
     "part": "bundle",
     "path": "/js/modules/remote.js",
-    "lines": 996,
-    "functions": 111
+    "lines": 1008,
+    "functions": 112
   },
   {
     "order": 15,
     "module": "system",
     "part": "bundle",
     "path": "/js/modules/system.js",
-    "lines": 841,
+    "lines": 842,
     "functions": 73
   },
   {
