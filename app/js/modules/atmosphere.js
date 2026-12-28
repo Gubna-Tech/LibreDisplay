@@ -614,6 +614,79 @@ function createAtmosphere(){
     if(/hawk|falcon|kite|osprey/.test(name))return index%2?'arc':'bank';
     return '';
   }
-  return {flightPaths,flightRoute,art,sunlight,twilight,weatherWindKmh,weatherSurface,appendIllustration,illustrationTelemetry,compositeIllustration};
+
+function crystalMotionFrames(p,w,h){
+  const margin=Math.max(32,p.size+4),span=w+2*margin,travel=h+2*margin,duration=travel/Math.max(1,p.vy),phase=Math.max(0,Math.min(1,(p.y+margin)/travel)),origin=p.x-p.vx*phase*duration,wrap=x=>((x+margin)%span+span)%span-margin,point=t=>origin+p.vx*t+1.25*(Math.cos(p.phase)-Math.cos(p.phase+1.6*t)),frames=[],steps=Math.max(8,Math.ceil(duration*2)),make=(f,x)=>({offset:f,transform:'translate3d('+x.toFixed(3)+'px,'+(-margin+f*travel).toFixed(3)+'px,0)'});
+  let oldRaw=point(0),oldX=wrap(oldRaw);
+  frames.push(make(0,oldX));
+  for(let i=1;i<=steps;i++){
+    const f=i/steps,raw=point(f*duration),x=wrap(raw),delta=raw-oldRaw;
+    if(Math.abs(x-oldX)>span/2&&Math.abs(delta)>1e-6){
+      const edge=delta>0?w+margin:-margin,cross=(i-1+Math.max(0,Math.min(1,(edge-oldX)/delta)))/steps;
+      frames.push(make(cross,edge),make(cross,edge+(delta>0?-span:span)));
+    }
+    frames.push(make(f,x));oldRaw=raw;oldX=x;
+  }
+  return {frames,duration:duration*1000,delay:-phase*duration*1000};
+}
+const fogTextureCache=new Map();
+function cachedFogTexture(key,build){
+  if(fogTextureCache.has(key)){const value=fogTextureCache.get(key);fogTextureCache.delete(key);fogTextureCache.set(key,value);return value;}
+  try{const value=build();if(!value)return '';fogTextureCache.set(key,value);while(fogTextureCache.size>8)fogTextureCache.delete(fogTextureCache.keys().next().value);return value;}catch(_e){return '';}
+}
+function fogBankTexture(even){
+  return cachedFogTexture('bank-'+Number(even),()=>{
+    const canvas=document.createElement('canvas'),w=512,h=192;canvas.width=w;canvas.height=h;
+    const ctx=canvas.getContext('2d',{alpha:true});if(!ctx)return '';
+    const cx=even?.70:.28,cy=even?.48:.50,rx=Math.max(cx,1-cx)*Math.SQRT2,ry=Math.max(cy,1-cy)*Math.SQRT2;
+    ctx.scale(w*rx,h*ry);ctx.translate(cx/rx,cy/ry);
+    const g=ctx.createRadialGradient(0,0,0,0,0,1);
+    const stops=even?[[0,'rgba(239,246,248,.42)'],[.38,'rgba(204,218,224,.28)'],[.62,'rgba(177,194,201,.13)'],[.80,'transparent']]:[[0,'rgba(248,251,252,.46)'],[.34,'rgba(225,234,238,.30)'],[.58,'rgba(196,210,217,.16)'],[.76,'transparent']];
+    for(const [at,color] of stops)g.addColorStop(at,color);
+    g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.fillRect(-cx/rx,-cy/ry,1/rx,1/ry);return canvas.toDataURL('image/png');
+  });
+}
+function fogHorizonPixels(height,alpha){
+  const h=Math.max(1,Math.round(height)),pad=72,n=h+pad*2,source=new Float32Array(h*4),out=new Uint8ClampedArray(n*4),stops=[[0,0,0,0,0],[.42,229,238,241,alpha],[.72,214,226,230,alpha*1.2],[1,0,0,0,0]];
+  for(let y=0;y<h;y++){const t=(y+.5)/h;let i=0;while(i<stops.length-2&&t>stops[i+1][0])i++;const a=stops[i],b=stops[i+1],f=(t-a[0])/(b[0]-a[0]),opacity=a[4]+(b[4]-a[4])*f;for(let c=0;c<3;c++)source[y*4+c]=a[c+1]*a[4]*(1-f)+b[c+1]*b[4]*f;source[y*4+3]=opacity;}
+  const weights=Array.from({length:pad*2+1},(_,i)=>Math.exp(-.5*((i-pad)/24)**2)),sum=weights.reduce((a,b)=>a+b,0);
+  for(let y=0;y<n;y++){let r=0,g=0,b=0,a=0;for(let d=-pad;d<=pad;d++){const sy=y-pad+d;if(sy<0||sy>=h)continue;const k=weights[d+pad]/sum,i=sy*4;r+=source[i]*k;g+=source[i+1]*k;b+=source[i+2]*k;a+=source[i+3]*k;}const i=y*4;if(a>1e-6){out[i]=r/a;out[i+1]=g/a;out[i+2]=b/a;out[i+3]=a*255;}}
+  return {pixels:out,height:n,pad};
+}
+function fogHorizonTexture(height,alpha){
+  const h=Math.max(1,Math.min(2400,Math.round(height)));
+  return cachedFogTexture('horizon-'+h+'-'+alpha.toFixed(4),()=>{
+    const row=fogHorizonPixels(h,alpha),canvas=document.createElement('canvas');canvas.width=1;canvas.height=row.height;
+    const ctx=canvas.getContext('2d',{alpha:true});if(!ctx)return '';
+    const image=ctx.createImageData(1,row.height);image.data.set(row.pixels);ctx.putImageData(image,0,0);return canvas.toDataURL('image/png');
+  });
+}
+function retainMatchingWildlife(host,frag,retained){
+  if(!LibreDisplayRuntime.getModule('performance')?.frontendCapabilities?.().pi4Class||!frag.querySelectorAll)return;
+  const old=new Map(Array.from(host.querySelectorAll('[data-wildlife-actor]')).map(n=>[n.dataset.wildlifeActor,n]));
+  for(const node of Array.from(frag.querySelectorAll('[data-wildlife-actor]'))){
+    const previous=old.get(node.dataset.wildlifeActor);
+    if(!previous||node.className!==previous.className||node.getAttribute('style')!==previous.getAttribute('style')||node.innerHTML!==previous.innerHTML)continue;
+    const props=['species','flight','piSingleTimeline','piMotionDurationMs','piMotionScale','piMotionMorph','piMotionPhase','halloweenSource','batVariant'];
+    if(props.some(k=>node.dataset[k]!==previous.dataset[k]))continue;
+    if(previous.dataset.piSingleTimeline==='1'&&previous._ldPiSingleTimelineAnimation?.playState!=='running')continue;
+    retained.add(previous);node.remove();
+  }
+}
+function createCrystalLayer(particles,w,h){
+  const layer=document.createElement('span');layer.className='weather-fx-sparse-crystals';layer.setAttribute('aria-hidden','true');
+  const actors=[];
+  try{
+    for(const p of particles){
+      const node=document.createElement('span'),r=p.size+1,diam=2*r;node.className='weather-fx-sparse-crystal';node.style.width=diam+'px';node.style.height=diam+'px';node.style.marginLeft=-r+'px';node.style.marginTop=-r+'px';node.style.opacity=String(p.alpha);
+      node.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+[-r,-r,diam,diam].join(' ')+'" width="'+diam+'" height="'+diam+'"><path d="M'+(-p.size)+' 0H'+p.size+'M0 '+(-p.size)+'V'+p.size+'" fill="none" stroke="rgba(220,244,255,.88)" stroke-width=".8"/></svg>';
+      layer.appendChild(node);const track=crystalMotionFrames(p,w,h);
+      if(typeof node.animate!=='function')throw new Error('Animation unavailable');
+      const animation=node.animate(track.frames,{duration:track.duration,delay:track.delay,iterations:Infinity,easing:'linear'});actors.push({node,p,animation});
+    }
+  }catch(_e){for(const a of actors)try{a.animation.cancel();}catch(_e){}return null;}
+  return {layer,actors};
+}
+  return {flightPaths,flightRoute,art,sunlight,twilight,weatherWindKmh,weatherSurface,appendIllustration,illustrationTelemetry,compositeIllustration,crystalMotionFrames,createCrystalLayer,fogBankTexture,fogHorizonTexture,fogHorizonPixels,retainMatchingWildlife};
 }
 LibreDisplayRuntime.exposeModule('atmosphere',createAtmosphere(),{},{globals:false});

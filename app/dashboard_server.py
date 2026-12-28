@@ -3097,6 +3097,8 @@ def normalize_frontend_performance(value):
     workload = value.get("animationWorkload") if isinstance(value.get("animationWorkload"), dict) else {}
     graphics = value.get("graphics") if isinstance(value.get("graphics"), dict) else {}
     atmosphere = value.get("atmosphereRenderer") if isinstance(value.get("atmosphereRenderer"), dict) else {}
+    weather_canvas = value.get("weatherCanvas") if isinstance(value.get("weatherCanvas"), dict) else {}
+    sparse_crystals = weather_canvas.get("sparseCrystals") if isinstance(weather_canvas.get("sparseCrystals"), dict) else {}
     long_tasks = value.get("longTasks") if isinstance(value.get("longTasks"), dict) else {}
     long_task_recent = long_tasks.get("recent") if isinstance(long_tasks.get("recent"), list) else []
     calendar_runtime = value.get("calendarRuntime") if isinstance(value.get("calendarRuntime"), dict) else {}
@@ -3151,7 +3153,32 @@ def normalize_frontend_performance(value):
             "other": bounded_int(workload.get("other"), 0, 10000),
             "weatherNodes": bounded_int(workload.get("weatherNodes"), 0, 100000),
             "playingVideos": bounded_int(workload.get("playingVideos"), 0, 1000),
+            "singleTimelineActors": bounded_int(workload.get("singleTimelineActors"), 0, 1000),
+            "nestedActorAnimations": bounded_int(workload.get("nestedActorAnimations"), 0, 10000),
+            "promotedBirdWingParts": bounded_int(workload.get("promotedBirdWingParts"), 0, 1000),
         } if workload else {},
+        "weatherCanvas": {
+            "running": bool(weather_canvas.get("running")),
+            "frames": bounded_int(weather_canvas.get("frames"), 0, 10**12),
+            "particles": bounded_int(weather_canvas.get("particles"), 0, 100000),
+            "renderScale": bounded_float(weather_canvas.get("renderScale"), 0, 4, 2),
+            "pixelWidth": bounded_int(weather_canvas.get("pixelWidth"), 0, 16384),
+            "pixelHeight": bounded_int(weather_canvas.get("pixelHeight"), 0, 16384),
+            "paintSamples": bounded_int(weather_canvas.get("paintSamples"), 0, 1000),
+            "paintAvgMs": bounded_float(weather_canvas.get("paintAvgMs"), 0, 100000, 2),
+            "paintP90Ms": bounded_float(weather_canvas.get("paintP90Ms"), 0, 100000, 2),
+            "paintP99Ms": bounded_float(weather_canvas.get("paintP99Ms"), 0, 100000, 2),
+            "paintMaxMs": bounded_float(weather_canvas.get("paintMaxMs"), 0, 100000, 2),
+            "skippedCadence": bounded_int(weather_canvas.get("skippedCadence"), 0, 10**12),
+            "skippedHidden": bounded_int(weather_canvas.get("skippedHidden"), 0, 10**12),
+            "sparseCrystals": {
+                "running": bool(sparse_crystals.get("running")),
+                "actors": bounded_int(sparse_crystals.get("actors"), 0, 12),
+                "builds": bounded_int(sparse_crystals.get("builds"), 0, 10**9),
+                "reuses": bounded_int(sparse_crystals.get("reuses"), 0, 10**9),
+                "fullCanvas": bool(sparse_crystals.get("fullCanvas")),
+            } if sparse_crystals else {},
+        } if weather_canvas else {},
         "atmosphereRenderer": {
             "state": str(atmosphere.get("state") or "")[:24],
             "builds": bounded_int(atmosphere.get("builds"), 0, 10**9),
@@ -3346,6 +3373,7 @@ def normalize_display_performance_benchmark(value):
             "ceilingFps": bounded_float(result.get("ceilingFps"), 0, 240, 1),
             "stages": stages,
             "atmosphereRenderer": normalize_frontend_performance({"atmosphereRenderer":result.get("atmosphereRenderer")}).get("atmosphereRenderer",{}),
+            "weatherCanvas": normalize_frontend_performance({"weatherCanvas":result.get("weatherCanvas")}).get("weatherCanvas",{}),
             "diagnosis": {
                 "kind": str(diagnosis.get("kind") or "")[:40],
                 "summary": str(diagnosis.get("summary") or "")[:1200],
