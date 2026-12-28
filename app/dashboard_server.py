@@ -3115,6 +3115,24 @@ def normalize_frontend_performance(value):
     heartbeat_work = value.get("heartbeatWork") if isinstance(value.get("heartbeatWork"), dict) else {}
     def telemetry_name(raw, limit=80):
         return re.sub(r"[^a-zA-Z0-9_$.: -]+", "", str(raw or ""))[:limit]
+    rolling = continuity.get("rolling10m") if isinstance(continuity.get("rolling10m"), dict) else {}
+    scheduler = continuity.get("renderScheduler") if isinstance(continuity.get("renderScheduler"), dict) else {}
+    def normalized_stall_rows(raw):
+        return [
+            {
+                "atMs": bounded_float(row.get("atMs"), 0, 10**12, 1),
+                "durationMs": bounded_float(row.get("durationMs"), 0, 10**9, 1),
+                "classification": row.get("classification") if row.get("classification") in (
+                    "script-overlap", "activity-overlap", "render-unattributed", "unattributed") else "unattributed",
+                "activity": [
+                    {"name": telemetry_name(event.get("name"), 48), "phase": telemetry_name(event.get("phase"), 16),
+                     **{key: bounded_float(event.get(key), 0, 10**12, 1) for key in ("atMs", "spanStartMs", "spanEndMs")}}
+                    for event in (row.get("activity") if isinstance(row.get("activity"), list) else [])[-4:]
+                    if isinstance(event, dict)
+                ],
+            }
+            for row in (raw if isinstance(raw, list) else [])[-16:] if isinstance(row, dict)
+        ]
     payload = {
         "cores": bounded_int(value.get("cores"), 0, 256),
         "memoryGB": bounded_float(value.get("memoryGB"), 0, 1024, 2),
@@ -3157,6 +3175,16 @@ def normalize_frontend_performance(value):
                 "lifetimeOver80", "lifetimeOver150", "lifetimeOver250", "longFrameCount", "longFrameBlockingMs")},
             **{key: bounded_float(continuity.get(key), 0, 10**9, 1) for key in ("p95Ms", "p99Ms", "maxMs", "longFrameMaxMs")},
             "longFrameSupported": bool(continuity.get("longFrameSupported")),
+            "rolling10m": {
+                "sampleMs": bounded_int(rolling.get("sampleMs"), 0, 660000),
+                **{key: bounded_int(rolling.get(key), 0, 100000) for key in ("over80", "over150", "over250")},
+                "stallsPerMinute": bounded_float(rolling.get("stallsPerMinute"), 0, 750, 2),
+            } if rolling else {},
+            "recentStalls": normalized_stall_rows(continuity.get("recentStalls")),
+            "benchmarkStalls": normalized_stall_rows(continuity.get("benchmarkStalls")),
+            "renderScheduler": {
+                **{key: bounded_int(scheduler.get(key), 0, 10**9) for key in ("slots", "deferred", "deadlineStarts", "maxWaitMs", "queued", "quietRemainingMs")},
+            } if scheduler else {},
             "recentLongFrames": [
                 {
                     **{key: bounded_float(row.get(key), 0, 10**12, 1) for key in ("startTimeMs", "durationMs", "blockingMs", "renderTailMs")},
@@ -3227,6 +3255,7 @@ def normalize_frontend_performance(value):
             "activeImages": bounded_int(atmosphere.get("activeImages"), 0, 1000),
             "activeRasterImages": bounded_int(atmosphere.get("activeRasterImages"), 0, 10000),
             "activeRasterPixels": bounded_int(atmosphere.get("activeRasterPixels"), 0, 12 * 1024 * 1024),
+            "activeTrimmedPixels": bounded_int(atmosphere.get("activeTrimmedPixels"), 0, 120 * 4 * 1024 * 1024),
             "rasterSwaps": bounded_int(atmosphere.get("rasterSwaps"), 0, 10**9),
             "rasterFailures": bounded_int(atmosphere.get("rasterFailures"), 0, 10**9),
             "workerTextures": bounded_int(atmosphere.get("workerTextures"), 0, 10**9),
@@ -3304,6 +3333,12 @@ def normalize_frontend_performance(value):
             "preloads": bounded_int(background_runtime.get("preloads"), 0, 10**9),
             "lastPreloadMs": bounded_float(background_runtime.get("lastPreloadMs"), 0, 10**9, 1),
             "maxPreloadMs": bounded_float(background_runtime.get("maxPreloadMs"), 0, 10**9, 1),
+            **{key: bounded_int(background_runtime.get(key), 0, 10**9) for key in (
+                "prewarms", "prewarmTimeouts", "crossfades", "transitionAborts", "cleanups", "persists", "persistSkips")},
+            **{key: bounded_float(background_runtime.get(key), 0, 10**9, 1) for key in (
+                "lastPrewarmMs", "maxPrewarmMs", "lastCrossfadeMs", "maxCrossfadeMs", "lastCleanupMs")},
+            "preparedHidden": bool(background_runtime.get("preparedHidden")),
+            "prewarmedVisible": bool(background_runtime.get("prewarmedVisible")),
         } if background_runtime else {},
         "maintenanceTasks": [
             {
