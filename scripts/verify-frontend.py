@@ -33,7 +33,7 @@ def main() -> None:
     manifest_path = js_root / "module-manifest.json"
     app_js_path = js_root / "app.js"
     dashboard_path = app / "dashboard.html"
-    for path in (manifest_path, app_js_path, dashboard_path, js_root / "runtime.js"):
+    for path in (manifest_path, app_js_path, dashboard_path, js_root / "runtime.js", js_root / "texture-worker.js"):
         if not path.is_file():
             fail(f"missing {path.relative_to(root)}")
     try:

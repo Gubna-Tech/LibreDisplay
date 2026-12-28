@@ -66,8 +66,12 @@ reset_display_mode() {
 read_display_mode() {
   mode=kiosk
   if [ -f "$DISPLAY_MODE_FILE" ]; then
-    parsed=$(sed -n 's/.*"mode"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$DISPLAY_MODE_FILE" 2>/dev/null | head -n 1)
-    [ "$parsed" = "windowed" ] && mode=windowed
+    while IFS= read -r line || [ -n "$line" ]; do
+      case "$line" in
+        *'"mode"'*:*'"windowed"'*) mode=windowed; break ;;
+        *'"mode"'*:*) break ;;
+      esac
+    done <"$DISPLAY_MODE_FILE" 2>/dev/null || true
   fi
   printf '%s' "$mode"
 }
@@ -78,8 +82,16 @@ read_server_only() {
   fi
   mode=0
   if [ -f "$SERVER_MODE_FILE" ]; then
-    parsed=$(sed -n 's/.*"serverOnly"[[:space:]]*:[[:space:]]*\(true\|false\).*/\1/p' "$SERVER_MODE_FILE" 2>/dev/null | head -n 1)
-    [ "$parsed" = "true" ] && mode=1
+    while IFS= read -r line || [ -n "$line" ]; do
+      case "$line" in
+        *'"serverOnly"'*:*)
+          value=${line#*'"serverOnly"'}
+          value=${value#*:}
+          value=${value#"${value%%[![:space:]]*}"}
+          case "$value" in true|true[[:space:]]*|true,*|true\}*) mode=1 ;; esac
+          break ;;
+      esac
+    done <"$SERVER_MODE_FILE" 2>/dev/null || true
   fi
   printf '%s' "$mode"
 }
@@ -108,6 +120,7 @@ SERVER_STARTED_AT=0
 BROWSER_ACCEL_PROFILE=normal
 BROWSER_ACCEL_ATTEMPT=0
 BROWSER_ACCEL_VERIFIED=0
+BROWSER_GRAPHICS_PROBES=0
 BROWSER_ACCEL_FROM_PERSISTED=0
 PI_MODEL=""
 if [ -r /proc/device-tree/model ]; then
@@ -193,8 +206,8 @@ write_watchdog_state() {
   reason=${1:-}
   now=$(date +%s)
   tmp="$WATCHDOG_STATE_FILE.tmp.$$"
-  printf '{"serverRestarts":%s,"browserRestarts":%s,"lastReason":"%s","lastRecoveryAt":%s,"browserAccelProfile":"%s"}\n' \
-    "$SERVER_RECOVERY_COUNT" "$BROWSER_RECOVERY_COUNT" "$reason" "$now" "$BROWSER_ACCEL_PROFILE" >"$tmp"
+  printf '{"serverRestarts":%s,"browserRestarts":%s,"lastReason":"%s","lastRecoveryAt":%s,"browserAccelProfile":"%s","graphicsProbes":%s}\n' \
+    "$SERVER_RECOVERY_COUNT" "$BROWSER_RECOVERY_COUNT" "$reason" "$now" "$BROWSER_ACCEL_PROFILE" "$BROWSER_GRAPHICS_PROBES" >"$tmp"
   chmod 600 "$tmp" 2>/dev/null || true
   mv -f "$tmp" "$WATCHDOG_STATE_FILE"
 }
@@ -479,7 +492,8 @@ while :; do
       launch_browser || true
     elif [ "$DASHBOARD_KIOSK_WATCHDOG" = "1" ]; then
       NOW=$(date +%s)
-      if is_pi_accel_profile "$BROWSER_ACCEL_PROFILE" && [ $((NOW - BROWSER_STARTED_AT)) -ge 20 ]; then
+      if [ "$BROWSER_ACCEL_VERIFIED" = "0" ] && is_pi_accel_profile "$BROWSER_ACCEL_PROFILE" && [ $((NOW - BROWSER_STARTED_AT)) -ge 20 ]; then
+        BROWSER_GRAPHICS_PROBES=$((BROWSER_GRAPHICS_PROBES + 1))
         GRAPHICS_STATE=$(heartbeat_graphics_state)
         if [ "$GRAPHICS_STATE" = "hardware" ] && [ "$BROWSER_ACCEL_VERIFIED" = "0" ]; then
           BROWSER_ACCEL_VERIFIED=1

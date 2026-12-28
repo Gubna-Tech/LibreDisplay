@@ -253,7 +253,7 @@ def _valid_json_object_file(path):
         return False
 
 
-def atomic_write_json_file(path, payload, backup_path=None):
+def atomic_write_json_file(path, payload, backup_path=None, *, durable=True):
     path.parent.mkdir(parents=True, exist_ok=True)
     if backup_path and path.exists() and _valid_json_object_file(path):
         try:
@@ -264,10 +264,11 @@ def atomic_write_json_file(path, payload, backup_path=None):
     tmp = Path(tmp_name)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(payload, fh, ensure_ascii=False, indent=2, allow_nan=False)
+            json.dump(payload, fh, ensure_ascii=False, indent=2 if durable else None, separators=None if durable else (",", ":"), allow_nan=False)
             fh.write("\n")
             fh.flush()
-            os.fsync(fh.fileno())
+            if durable:
+                os.fsync(fh.fileno())
         os.chmod(tmp, 0o600)
         os.replace(tmp, path)
     except Exception:
@@ -3177,7 +3178,7 @@ def normalize_frontend_performance(value):
             ],
         } if continuity else {},
         "heartbeatWork": {
-            **{key: bounded_int(heartbeat_work.get(key), 0, 10**9) for key in ("geometryCaptures", "geometryReuses", "lightweightSends", "fullSends")},
+            **{key: bounded_int(heartbeat_work.get(key), 0, 10**9) for key in ("geometryCaptures", "geometryReuses", "lightweightSends", "fullSends", "explicitGeometryCaptures", "retainedGeometry")},
             **{key: bounded_float(heartbeat_work.get(key), 0, 10**9, 1) for key in ("lastGeometryMs", "maxGeometryMs")},
         } if heartbeat_work else {},
         "animationWorkload": {
@@ -3228,6 +3229,11 @@ def normalize_frontend_performance(value):
             "activeRasterPixels": bounded_int(atmosphere.get("activeRasterPixels"), 0, 12 * 1024 * 1024),
             "rasterSwaps": bounded_int(atmosphere.get("rasterSwaps"), 0, 10**9),
             "rasterFailures": bounded_int(atmosphere.get("rasterFailures"), 0, 10**9),
+            "workerTextures": bounded_int(atmosphere.get("workerTextures"), 0, 10**9),
+            "workerFailures": bounded_int(atmosphere.get("workerFailures"), 0, 10**9),
+            "rasterCacheHits": bounded_int(atmosphere.get("rasterCacheHits"), 0, 10**9),
+            "nativeTextureEntries": bounded_int(atmosphere.get("nativeTextureEntries"), 0, 64),
+            "nativeTextureBytes": bounded_int(atmosphere.get("nativeTextureBytes"), 0, 12*1024*1024),
             "cacheEntries": bounded_int(atmosphere.get("cacheEntries"), 0, 16),
             "spriteCacheEntries": bounded_int(atmosphere.get("spriteCacheEntries"), 0, 256),
             "spriteCacheBytes": bounded_int(atmosphere.get("spriteCacheBytes"), 0, 8*1024*1024),
@@ -3382,6 +3388,7 @@ def normalize_display_performance_benchmark(value):
                 "label": str(row.get("label") or "")[:120],
                 "fps": bounded_float(row.get("fps"), 0, 240, 1),
                 "frameCount": bounded_int(row.get("frameCount"), 0, 100000),
+                **({**{key: bounded_int(row.get(key), 0, 100000) for key in ("stalls80", "stalls150", "stalls250")}, "stallsPerMinute": bounded_float(row.get("stallsPerMinute"), 0, 100000, 2)} if "stalls80" in row else {}),
                 "elapsedMs": bounded_float(row.get("elapsedMs"), 0, 120000, 1),
                 "p50Ms": bounded_float(row.get("p50Ms"), 0, 120000, 1),
                 "p90Ms": bounded_float(row.get("p90Ms"), 0, 120000, 1),
@@ -3712,6 +3719,7 @@ def system_health_payload():
             "lastReason": str(watchdog.get("lastReason") or "")[:80],
             "lastRecoveryAt": safe_nonnegative_int(watchdog.get("lastRecoveryAt")),
             "browserAccelProfile": str(watchdog.get("browserAccelProfile") or "")[:40],
+            "graphicsProbes": safe_nonnegative_int(watchdog.get("graphicsProbes")),
         },
         "config": {
             "recoveredAt": safe_nonnegative_int(config_recovery.get("recoveredAt")),
@@ -5933,9 +5941,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 pending_command = None
                 observed_saved_at = int(row.get("configSavedAt") or 0)
                 if row["mode"] == "local" and self.client_is_loopback():
-                    previous_kiosk = load_json_path(KIOSK_HEARTBEAT_PATH, {})
+                    previous_kiosk = self.device_persisted_kiosk()
                     previous_benchmark = normalize_display_performance_benchmark(previous_kiosk.get("displayPerformanceBenchmark")) if isinstance(previous_kiosk, dict) else {}
                     benchmark = row["displayPerformanceBenchmark"] or previous_benchmark
+                    durable_result = bool(benchmark and benchmark.get("state") in {"complete", "error"} and (benchmark.get("requestId"), benchmark.get("state")) != (previous_benchmark.get("requestId"), previous_benchmark.get("state")))
                     if row["displayPerformanceBenchmark"]:
                         acknowledge_device_command(endpoint_id, row["displayPerformanceBenchmark"])
                     pending_command = take_device_command(endpoint_id, observed_saved_at) or take_layout_preview(endpoint_id, observed_saved_at)
@@ -5969,7 +5978,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                         "layoutPreviewId": row["layoutPreviewId"],
                         "layoutRenderSnapshot": row["layoutRenderSnapshot"],
                         "layoutFitMetrics": row["layoutFitMetrics"],
-                    })
+                    }, durable=durable_result)
                 response_payload = {"ok": True}
                 if pending_command:
                     response_payload["pendingCommand"] = pending_command
@@ -5992,6 +6001,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 if action not in {"refresh", "reload", "heartbeat", "apply-config", "preview-layout", "clear-layout-preview", "performance-benchmark"}:
                     raise ValueError("Unknown device action")
                 event_payload = {"requestedAt": int(time.time())}
+                if action == "heartbeat":
+                    event_payload["geometry"] = (body or {}).get("geometry") is not False
                 target_saved_at = max(0, int((body or {}).get("targetSavedAt") or 0))
                 if target_saved_at:
                     event_payload["targetSavedAt"] = target_saved_at

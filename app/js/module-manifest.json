@@ -36,7 +36,7 @@
     "module": "performance",
     "part": "bundle",
     "path": "/js/modules/performance.js",
-    "lines": 415,
+    "lines": 416,
     "functions": 49
   },
   {
@@ -52,7 +52,7 @@
     "module": "atmosphere",
     "part": "bundle",
     "path": "/js/modules/atmosphere.js",
-    "lines": 753,
+    "lines": 807,
     "functions": 8
   },
   {
@@ -108,7 +108,7 @@
     "module": "remote",
     "part": "bundle",
     "path": "/js/modules/remote.js",
-    "lines": 1008,
+    "lines": 1039,
     "functions": 112
   },
   {

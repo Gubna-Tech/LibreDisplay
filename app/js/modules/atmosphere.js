@@ -495,21 +495,75 @@ function createAtmosphere(){
   function rasterIdle(){
     return new Promise(resolve=>{if(typeof requestIdleCallback==='function')requestIdleCallback(resolve,{timeout:1200});else setTimeout(resolve,32);});
   }
-  async function makeRasterTexture(sprite,size,valid){
+  const nativeTextureCache=new Map();
+  let nativeTextureBytes=0,textureWorker=null,textureWorkerTimer=0,textureJob=0,texturePending=null,textureWorkerUnavailable=false;
+  function nativeTextureCachePut(key,blob){
+    const bytes=blob.size+key.length*2;if(bytes>12*1024*1024)return;
+    const old=nativeTextureCache.get(key);if(old){nativeTextureBytes-=old.bytes;nativeTextureCache.delete(key);}
+    nativeTextureCache.set(key,{blob,bytes});nativeTextureBytes+=bytes;
+    while(nativeTextureCache.size>64||nativeTextureBytes>12*1024*1024){
+      const first=nativeTextureCache.keys().next().value;nativeTextureBytes-=nativeTextureCache.get(first).bytes;nativeTextureCache.delete(first);
+    }
+  }
+  function closeTextureWorker(error=null){
+    clearTimeout(textureWorkerTimer);textureWorkerTimer=0;
+    if(textureWorker){textureWorker.terminate();textureWorker=null;}
+    if(texturePending){const job=texturePending;texturePending=null;clearTimeout(job.timer);job.reject(error||new Error('Texture worker stopped'));}
+  }
+  async function workerTextureBlob(source,size,valid){
+    if(textureWorkerUnavailable||typeof Worker!=='function'||typeof createImageBitmap!=='function'||typeof OffscreenCanvas!=='function')return null;
+    if(texturePending)return null;
+    const bitmap=await createImageBitmap(source);
+    if(!valid()||texturePending){bitmap.close();return null;}
+    clearTimeout(textureWorkerTimer);textureWorkerTimer=0;
+    try{
+      if(!textureWorker){
+        const build=LibreDisplayRuntime.getModule?.('bootstrap')?.DASHBOARD_BUILD||'';
+        textureWorker=new Worker('/js/texture-worker.js?v='+encodeURIComponent(build));
+        textureWorker.onmessage=event=>{
+          const job=texturePending;if(!job||event.data?.id!==job.id)return;
+          texturePending=null;clearTimeout(job.timer);
+          textureWorkerTimer=setTimeout(()=>closeTextureWorker(),15000);
+          if(event.data.blob instanceof Blob){atlasStats.workerTextures=(atlasStats.workerTextures||0)+1;job.resolve(event.data.blob);}
+          else job.reject(new Error('Texture encoding failed'));
+        };
+        textureWorker.onerror=()=>{textureWorkerUnavailable=true;closeTextureWorker(new Error('Texture worker unavailable'));};
+      }
+      const id=++textureJob;
+      return await new Promise((resolve,reject)=>{
+        const timer=setTimeout(()=>{textureWorkerUnavailable=true;closeTextureWorker(new Error('Texture worker timeout'));},12000);
+        texturePending={id,resolve,reject,timer};
+        try{textureWorker.postMessage({id,bitmap,width:size.w,height:size.h},[bitmap]);}
+        catch(error){closeTextureWorker(error);}
+      });
+    }catch(error){bitmap.close();throw error;}
+  }
+  async function makeRasterTexture(sprite,size,valid,allowLocal){
+    const cacheKey=sprite.url+'|'+size.w+'x'+size.h,cached=nativeTextureCache.get(cacheKey);
+    if(cached){nativeTextureCache.delete(cacheKey);nativeTextureCache.set(cacheKey,cached);atlasStats.rasterCacheHits=(atlasStats.rasterCacheHits||0)+1;return valid()?URL.createObjectURL(cached.blob):null;}
+    if(texturePending)return null;
     const source=document.createElement('img');source.decoding='async';source.src=rasterSourceAtSize(sprite,size.w,size.h);await source.decode();
     await rasterIdle();if(!valid())return null;
-    const begin=performance.now(),canvas=document.createElement('canvas');canvas.width=size.w;canvas.height=size.h;
-    try{
-      const ctx=canvas.getContext('2d',{alpha:true});if(!ctx)return null;
-      ctx.drawImage(source,0,0,size.w,size.h);
-      const blobPromise=new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
-      LibreDisplayRuntime.getModule('performance')?.recordFrameWork?.('fog-texture-paint',begin);
-      const blob=await blobPromise;return blob&&valid()?URL.createObjectURL(blob):null;
-    }finally{canvas.width=0;canvas.height=0;}
+    let blob=null;
+    try{blob=await workerTextureBlob(source,size,valid);}catch(_e){atlasStats.workerFailures=(atlasStats.workerFailures||0)+1;}
+    if(!valid())return null;
+    if(!blob&&allowLocal){
+      const begin=performance.now(),canvas=document.createElement('canvas');canvas.width=size.w;canvas.height=size.h;
+      try{
+        const ctx=canvas.getContext('2d',{alpha:true});if(!ctx)return null;
+        ctx.drawImage(source,0,0,size.w,size.h);
+        const blobPromise=new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+        LibreDisplayRuntime.getModule('performance')?.recordFrameWork?.('atmosphere-texture-paint',begin);
+        blob=await blobPromise;
+      }finally{canvas.width=0;canvas.height=0;}
+    }
+    if(!blob||!valid())return null;
+    nativeTextureCachePut(cacheKey,blob);return URL.createObjectURL(blob);
   }
   function matrixScale(matrix){const [a,b,c,d]=matrix,aa=a*a+b*b,bb=c*c+d*d,ab=a*c+b*d;return Math.sqrt(Math.max(0,(aa+bb+Math.sqrt((aa-bb)**2+4*ab*ab))/2));}
-  function fogRasterController(frame,scene,layers){
-    if(!scene.classList.contains('at-scene-fog')&&!scene.classList.contains('at-scene-visibility'))return null;
+  function nativeRasterController(frame,scene,layers){
+    const allowLocal=scene.classList.contains('at-scene-fog')||scene.classList.contains('at-scene-visibility');
+    if(!allowLocal&&(textureWorkerUnavailable||typeof Worker!=='function'||typeof OffscreenCanvas!=='function'||typeof createImageBitmap!=='function'))return null;
     let generation=0,disposed=false,key='',urls=[],active=[],timer=0;
     const reset=()=>{for(const row of active)if(row.bitmap.isConnected)row.bitmap.replaceWith(row.source);active=[];for(const url of urls)URL.revokeObjectURL(url);urls=[];frame.dataset.atlasRasterImages='0';frame.dataset.atlasRasterPixels='0';};
     const refresh=()=>{
@@ -526,7 +580,7 @@ function createAtmosphere(){
           const cacheKey=row.sprite.url+'|'+size.w+'x'+size.h;let url=cache.get(cacheKey);
           if(!url){
             if(pixels+size.pixels>12*1024*1024)continue;
-            try{await rasterIdle();if(!valid())return;url=await makeRasterTexture(row.sprite,size,valid);if(!url)continue;if(!valid()){URL.revokeObjectURL(url);return;}urls.push(url);cache.set(cacheKey,url);pixels+=size.pixels;}catch(_e){atlasStats.rasterFailures=(atlasStats.rasterFailures||0)+1;continue;}
+            try{await rasterIdle();if(!valid())return;url=await makeRasterTexture(row.sprite,size,valid,allowLocal);if(!url)continue;if(!valid()){URL.revokeObjectURL(url);return;}urls.push(url);cache.set(cacheKey,url);pixels+=size.pixels;}catch(_e){atlasStats.rasterFailures=(atlasStats.rasterFailures||0)+1;continue;}
           }
           try{
             const bitmap=row.source.cloneNode(false);bitmap.src=url;await bitmap.decode();
@@ -592,7 +646,7 @@ function createAtmosphere(){
       for(let i=0;i<layers.length;i++){originals[i].replaceWith(layers[i].layer);swaps.push([originals[i],layers[i].layer]);}
       for(const l of layers)l.fit();
       const animations=actors.map(actor=>actor.getAnimations?.()[0]);for(let i=0;i<animations.length;i++){if(animations[i]&&Number.isFinite(times[i]))animations[i].currentTime=times[i];}
-      raster=fogRasterController(frame,scene,layers);observer=new ResizeObserver(()=>{if(!frame.isConnected){observer.disconnect();raster?.dispose();return;}for(const l of layers)l.fit();raster?.refresh();});
+      raster=nativeRasterController(frame,scene,layers);observer=new ResizeObserver(()=>{if(!frame.isConnected){observer.disconnect();raster?.dispose();return;}for(const l of layers)l.fit();raster?.refresh();});
       observer.observe(frame);raster?.refresh();
       frame._ldAtlasDispose=()=>{observer.disconnect();raster?.dispose();};
       frame.dataset.atlasState='ready';frame.dataset.atlasActors=String(plan.actors);frame.dataset.atlasImages=String(plan.images);
@@ -604,7 +658,7 @@ function createAtmosphere(){
   }
   function illustrationTelemetry(){
     const frame=document.querySelector('#weather-effects-overlay .at-frame');
-    return {...atlasStats,state:frame?.dataset?.atlasState||'vector',cacheEntries:atlasCache.size,spriteCacheEntries:spriteCache.size,spriteCacheBytes,spriteReuses:atlasStats.spriteReuses||0,activeActors:Number(frame?.dataset?.atlasActors||0),activeImages:Number(frame?.dataset?.atlasImages||0),activeRasterImages:Number(frame?.dataset?.atlasRasterImages||0),activeRasterPixels:Number(frame?.dataset?.atlasRasterPixels||0)};
+    return {...atlasStats,state:frame?.dataset?.atlasState||'vector',cacheEntries:atlasCache.size,spriteCacheEntries:spriteCache.size,spriteCacheBytes,spriteReuses:atlasStats.spriteReuses||0,nativeTextureEntries:nativeTextureCache.size,nativeTextureBytes,activeActors:Number(frame?.dataset?.atlasActors||0),activeImages:Number(frame?.dataset?.atlasImages||0),activeRasterImages:Number(frame?.dataset?.atlasRasterImages||0),activeRasterPixels:Number(frame?.dataset?.atlasRasterPixels||0)};
   }
   function scheduleCompositedIllustration(frame,host){
     const caps=LibreDisplayRuntime.getModule('performance')?.frontendCapabilities?.();

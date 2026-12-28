@@ -1362,7 +1362,7 @@ async function readDisplayDevices(liveOnly=false){
 }
 async function requestFreshDisplayMetrics(){
   const requestedAt=Date.now()/1000;
-  try{await resilientFetch(serverPath('/api/devices'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'heartbeat',endpoint:bootstrapApi.ACTIVE_ENDPOINT}),cache:'no-store'});}catch(e){}
+  try{await resilientFetch(serverPath('/api/devices'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'heartbeat',endpoint:bootstrapApi.ACTIVE_ENDPOINT,geometry:false}),cache:'no-store'});}catch(e){}
   let latestValid=null;
   for(let attempt=0;attempt<18;attempt++){
     await new Promise(resolve=>setTimeout(resolve,attempt?140:90));
