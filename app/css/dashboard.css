@@ -4732,7 +4732,7 @@ html.ld-bench-no-illustration #weather-effects-overlay .at-frame *,html.ld-bench
 html.ld-pi4-device #weather-effects-overlay .weather-fx-fog-horizon-texture{height:calc(42vh + 144px);bottom:calc(8vh - 72px);background:var(--fog-horizon-image) center/100% 100% no-repeat;filter:none!important}
 html.ld-pi4-device #weather-effects-overlay .weather-fx-fog-bank-texture{background-image:var(--fog-bank-image-a);background-size:100% 100%;will-change:transform,opacity!important}
 html.ld-pi4-device #weather-effects-overlay .weather-fx-fog-bank-texture:nth-of-type(even){background-image:var(--fog-bank-image-b)}
-html.ld-pi4-device #weather-effects-overlay.weather-fx-fog.show::before{will-change:transform,opacity!important}
+html.ld-pi4-device #weather-effects-overlay.weather-fx-fog.show::before{will-change:auto!important}
 html.ld-pi4-device #weather-effects-overlay.weather-fx-fog .at-motion-actor{will-change:transform,opacity!important}
 .weather-fx-sparse-crystals{position:absolute;inset:0;z-index:2;pointer-events:none;overflow:hidden;contain:layout style paint}
 .weather-fx-sparse-crystal{position:absolute;left:0;top:0;display:block;pointer-events:none}
@@ -4748,3 +4748,21 @@ html.ld-bench-no-illustration #weather-effects-overlay .at-frame,html.ld-bench-n
 html.ld-bench-pause-css-motion :is(#weather-effects-overlay,#bg,#bg-next)::before,html.ld-bench-pause-css-motion :is(#weather-effects-overlay,#bg,#bg-next)::after{animation-play-state:paused!important;transition:none!important}
 
 html.ld-pi4-device #weather-effects-overlay .at-bounded-motion{overflow:hidden;contain:paint;will-change:transform,opacity!important}
+
+.alert-belt{position:relative;width:100%;min-height:0}
+.alert-loop-copy{position:absolute;left:0;width:100%;height:auto}
+#alert-zone .alert-viewport.alert-looping{overflow:clip}
+.alert-looping .alert-belt{will-change:transform}
+.alert-loop-copy .alert-card{cursor:pointer}
+body.layout-editing .alert-belt{transform:none!important}
+body.layout-editing .alert-loop-copy{visibility:hidden!important}
+
+html.ld-bench-no-alerts #alert-zone{visibility:hidden!important}
+
+html.ld-pi4-device .at-scene::before,html.ld-pi4-device .at-scene::after{position:absolute;content:"";left:0;right:0;z-index:1;pointer-events:none}
+html.ld-pi4-device .at-scene::before{top:0;bottom:auto;height:18%;background:linear-gradient(#02132c63,transparent)}
+html.ld-pi4-device .at-scene::after{top:auto;bottom:0;height:32%;background:linear-gradient(transparent,#02132ca8)}
+html.ld-pi4-device .at-frame:not(.at-warning) .at-scene::before{height:16%;background:linear-gradient(#02132c42,transparent)}
+html.ld-pi4-device .at-frame:not(.at-warning) .at-scene::after{height:19%;background:linear-gradient(transparent,#02132c38)}
+
+html.ld-pi4-device .bg-layer:is(.ld-bg-prewarming,.ld-bg-prewarmed,.ld-bg-transitioning,.ld-bg-outgoing-fade){will-change:opacity!important}

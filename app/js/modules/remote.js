@@ -317,12 +317,12 @@ async function pollServerConfig(options={}){
 let liveEventSource=null,heartbeatTimer=null,heartbeatResizeTimer=null;
 let physicalDisplayBenchmarkState=null;
 let heartbeatMetricsCache=null,heartbeatMetricsDirty=true,heartbeatPerformanceCache=null,heartbeatPerformanceCacheAt=0,heartbeatPerformanceRefreshPending=false,heartbeatGeometryCache=null,heartbeatGeometryKey='',heartbeatGeometryAt=0,heartbeatQueuedFull=false,heartbeatQueuedGeometry=false;
-const heartbeatWork={geometryCaptures:0,geometryReuses:0,lastGeometryMs:0,maxGeometryMs:0,lightweightSends:0,fullSends:0,explicitGeometryCaptures:0,retainedGeometry:0};
-const HEARTBEAT_PERFORMANCE_CACHE_MS=60000;
+const heartbeatWork={geometryCaptures:0,geometryReuses:0,lastGeometryMs:0,maxGeometryMs:0,lightweightSends:0,fullSends:0,explicitGeometryCaptures:0,retainedGeometry:0,metricsCaptures:0,metricsReuses:0,performanceCaptures:0,performanceReuses:0,maxPerformanceMs:0};
+const HEARTBEAT_PERFORMANCE_CACHE_MS=120000;
 const PHYSICAL_FIT_BLOCKS={calendar:'#top-strip',current:'.wx-main',clock:'#clock-block',details:'.wx-details',daily:'#wx-forecast',hourly:'#wx-hourly-block'};
-function capturePhysicalFitMetrics(){
-  const values={};
-  if(!document.body.classList.contains('custom-layout'))return {width:Math.round(document.documentElement.clientWidth),height:Math.round(document.documentElement.clientHeight),values,capturedAt:Date.now()};
+function capturePhysicalFitMetrics(metrics=null){
+  const values={},width=metrics?.layoutWidth||Math.round(window.innerWidth||document.documentElement.clientWidth),height=metrics?.layoutHeight||Math.round(window.innerHeight||document.documentElement.clientHeight);
+  if(!document.body.classList.contains('custom-layout'))return {width,height,values,capturedAt:Date.now()};
   for(const [key,selector] of Object.entries(PHYSICAL_FIT_BLOCKS)){
     const el=document.querySelector(selector);if(!el)continue;
     const fit=Number.parseFloat(el.style.getPropertyValue('--ld-layout-fit-'+key)||'1');
@@ -333,14 +333,14 @@ function capturePhysicalFitMetrics(){
     previewRevision:physicalLayoutPreviewRevision,
     previewSettled:physicalLayoutPreviewFitReadyRevision===physicalLayoutPreviewRevision
   }:{};
-  return {width:Math.round(document.documentElement.clientWidth),height:Math.round(document.documentElement.clientHeight),values,capturedAt:Date.now(),...preview};
+  return {width,height,values,capturedAt:Date.now(),...preview};
 }
 let physicalFitHeartbeatTimer=null,physicalFitObservedSignature='',physicalFitObservedAt=0,physicalFitSentSignature='';
 function pollPhysicalFitHeartbeat(){
   if(!bootstrapApi.LOCAL_CLIENT_MODE||!document.body.classList.contains('custom-layout'))return;
   const layout=LibreDisplayRuntime.getModule('layout'),state=layout?.builtInLayoutAutoFitSnapshot?.();
   if(state&&(state.suspended||state.processing||state.deferredPending||state.idlePending||state.pending?.length))return;
-  const fit=capturePhysicalFitMetrics();
+  const fit=capturePhysicalFitMetrics(heartbeatMetricsCache);
   const signature=JSON.stringify([fit.width,fit.height,fit.values,String(cfg?.fontFamily||''),Number(cfg?._savedAt)||0]);
   const now=Date.now();
   if(signature!==physicalFitObservedSignature){physicalFitObservedSignature=signature;physicalFitObservedAt=now;return;}
@@ -356,15 +356,30 @@ function startPhysicalFitHeartbeatMonitor(){
 }
 function displayDeviceId(){let id='';try{id=localStorage.getItem('libredisplay_device_id')||'';}catch(e){}if(!/^[A-Za-z0-9_-]{12,80}$/.test(id)){id='d'+Math.random().toString(36).slice(2)+Date.now().toString(36);try{localStorage.setItem('libredisplay_device_id',id);}catch(e){}}return id;}
 function displayViewportMetrics(force=false){
-  if(!force&&!heartbeatMetricsDirty&&heartbeatMetricsCache)return heartbeatMetricsCache;
+  if(!force&&!heartbeatMetricsDirty&&heartbeatMetricsCache){heartbeatWork.metricsReuses++;return heartbeatMetricsCache;}
+  const started=performance.now();heartbeatWork.metricsCaptures++;
   const root=document.documentElement,vv=window.visualViewport,fontProbe=measureDashboardFontProbe(cfg?.fontFamily||'Inter');
   const viewportWidth=Math.max(1,Math.round(root?.clientWidth||innerWidth||screen.width||1)),viewportHeight=Math.max(1,Math.round(root?.clientHeight||innerHeight||screen.height||1));
   const layoutWidth=viewportWidth,layoutHeight=viewportHeight;
   heartbeatMetricsCache={width:layoutWidth,height:layoutHeight,layoutWidth,layoutHeight,viewportWidth,viewportHeight,visualViewportWidth:Math.max(1,Math.round(vv?.width||viewportWidth)),visualViewportHeight:Math.max(1,Math.round(vv?.height||viewportHeight)),visualViewportScale:Number(vv?.scale)||1,screenWidth:Math.round(screen.width||layoutWidth),screenHeight:Math.round(screen.height||layoutHeight),dpr:Number(devicePixelRatio)||1,fontProbeWidth:Number(fontProbe.width.toFixed(3))||0,fontProbeHeight:Number(fontProbe.height.toFixed(3))||0,fontName:String(cfg?.fontFamily||'Inter')};
-  heartbeatMetricsDirty=false;return heartbeatMetricsCache;
+  heartbeatMetricsDirty=false;LibreDisplayRuntime.getModule('performance').recordFrameWork?.('heartbeat-viewport',started);return heartbeatMetricsCache;
 }
-const refreshHeartbeatPerformanceCache=()=>{heartbeatPerformanceCache=LibreDisplayRuntime.getModule('performance').frontendPerformanceSnapshot();heartbeatPerformanceCacheAt=Date.now();heartbeatPerformanceRefreshPending=false;return heartbeatPerformanceCache;};
-const heartbeatPerformanceSnapshot=(force=false)=>{const performance=LibreDisplayRuntime.getModule('performance'),stale=!heartbeatPerformanceCache||Date.now()-heartbeatPerformanceCacheAt>=HEARTBEAT_PERFORMANCE_CACHE_MS;if(force||!heartbeatPerformanceCache)return refreshHeartbeatPerformanceCache();if(stale&&!heartbeatPerformanceRefreshPending){heartbeatPerformanceRefreshPending=true;performance.runWhenIdle(()=>{try{refreshHeartbeatPerformanceCache();}catch(_e){heartbeatPerformanceRefreshPending=false;}},1600);}return heartbeatPerformanceCache;};
+const refreshHeartbeatPerformanceCache=()=>{
+  const started=performance.now(),perf=LibreDisplayRuntime.getModule('performance');
+  heartbeatPerformanceCache=perf.frontendPerformanceSnapshot();heartbeatPerformanceCacheAt=Date.now();
+  heartbeatWork.performanceCaptures++;heartbeatWork.maxPerformanceMs=Math.max(heartbeatWork.maxPerformanceMs,+(performance.now()-started).toFixed(1));
+  perf.recordFrameWork?.('heartbeat-performance-sample',started);return heartbeatPerformanceCache;
+};
+const heartbeatPerformanceSnapshot=()=>{
+  const perf=LibreDisplayRuntime.getModule('performance'),stale=!heartbeatPerformanceCache||Date.now()-heartbeatPerformanceCacheAt>=HEARTBEAT_PERFORMANCE_CACHE_MS;
+  if(stale&&!heartbeatPerformanceRefreshPending){
+    heartbeatPerformanceRefreshPending=true;
+    const refresh=async()=>{try{if(perf.renderWorkTurn&&!await perf.renderWorkTurn('heartbeat-performance-sample',{maxWaitMs:2500}))return;refreshHeartbeatPerformanceCache();}catch(_e){}finally{heartbeatPerformanceRefreshPending=false;}};
+    perf.runWhenIdle(()=>void refresh(),2500);
+  }
+  heartbeatWork.performanceReuses++;return heartbeatPerformanceCache||perf.frontendCapabilities();
+};
+
 let physicalLayoutPreviewId='',physicalLayoutPreviewRevision=0,physicalLayoutPreviewLeaseTimer=null;
 let physicalLayoutPreviewFitReadyRevision=-1,physicalLayoutPreviewFitTimers=[];
 function clearPhysicalLayoutPreviewFitTimers(){for(const timer of physicalLayoutPreviewFitTimers)clearTimeout(timer);physicalLayoutPreviewFitTimers=[];}
@@ -405,7 +420,7 @@ function layoutRenderVisualRect(root,cache){
   let left=rr.left,top=rr.top,right=rr.right,bottom=rr.bottom,count=0;
   for(const el of root.querySelectorAll('*')){
     if(++count>320)break;
-    if(el.closest?.('#ld-physical-parity-overlay,#layout-editor-layer,#layout-toolbar,#layout-properties'))continue;
+    if(el.closest?.('#ld-physical-parity-overlay,#layout-editor-layer,#layout-toolbar,#layout-properties,.alert-loop-copy'))continue;
     const r=layoutRenderMeasure(el,cache);if(!r||!Number.isFinite(r.left))continue;
     left=Math.min(left,r.left);top=Math.min(top,r.top);right=Math.max(right,r.right);bottom=Math.max(bottom,r.bottom);
   }
@@ -414,7 +429,7 @@ function layoutRenderVisualRect(root,cache){
 function captureLayoutRenderSnapshot(previewId=physicalLayoutPreviewId,revision=physicalLayoutPreviewRevision){
   const layout=LibreDisplayRuntime.getModule('layout'),defs=layout?.LAYOUT_BLOCK_DEFS||{},entities=[],parts=[],cache=new WeakMap();
   const addEntity=(el,key,label)=>{const r=layoutRenderMeasure(el,cache);if(r)entities.push({key,label,footprint:roundedLayoutRenderRect(r),visual:layoutRenderVisualRect(el,cache)});};
-  const addPart=(el,blockKey,partKey,index)=>{const r=layoutRenderMeasure(el,cache);if(r)parts.push({blockKey,partKey,index,footprint:roundedLayoutRenderRect(r)});};
+  const addPart=(el,blockKey,partKey,index)=>{if(el.closest?.('.alert-loop-copy'))return;const r=layoutRenderMeasure(el,cache);if(r)parts.push({blockKey,partKey,index,footprint:roundedLayoutRenderRect(r)});};
   for(const [key,def] of Object.entries(defs)){addEntity(document.querySelector(def.selector),key,String(def.label||key).slice(0,80));}
   for(const el of document.querySelectorAll('.custom-block[data-block-id]')){
     const id=String(el.dataset.blockId||'').slice(0,120);if(!id)continue;
@@ -497,7 +512,7 @@ function heartbeatLayoutSnapshot(force,metrics,fit,retain=false){
   heartbeatWork.geometryCaptures++;if(force)heartbeatWork.explicitGeometryCaptures=(heartbeatWork.explicitGeometryCaptures||0)+1;heartbeatWork.lastGeometryMs=+(performance.now()-started).toFixed(1);heartbeatWork.maxGeometryMs=Math.max(heartbeatWork.maxGeometryMs,heartbeatWork.lastGeometryMs);
   heartbeatGeometryCache=snapshot;heartbeatGeometryAt=Date.now();heartbeatGeometryKey=key;return snapshot;
 }
-async function sendDisplayHeartbeat(connectivityRecovered=false,options={}){if(!bootstrapApi.READ_ONLY_DISPLAY_MODE&&!bootstrapApi.LOCAL_CLIENT_MODE)return;try{const force=options?.full===true,started=performance.now(),m=displayViewportMetrics(force),local=bootstrapApi.LOCAL_CLIENT_MODE,fit=local?capturePhysicalFitMetrics():undefined,geometry=local?heartbeatLayoutSnapshot(options?.geometry===true||!!physicalLayoutPreviewId,m,fit,LibreDisplayRuntime.getModule('performance').frontendCapabilities().pi4Class):undefined;heartbeatWork[force?'fullSends':'lightweightSends']++;const frontendPerformance={...heartbeatPerformanceSnapshot(force),...(force?{}:{animation:LibreDisplayRuntime.getModule('performance').animationPerformanceSnapshot(),frameContinuity:LibreDisplayRuntime.getModule('performance').frameContinuitySnapshot()}),heartbeatWork:{...heartbeatWork},connectivity:connectivitySnapshot()};const body=JSON.stringify({deviceId:displayDeviceId(),...m,mode:bootstrapApi.READ_ONLY_DISPLAY_MODE?'viewer':(bootstrapApi.LOCAL_CLIENT_MODE?'local':'admin'),version:bootstrapApi.DASHBOARD_BUILD,userAgent:navigator.userAgent,configSavedAt:Number(cfg?._savedAt||0),frontendPerformance,providerCache:staleCacheSnapshot(),displayPerformanceBenchmark:bootstrapApi.LOCAL_CLIENT_MODE?physicalDisplayBenchmarkState:undefined,layoutPreviewId:bootstrapApi.LOCAL_CLIENT_MODE?physicalLayoutPreviewId:'',liveScene:bootstrapApi.LOCAL_CLIENT_MODE?kioskScene():undefined,layoutRenderSnapshot:geometry,layoutFitMetrics:fit,connectivityRecovered:!!connectivityRecovered});LibreDisplayRuntime.getModule('performance').recordFrameWork('heartbeat-prepare',started);const response=await resilientFetch(serverPath('/api/device-heartbeat'),{method:'POST',headers:{'Content-Type':'application/json'},body,cache:'no-store'},{timeoutMs:5000,retry:false});if(response.ok&&bootstrapApi.LOCAL_CLIENT_MODE){const payload=await response.json().catch(()=>({}));dispatchPendingPhysicalDisplayCommand(payload?.pendingCommand);}}catch(e){}}
+async function sendDisplayHeartbeat(connectivityRecovered=false,options={}){if(!bootstrapApi.READ_ONLY_DISPLAY_MODE&&!bootstrapApi.LOCAL_CLIENT_MODE)return;try{const force=options?.full===true,started=performance.now(),m=displayViewportMetrics(options?.geometry===true),local=bootstrapApi.LOCAL_CLIENT_MODE,fit=local?capturePhysicalFitMetrics(m):undefined,geometry=local?heartbeatLayoutSnapshot(options?.geometry===true||!!physicalLayoutPreviewId,m,fit,LibreDisplayRuntime.getModule('performance').frontendCapabilities().pi4Class):undefined;heartbeatWork[force?'fullSends':'lightweightSends']++;const frontendPerformance={...heartbeatPerformanceSnapshot(),pageUptimeMs:Math.round(performance.now()),hidden:!!document.hidden,animation:LibreDisplayRuntime.getModule('performance').animationPerformanceSnapshot(),frameContinuity:LibreDisplayRuntime.getModule('performance').frameContinuitySnapshot(),alertMotion:LibreDisplayRuntime.getModule('weather')?.alertLoopState?.()||{},heartbeatWork:{...heartbeatWork},connectivity:connectivitySnapshot()};const body=JSON.stringify({deviceId:displayDeviceId(),...m,mode:bootstrapApi.READ_ONLY_DISPLAY_MODE?'viewer':(bootstrapApi.LOCAL_CLIENT_MODE?'local':'admin'),version:bootstrapApi.DASHBOARD_BUILD,userAgent:navigator.userAgent,configSavedAt:Number(cfg?._savedAt||0),frontendPerformance,providerCache:staleCacheSnapshot(),displayPerformanceBenchmark:bootstrapApi.LOCAL_CLIENT_MODE?physicalDisplayBenchmarkState:undefined,layoutPreviewId:bootstrapApi.LOCAL_CLIENT_MODE?physicalLayoutPreviewId:'',liveScene:bootstrapApi.LOCAL_CLIENT_MODE?kioskScene():undefined,layoutRenderSnapshot:geometry,layoutFitMetrics:fit,connectivityRecovered:!!connectivityRecovered});LibreDisplayRuntime.getModule('performance').recordFrameWork('heartbeat-prepare',started);const response=await resilientFetch(serverPath('/api/device-heartbeat'),{method:'POST',headers:{'Content-Type':'application/json'},body,cache:'no-store'},{timeoutMs:5000,retry:false});if(response.ok&&bootstrapApi.LOCAL_CLIENT_MODE){const payload=await response.json().catch(()=>({}));dispatchPendingPhysicalDisplayCommand(payload?.pendingCommand);}}catch(e){}}
 function parseDisplayBenchmarkEvent(event){try{return JSON.parse(String(event?.data||'{}'))||{};}catch{return {};}}
 async function runPhysicalDisplayBenchmarkRequest(event){
   if(!bootstrapApi.LOCAL_CLIENT_MODE)return;
@@ -513,14 +528,15 @@ async function runPhysicalDisplayBenchmarkRequest(event){
   }
   await sendDisplayHeartbeat(false,{full:true});
 }
-function scheduleDisplayHeartbeat(delay=100,options={}){if(!bootstrapApi.READ_ONLY_DISPLAY_MODE&&!bootstrapApi.LOCAL_CLIENT_MODE)return;const full=options.sceneOnly!==true;if(full){heartbeatMetricsDirty=true;heartbeatQueuedFull=true;}if(options.geometry===true)heartbeatQueuedGeometry=true;if(heartbeatResizeTimer)clearTimeout(heartbeatResizeTimer);heartbeatResizeTimer=setTimeout(()=>{heartbeatResizeTimer=null;LibreDisplayRuntime.getModule('performance').runExclusiveTask('display-heartbeat',()=>{const force=heartbeatQueuedFull,geometry=heartbeatQueuedGeometry;heartbeatQueuedFull=heartbeatQueuedGeometry=false;return sendDisplayHeartbeat(false,{full:force,geometry});},true);},Math.max(0,delay));}
+function scheduleDisplayHeartbeat(delay=100,options={}){if(!bootstrapApi.READ_ONLY_DISPLAY_MODE&&!bootstrapApi.LOCAL_CLIENT_MODE)return;const full=options.sceneOnly!==true;if(full)heartbeatQueuedFull=true;if(options.metrics===true||options.geometry===true||heartbeatMetricsCache?.fontName!==String(cfg?.fontFamily||'Inter'))heartbeatMetricsDirty=true;if(options.geometry===true)heartbeatQueuedGeometry=true;if(heartbeatResizeTimer)clearTimeout(heartbeatResizeTimer);heartbeatResizeTimer=setTimeout(()=>{heartbeatResizeTimer=null;LibreDisplayRuntime.getModule('performance').runExclusiveTask('display-heartbeat',()=>{const force=heartbeatQueuedFull,geometry=heartbeatQueuedGeometry;heartbeatQueuedFull=heartbeatQueuedGeometry=false;return sendDisplayHeartbeat(false,{full:force,geometry});},true);},Math.max(0,delay));}
 function bindDisplayViewportHeartbeat(){
   if(window.__ldViewportHeartbeatBound)return;window.__ldViewportHeartbeatBound=true;
-  window.addEventListener('resize',()=>scheduleDisplayHeartbeat(80),{passive:true});
-  window.addEventListener('orientationchange',()=>scheduleDisplayHeartbeat(180),{passive:true});
-  window.addEventListener('pageshow',()=>scheduleDisplayHeartbeat(60),{passive:true});
-  document.addEventListener('fullscreenchange',()=>scheduleDisplayHeartbeat(120));
-  window.visualViewport?.addEventListener('resize',()=>scheduleDisplayHeartbeat(80),{passive:true});
+  document.fonts?.addEventListener?.('loadingdone',()=>scheduleDisplayHeartbeat(100,{metrics:true}));
+  window.addEventListener('resize',()=>scheduleDisplayHeartbeat(80,{metrics:true}),{passive:true});
+  window.addEventListener('orientationchange',()=>scheduleDisplayHeartbeat(180,{metrics:true}),{passive:true});
+  window.addEventListener('pageshow',()=>scheduleDisplayHeartbeat(60,{metrics:true}),{passive:true});
+  document.addEventListener('fullscreenchange',()=>scheduleDisplayHeartbeat(120,{metrics:true}));
+  window.visualViewport?.addEventListener('resize',()=>scheduleDisplayHeartbeat(80,{metrics:true}),{passive:true});
 }
 function startLiveDisplayConnection(){
   clearServerReconnectNotice();clearServerRecoveryTimer();serverRecoveryAttempt=0;
@@ -528,7 +544,7 @@ function startLiveDisplayConnection(){
   try{
     liveEventSource=new EventSource(serverPath('/api/events'));
     liveEventSource.onopen=markServerTransportOpen;liveEventSource.onerror=noteServerTransportError;
-    liveEventSource.addEventListener('config',()=>LibreDisplayRuntime.getModule('performance').runExclusiveTask('remote-config-poll',pollServerConfig));liveEventSource.addEventListener('household',async()=>{await loadHousehold(false);refreshFamilyBlocks();});liveEventSource.addEventListener('refresh',()=>{if(bootstrapApi.READ_ONLY_DISPLAY_MODE||bootstrapApi.LOCAL_CLIENT_MODE){LibreDisplayRuntime.getModule('settings').refreshDataNow();scheduleDisplayHeartbeat(40);}});liveEventSource.addEventListener('heartbeat',event=>{if(bootstrapApi.READ_ONLY_DISPLAY_MODE||bootstrapApi.LOCAL_CLIENT_MODE)scheduleDisplayHeartbeat(0,{geometry:parseDisplayBenchmarkEvent(event).geometry!==false});});liveEventSource.addEventListener('apply-config',event=>{if(bootstrapApi.LOCAL_CLIENT_MODE){const command=parseDisplayBenchmarkEvent(event);dispatchPendingPhysicalDisplayCommand({action:'apply-config',...command});}});liveEventSource.addEventListener('preview-layout',event=>{if(bootstrapApi.LOCAL_CLIENT_MODE){const command=parseDisplayBenchmarkEvent(event);dispatchPendingPhysicalDisplayCommand({action:'preview-layout',...command});}});liveEventSource.addEventListener('clear-layout-preview',event=>{if(bootstrapApi.LOCAL_CLIENT_MODE){const command=parseDisplayBenchmarkEvent(event);dispatchPendingPhysicalDisplayCommand({action:'clear-layout-preview',...command});}});liveEventSource.addEventListener('performance-benchmark',event=>{if(bootstrapApi.LOCAL_CLIENT_MODE){const command=parseDisplayBenchmarkEvent(event);dispatchPendingPhysicalDisplayCommand({action:'performance-benchmark',...command});}});liveEventSource.addEventListener('reload',()=>{if(bootstrapApi.READ_ONLY_DISPLAY_MODE||bootstrapApi.LOCAL_CLIENT_MODE)location.reload();});liveEventSource.addEventListener('reauth',()=>location.reload());
+    liveEventSource.addEventListener('config',()=>LibreDisplayRuntime.getModule('performance').runExclusiveTask('remote-config-poll',pollServerConfig));liveEventSource.addEventListener('household',async()=>{await loadHousehold(false);refreshFamilyBlocks();});liveEventSource.addEventListener('refresh',()=>{if(bootstrapApi.READ_ONLY_DISPLAY_MODE||bootstrapApi.LOCAL_CLIENT_MODE){LibreDisplayRuntime.getModule('settings').refreshDataNow();scheduleDisplayHeartbeat(40);}});liveEventSource.addEventListener('heartbeat',event=>{if(bootstrapApi.READ_ONLY_DISPLAY_MODE||bootstrapApi.LOCAL_CLIENT_MODE){const geometry=parseDisplayBenchmarkEvent(event).geometry!==false;scheduleDisplayHeartbeat(0,{geometry,sceneOnly:!geometry});}});liveEventSource.addEventListener('apply-config',event=>{if(bootstrapApi.LOCAL_CLIENT_MODE){const command=parseDisplayBenchmarkEvent(event);dispatchPendingPhysicalDisplayCommand({action:'apply-config',...command});}});liveEventSource.addEventListener('preview-layout',event=>{if(bootstrapApi.LOCAL_CLIENT_MODE){const command=parseDisplayBenchmarkEvent(event);dispatchPendingPhysicalDisplayCommand({action:'preview-layout',...command});}});liveEventSource.addEventListener('clear-layout-preview',event=>{if(bootstrapApi.LOCAL_CLIENT_MODE){const command=parseDisplayBenchmarkEvent(event);dispatchPendingPhysicalDisplayCommand({action:'clear-layout-preview',...command});}});liveEventSource.addEventListener('performance-benchmark',event=>{if(bootstrapApi.LOCAL_CLIENT_MODE){const command=parseDisplayBenchmarkEvent(event);dispatchPendingPhysicalDisplayCommand({action:'performance-benchmark',...command});}});liveEventSource.addEventListener('reload',()=>{if(bootstrapApi.READ_ONLY_DISPLAY_MODE||bootstrapApi.LOCAL_CLIENT_MODE)location.reload();});liveEventSource.addEventListener('reauth',()=>location.reload());
   }catch(e){noteServerTransportError();}
   const performance=LibreDisplayRuntime.getModule('performance');
   bindDisplayViewportHeartbeat();startPhysicalFitHeartbeatMonitor();performance.runExclusiveTask('display-heartbeat',()=>sendDisplayHeartbeat(false,{full:true}));

@@ -3112,6 +3112,7 @@ def normalize_frontend_performance(value):
     connectivity = value.get("connectivity") if isinstance(value.get("connectivity"), dict) else {}
     maintenance_tasks = value.get("maintenanceTasks") if isinstance(value.get("maintenanceTasks"), list) else []
     continuity = value.get("frameContinuity") if isinstance(value.get("frameContinuity"), dict) else {}
+    alert_motion = value.get("alertMotion") if isinstance(value.get("alertMotion"), dict) else {}
     heartbeat_work = value.get("heartbeatWork") if isinstance(value.get("heartbeatWork"), dict) else {}
     def telemetry_name(raw, limit=80):
         return re.sub(r"[^a-zA-Z0-9_$.: -]+", "", str(raw or ""))[:limit]
@@ -3124,6 +3125,7 @@ def normalize_frontend_performance(value):
                 "durationMs": bounded_float(row.get("durationMs"), 0, 10**9, 1),
                 "classification": row.get("classification") if row.get("classification") in (
                     "script-overlap", "activity-overlap", "render-unattributed", "unattributed") else "unattributed",
+                "work": [{"name": telemetry_name(event.get("name"),48), "startTimeMs": bounded_float(event.get("startTimeMs"),0,10**12,1), "durationMs": bounded_float(event.get("durationMs"),0,10**9,1)} for event in (row.get("work") if isinstance(row.get("work"),list) else [])[-4:] if isinstance(event,dict)],
                 "activity": [
                     {"name": telemetry_name(event.get("name"), 48), "phase": telemetry_name(event.get("phase"), 16),
                      **{key: bounded_float(event.get(key), 0, 10**12, 1) for key in ("atMs", "spanStartMs", "spanEndMs")}}
@@ -3179,6 +3181,9 @@ def normalize_frontend_performance(value):
                 "sampleMs": bounded_int(rolling.get("sampleMs"), 0, 660000),
                 **{key: bounded_int(rolling.get(key), 0, 100000) for key in ("over80", "over150", "over250")},
                 "stallsPerMinute": bounded_float(rolling.get("stallsPerMinute"), 0, 750, 2),
+                "attribution": {key: bounded_int((rolling.get("attribution") if isinstance(rolling.get("attribution"), dict) else {}).get(key), 0, 100000) for key in ("script-overlap", "activity-overlap", "render-unattributed", "unattributed")},
+                "pendingAttribution": bounded_int(rolling.get("pendingAttribution"), 0, 100000),
+                "activityCounts": [{"name": telemetry_name(row.get("name"), 48), "count": bounded_int(row.get("count"), 0, 100000)} for row in (rolling.get("activityCounts") if isinstance(rolling.get("activityCounts"), list) else [])[:12] if isinstance(row, dict)],
             } if rolling else {},
             "recentStalls": normalized_stall_rows(continuity.get("recentStalls")),
             "benchmarkStalls": normalized_stall_rows(continuity.get("benchmarkStalls")),
@@ -3190,6 +3195,7 @@ def normalize_frontend_performance(value):
                     **{key: bounded_float(row.get(key), 0, 10**12, 1) for key in ("startTimeMs", "durationMs", "blockingMs", "renderTailMs")},
                     "scripts": [
                         {"functionName": telemetry_name(script.get("functionName")),
+                         "sourceFile": telemetry_name(script.get("sourceFile"), 64),
                          "durationMs": bounded_float(script.get("durationMs"), 0, 10**9, 1),
                          "forcedStyleMs": bounded_float(script.get("forcedStyleMs"), 0, 10**9, 1)}
                         for script in (row.get("scripts") if isinstance(row.get("scripts"), list) else [])[:3]
@@ -3205,9 +3211,14 @@ def normalize_frontend_performance(value):
                 if isinstance(row, dict)
             ],
         } if continuity else {},
+        "alertMotion": {
+            "running": bool(alert_motion.get("running")),
+            "renderer": alert_motion.get("renderer") if alert_motion.get("renderer") in ("web-animation", "fallback", "none") else "none",
+            **{key: bounded_float(alert_motion.get(key), 0, 10**9, 1) for key in ("position", "distance", "durationMs")},
+        } if alert_motion else {},
         "heartbeatWork": {
-            **{key: bounded_int(heartbeat_work.get(key), 0, 10**9) for key in ("geometryCaptures", "geometryReuses", "lightweightSends", "fullSends", "explicitGeometryCaptures", "retainedGeometry")},
-            **{key: bounded_float(heartbeat_work.get(key), 0, 10**9, 1) for key in ("lastGeometryMs", "maxGeometryMs")},
+            **{key: bounded_int(heartbeat_work.get(key), 0, 10**9) for key in ("geometryCaptures", "geometryReuses", "lightweightSends", "fullSends", "explicitGeometryCaptures", "retainedGeometry", "metricsCaptures", "metricsReuses", "performanceCaptures", "performanceReuses")},
+            **{key: bounded_float(heartbeat_work.get(key), 0, 10**9, 1) for key in ("lastGeometryMs", "maxGeometryMs", "maxPerformanceMs")},
         } if heartbeat_work else {},
         "animationWorkload": {
             "totalAnimations": bounded_int(workload.get("totalAnimations"), 0, 10000),

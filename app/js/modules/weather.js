@@ -1433,7 +1433,7 @@ function weatherEffectStatusText(state,data=configApi.wxData){
   if(state.reducedMotion)return `${test}${label} overlay active · reduced-motion static mode · ${Math.round(state.effectiveIntensity)}% effective intensity${suffix}.`;
   return `${test}${label} overlay active · ${Math.round(state.effectiveIntensity)}% effective intensity${suffix}.`;
 }
-function updateWeatherEffectStatus(state,data=configApi.wxData){const el=document.getElementById('weather-effect-live-status');if(el)el.textContent=weatherEffectStatusText(state,data);}
+function updateWeatherEffectStatus(state,data=configApi.wxData){const el=document.getElementById('weather-effect-live-status');if(el){const text=weatherEffectStatusText(state,data);if(el.textContent!==text)el.textContent=text;}}
 function watchBedtime(source,active){
   const key='companion-bedtime';
   if(!active||(!source.weatherDogCompanion&&!source.weatherDogSecond?.weatherDogCompanion)){performanceApi.stopManagedInterval(key);return;}
@@ -1447,16 +1447,17 @@ function applyWeatherEffects(data=configApi.wxData,source=null){
   const state=weatherEffectRuntimeState(data,source);source=state.source;data=state.data;syncPi3StaticSceneRefresh(source);staticSceneBucket=weatherStaticSceneBucket(state.condition,source);
   const condition=state.condition,season=state.season,constrained=performanceApi.frontendCapabilities().constrained,widgetOn=state.widgetOn,fullOn=state.fullOn;
   document.body.classList.toggle('ld-weather-widget-motion',widgetOn);document.body.classList.toggle('ld-weather-fullscreen-motion',fullOn);document.body.classList.toggle('ld-weather-no-precip',source.weatherEffectPrecipitation===false);document.body.classList.toggle('ld-weather-no-clouds',source.weatherEffectClouds===false);document.body.classList.toggle('ld-weather-no-fog',source.weatherEffectFog===false);document.body.classList.toggle('ld-weather-no-sun',source.weatherEffectSun===false);document.body.classList.toggle('ld-weather-no-wind',source.weatherEffectWind===false);document.body.classList.toggle('ld-weather-no-lightning',source.weatherEffectLightning===false);document.body.classList.toggle('ld-weather-respect-reduced-motion',source.weatherEffectRespectReducedMotion!==false);document.body.classList.toggle('ld-weather-pause-dimmed',source.weatherEffectPauseWhenDimmed!==false);document.body.classList.toggle('ld-weather-test-mode',state.testProfile!=='live');
-  syncWeatherGlyphVisibility(source,widgetOn);document.body.dataset.weatherCondition=condition;document.body.dataset.weatherSeason=season;document.body.dataset.weatherSeasonRegion=state.seasonContext?.climateBand||'unknown';
-  const retained=state.weatherLayerOn?Array.from(host.classList).filter(k=>k.startsWith('at-')):[];host.className=retained.join(' ');host.classList.toggle('weather-fx-no-precip',source.weatherEffectPrecipitation===false);host.classList.toggle('weather-fx-no-clouds',source.weatherEffectClouds===false);host.classList.toggle('weather-fx-no-fog',source.weatherEffectFog===false);host.classList.toggle('weather-fx-no-sun',source.weatherEffectSun===false);host.classList.toggle('weather-fx-no-wind',source.weatherEffectWind===false);host.classList.toggle('weather-fx-no-lightning',source.weatherEffectLightning===false);for(const cls of weatherWorldClassList(state.world))host.classList.add(cls);host.dataset.worldMode=state.world?.mode||'normal';host.dataset.worldSurface=state.world?.surface||'normal';
-  const wind=weatherWindProfile(data,source),phenomenon=weatherPhenomenonProfile(condition,data),lightningSeconds={rare:16,normal:10,frequent:6}[source.weatherEffectLightningFrequency]||10;host.classList.toggle('weather-fx-wind-reverse',wind.direction<0);host.classList.toggle('weather-fx-static',state.reducedMotion);host.classList.toggle('weather-fx-pi-static',performanceApi.frontendCapabilities().pi3Class&&performanceApi.visualPerformanceBudget().motionAllowed===false);host.classList.add('weather-severity-'+phenomenon.key);if(season!=='none')host.classList.add('weather-season-'+season);if(state.seasonContext?.climateBand)host.classList.add('weather-region-'+state.seasonContext.climateBand);
-  host.style.setProperty('--weather-fx-opacity',String(wxClamp(source.weatherEffectOpacity,5,80,34)/100));host.style.setProperty('--weather-fx-speed',String(wxClamp(source.weatherEffectSpeed,40,180,100)/100));host.style.setProperty('--weather-fx-atmosphere',String(wxClamp(source.weatherEffectAtmosphere,0,100,55)/100));host.style.setProperty('--weather-fx-lightning-alpha',String(wxClamp(source.weatherEffectLightningBrightness,20,100,65)/100));host.style.setProperty('--weather-fx-lightning-flash',String(wxClamp(source.weatherLightningFlash,0,180,100)/100));host.style.setProperty('--weather-fx-lightning-duration',`${lightningSeconds}s`);host.style.setProperty('--weather-fog-opacity',String(wxClamp(source.weatherFogOpacity,0,100,100)/100));host.style.setProperty('--weather-cloud-opacity',String(wxClamp(source.weatherCloudOpacity,0,100,100)/100));host.style.setProperty('--weather-sun-glow',String(wxClamp(source.weatherSunGlow,0,180,100)/100));host.style.setProperty('--weather-season-intensity',String(wxClamp(source.weatherSeasonalIntensity,0,100,45)/100));host.style.setProperty('--weather-fog-strength',String(wxClamp(source.weatherFogDensity,0,180,115)/100));
-  watchBedtime(source,fullOn&&state.weatherLayerOn);updateWeatherEffectStatus(state,data);if(!fullOn){host.querySelector('.at-frame')?._ldAtlasDispose?.();lastSignature='';sceneryApi.stopDogRuntime();sceneryApi.stopHalloweenGhostReposition();canvasApi.stopPiCanvasScene();host.replaceChildren();return;}
-  host.classList.add('show','weather-fx-'+(state.weatherLayerOn?condition:'none'));const count=weatherParticleTotal(condition,state.effectiveIntensity,constrained,source,data,state.world.hazards),seasonalCounts=seasonalEffectCounts(season,source,constrained,data,state.world),seasonCount=Object.values(seasonalCounts).reduce((a,b)=>a+b,0),wildlifeSignature=['bees','butterflies','fireflies','dragonflies','ladybugs','moths','birds','owls'].map(k=>seasonalCounts[k]||0).join(',');
-  const hazardSignature=weatherHazardAlerts(source).map(h=>`${h.key}:${h.rank}:${h.subtype}`).join(','),holidayKeys=sceneryApi.activeHolidayKeys(data,source),holidaySignature=holidayKeys.join(',')+'|'+sceneryApi.holidayOverlayTestState().profile;for(const h of weatherHazardAlerts(source))host.classList.add('weather-hazard-'+h.key);for(const h of holidayKeys)host.classList.add('holiday-active-'+h);host.style.setProperty('--weather-hazard-strength',String(wxClamp(source.weatherHazardIntensity,20,100,70)/100));
+  syncWeatherGlyphVisibility(source,widgetOn);if(document.body.dataset.weatherCondition!==(condition))document.body.dataset.weatherCondition=condition;if(document.body.dataset.weatherSeason!==(season))document.body.dataset.weatherSeason=season;if(document.body.dataset.weatherSeasonRegion!==(state.seasonContext?.climateBand||'unknown'))document.body.dataset.weatherSeasonRegion=state.seasonContext?.climateBand||'unknown';
+  const desired=new Set(state.weatherLayerOn?Array.from(host.classList).filter(k=>k.startsWith('at-')):[]),toggle=(key,on)=>on?desired.add(key):desired.delete(key),applyClasses=()=>{const value=[...desired].sort().join(' ');if(Array.from(host.classList).sort().join(' ')!==value)host.className=value;},setStyle=(key,value)=>{if(host.style.getPropertyValue(key)!==value)host.style.setProperty(key,value);};toggle('weather-fx-no-precip',source.weatherEffectPrecipitation===false);toggle('weather-fx-no-clouds',source.weatherEffectClouds===false);toggle('weather-fx-no-fog',source.weatherEffectFog===false);toggle('weather-fx-no-sun',source.weatherEffectSun===false);toggle('weather-fx-no-wind',source.weatherEffectWind===false);toggle('weather-fx-no-lightning',source.weatherEffectLightning===false);for(const cls of weatherWorldClassList(state.world))desired.add(cls);if(host.dataset.worldMode!==(state.world?.mode||'normal'))host.dataset.worldMode=state.world?.mode||'normal';if(host.dataset.worldSurface!==(state.world?.surface||'normal'))host.dataset.worldSurface=state.world?.surface||'normal';
+  const wind=weatherWindProfile(data,source),phenomenon=weatherPhenomenonProfile(condition,data),lightningSeconds={rare:16,normal:10,frequent:6}[source.weatherEffectLightningFrequency]||10;toggle('weather-fx-wind-reverse',wind.direction<0);toggle('weather-fx-static',state.reducedMotion);toggle('weather-fx-pi-static',performanceApi.frontendCapabilities().pi3Class&&performanceApi.visualPerformanceBudget().motionAllowed===false);desired.add('weather-severity-'+phenomenon.key);if(season!=='none')desired.add('weather-season-'+season);if(state.seasonContext?.climateBand)desired.add('weather-region-'+state.seasonContext.climateBand);
+  setStyle('--weather-fx-opacity',String(wxClamp(source.weatherEffectOpacity,5,80,34)/100));setStyle('--weather-fx-speed',String(wxClamp(source.weatherEffectSpeed,40,180,100)/100));setStyle('--weather-fx-atmosphere',String(wxClamp(source.weatherEffectAtmosphere,0,100,55)/100));setStyle('--weather-fx-lightning-alpha',String(wxClamp(source.weatherEffectLightningBrightness,20,100,65)/100));setStyle('--weather-fx-lightning-flash',String(wxClamp(source.weatherLightningFlash,0,180,100)/100));setStyle('--weather-fx-lightning-duration',`${lightningSeconds}s`);setStyle('--weather-fog-opacity',String(wxClamp(source.weatherFogOpacity,0,100,100)/100));setStyle('--weather-cloud-opacity',String(wxClamp(source.weatherCloudOpacity,0,100,100)/100));setStyle('--weather-sun-glow',String(wxClamp(source.weatherSunGlow,0,180,100)/100));setStyle('--weather-season-intensity',String(wxClamp(source.weatherSeasonalIntensity,0,100,45)/100));setStyle('--weather-fog-strength',String(wxClamp(source.weatherFogDensity,0,180,115)/100));
+  watchBedtime(source,fullOn&&state.weatherLayerOn);updateWeatherEffectStatus(state,data);if(!fullOn){applyClasses();host.querySelector('.at-frame')?._ldAtlasDispose?.();lastSignature='';sceneryApi.stopDogRuntime();sceneryApi.stopHalloweenGhostReposition();canvasApi.stopPiCanvasScene();host.replaceChildren();return;}
+  desired.add('show');desired.add('weather-fx-'+(state.weatherLayerOn?condition:'none'));const count=weatherParticleTotal(condition,state.effectiveIntensity,constrained,source,data,state.world.hazards),seasonalCounts=seasonalEffectCounts(season,source,constrained,data,state.world),seasonCount=Object.values(seasonalCounts).reduce((a,b)=>a+b,0),wildlifeSignature=['bees','butterflies','fireflies','dragonflies','ladybugs','moths','birds','owls'].map(k=>seasonalCounts[k]||0).join(',');
+  const hazardSignature=weatherHazardAlerts(source).map(h=>`${h.key}:${h.rank}:${h.subtype}`).join(','),holidayKeys=sceneryApi.activeHolidayKeys(data,source),holidaySignature=holidayKeys.join(',')+'|'+sceneryApi.holidayOverlayTestState().profile;for(const h of weatherHazardAlerts(source))desired.add('weather-hazard-'+h.key);for(const h of holidayKeys)desired.add('holiday-active-'+h);setStyle('--weather-hazard-strength',String(wxClamp(source.weatherHazardIntensity,20,100,70)/100));
   const surface=weatherSurface(data?.current);
   const signature=[JSON.stringify(source.weatherDogBehaviorWeights||{}),source.weatherDogBehaviorPreset,source.weatherDogActivity,state.weatherLayerOn,state.holidayOn,source.lightweightModeEnabled,source.weatherAnimationsEnabled,source.weatherFullscreenEffects,source.weatherEffectMode,source.weatherRainEnabled,source.weatherSnowEnabled,source.weatherIllustrations,source.weatherLandscape,surface.freezing,surface.settled,weatherIsDay(data)&&['clear','partly'].includes(condition)?sunlight(data):0,condition==='partly'?Math.round((data?.current?.cloud_cover??50)/10):0,weatherIsDay(data)?0:twilight(data),weatherIsDay(data)?0:String(data?.current?.time||"").slice(0,13),sceneryApi.companionBedtimes(source),JSON.stringify(source.weatherDogSecond||{}),source.weatherDogSchedule,source.weatherDogBedtime,source.weatherDogWake,Number(data?.current?.weather_code),weatherWindKmh(data)>=30,condition,season,state.world?.signature,state.seasonContext?.hemisphere,state.seasonContext?.climateBand,Math.round((state.seasonContext?.scale||0)*100),weatherIsDay(data)?'day':'night',count,seasonCount,wildlifeSignature,seasonalCounts.birds||seasonalCounts.owls?wildlifeHour(data):0,source.weatherEffectSpeed,source.weatherEffectOpacity,source.weatherEffectAtmosphere,source.weatherEffectParticleScale,source.weatherEffectWindStrength,source.weatherEffectAutoIntensity,source.weatherEffectPrecipitation,source.weatherEffectClouds,source.weatherEffectFog,source.weatherEffectSun,source.weatherEffectWind,source.weatherEffectLightning,source.weatherEffectLightningFrequency,source.weatherEffectLightningBrightness,source.weatherFogRollingBanks,source.weatherStormCloudDeck,source.weatherStormRainSheets,source.weatherLightningStreaks,source.weatherSnowBlowing,phenomenon.key,source.weatherSeasonLeaves,source.weatherSeasonGrass,source.weatherSeasonPetals,source.weatherSeasonCrystals,source.weatherSeasonBees,source.weatherSeasonButterflies,source.weatherSeasonFireflies,source.weatherSeasonDragonflies,source.weatherSeasonLadybugs,source.weatherSeasonMoths,source.weatherSeasonBirds,source.weatherBirdHabitat,source.weatherDogCompanion,source.weatherDogBreed,source.weatherDogVariant,source.weatherDogLabradorCoat,source.weatherDogAccessory,source.weatherDogAccessoryColor,source.weatherDogCollar,source.holidayOverlaysEnabled,source.holidayOverlayIntensity,source.holidayOverlayNewYear,source.holidayOverlayValentines,source.holidayOverlayStPatrick,source.holidayOverlayEaster,source.holidayOverlayMemorial,source.holidayOverlayJuneteenth,source.holidayOverlayIndependence,source.holidayOverlayLabor,source.holidayOverlayHalloween,source.holidayOverlayDayOfDead,source.holidayOverlayVeterans,source.holidayOverlayThanksgiving,source.holidayOverlayHanukkah,source.holidayOverlayChristmas,holidaySignature,source.weatherSeasonOwls,source.weatherColdFrost,source.weatherColdFrostIntensity,source.weatherSeasonalEffects,source.weatherSeasonMode,source.weatherSeasonalIntensity,source.weatherHazardEffects,source.weatherHazardIntensity,source.weatherHazardOpacity,source.weatherHazardSpeed,source.weatherHazardMinSeverity,source.weatherHazardFlood,source.weatherHazardFloodLevel,source.weatherHazardFloodDebris,source.weatherHazardFloodSpeed,source.weatherHazardWind,source.weatherHazardWindGusts,source.weatherHazardWindSpeed,source.weatherHazardTornado,source.weatherHazardTornadoSize,source.weatherHazardTornadoOpacity,source.weatherHazardTropical,source.weatherHazardTropicalBands,source.weatherHazardTropicalSurge,source.weatherHazardStorm,source.weatherHazardStormCloud,source.weatherHazardStormGust,source.weatherHazardWinter,source.weatherHazardWinterWhiteout,source.weatherHazardWinterDrift,source.weatherHazardVisibility,source.weatherHazardVisibilityOpacity,source.weatherHazardHeatFire,source.weatherHazardHeatShimmer,weatherHazardTestProfile,hazardSignature,...EFFECT_TUNING_KEYS.map(k=>source[k]),wind.direction,weatherWindKmh(data)>=30,Math.round(wind.strength*100),state.testProfile,constrained,staticSceneBucket].join('|');
-  if(signature!==lastSignature){buildParticles(host,condition,count,source,data,season,seasonalCounts,state.world,state.weatherLayerOn);lastSignature=signature;}host.classList.toggle('weather-fx-lightning',state.weatherLayerOn&&condition==='storm'&&source.weatherEffectLightning!==false);
+  toggle('weather-fx-lightning',state.weatherLayerOn&&condition==='storm'&&source.weatherEffectLightning!==false);applyClasses();
+  if(signature!==lastSignature){buildParticles(host,condition,count,source,data,season,seasonalCounts,state.world,state.weatherLayerOn);lastSignature=signature;}
 }
 function refreshWeatherEffects(){applyWeatherEffects(configApi.wxData);}
 function precipitationAnimationHealthy(host,state){if(!['rain','snow','storm'].includes(state.condition))return true;const constrained=performanceApi.frontendCapabilities().constrained,expected=particleCount(state.condition,state.effectiveIntensity,constrained,state.source);if(expected<=0||state.reducedMotion||document.hidden||performanceApi.visualPerformanceBudget().motionAllowed===false)return true;if(canvasApi.piCanvasSupported(state.source)){const health=canvasApi.piCanvasHealth();return !!(health.running&&health.lastPaint&&Date.now()-health.lastPaint<18000);}const particle=host.querySelector('.weather-fx-primary');if(!particle)return false;const caps=performanceApi.frontendCapabilities(),budget=performanceApi.visualPerformanceBudget();if(state.reducedMotion||document.hidden||(caps.pi3Class&&budget.motionAllowed===false))return true;const now=Date.now(),animation=typeof particle.getAnimations==='function'?particle.getAnimations()[0]:null;if(animation){const sample=Number(animation.currentTime);if(Number.isFinite(sample)&&(precipitationHealth.sample<0||Math.abs(sample-precipitationHealth.sample)>2)){precipitationHealth.sample=sample;precipitationHealth.progressAt=now;}}return now-precipitationHealth.progressAt<12000;}
@@ -1538,7 +1539,7 @@ function syncAlertRuntimeStateFromForm(){
     const output=document.getElementById('s-alert-'+id+'-value');if(output)output.textContent=label;
   }
   const reduced=document.documentElement.classList.contains('ld-reduce-motion');
-  if(guide)guide.textContent=mode==='static'?'Automatic scrolling is off. The complete list is available for manual scrolling.':reduced?'Reduced motion is on. Automatic modes advance in still pages without animated scrolling.':mode==='continuous'?'All alerts scroll together when they overflow. Text speed slows long bulletins, list speed controls the rest, and the loop pause holds the end before restarting.':'All alerts advance through overlapping pages. Text page delay controls reading time; the loop pause controls the end of the list.';
+  if(guide)guide.textContent=mode==='static'?'Automatic scrolling is off. The complete list is available for manual scrolling.':reduced?'Reduced motion is on. Automatic modes advance in still pages without animated scrolling.':mode==='continuous'?'All alerts scroll together when they overflow. Text speed slows long bulletins, list speed controls the rest, and the loop pause holds the final page before motion continues seamlessly into the first.':'All alerts advance through overlapping pages. Text page delay controls reading time; the loop pause controls the end of the list.';
   return configApi.alertRuntimeState;
 }
 function currentAlertMotionSpeed(text=false){const state=effectiveAlertRuntimeState();return text?state.textSpeed||state.speed:state.speed;}
@@ -1554,7 +1555,7 @@ function ensureAlertMotionRunning(){
   if(!configApi.activeWeatherAlerts.length)return;
   const state=effectiveAlertRuntimeState();
   const viewport=document.getElementById('alert-viewport');
-  if(state.mode==='static'||!viewport?.clientHeight||viewport.scrollHeight<=viewport.clientHeight)return;
+  if(state.mode==='static'||alertLoopAnimation||!viewport||!alertCards().length)return;
   if(!alertMeasureRaf&&!configApi.alertScrollRaf&&!configApi.alertScrollTimer)restartAlertScroller();
 }
 function setAlertStatus(text,error=false){
@@ -1619,25 +1620,24 @@ function alertCardHtml(a){
     </div>
   </section>`;
 }
-let alertGeneration=0,alertObserver=null,alertExpiryTimer=null,alertMeasureRaf=null;
+let alertGeneration=0,alertObserver=null,alertExpiryTimer=null,alertMeasureRaf=null,alertLoopAnimation=null,alertLoopPlan=null,alertLoopCopy=null,alertLoopStarted=0,alertLoopInitialTime=0,alertLoopSignature='';
 function alertDeadline(alert){
   return Math.min(...[alert.ends,alert.productExpires,alert.expires].map(v=>Date.parse(v)).filter(Number.isFinite));
 }
 function activeBulletins(alerts,now=Date.now()){return alerts.filter(a=>a.test||alertDeadline(a)>now);}
-function bulletinFlow(){return {viewport:document.getElementById('alert-viewport'),track:document.getElementById('alert-track')};}
+function bulletinFlow(){return {viewport:document.getElementById('alert-viewport'),track:document.getElementById('alert-track'),belt:document.getElementById('alert-belt')};}
 function stopAlertScroller(reset=true){
-  alertGeneration++;
-  if(alertMeasureRaf){cancelAnimationFrame(alertMeasureRaf);alertMeasureRaf=null;}
+  alertGeneration++;if(alertMeasureRaf){cancelAnimationFrame(alertMeasureRaf);alertMeasureRaf=null;}
   if(configApi.alertScrollTimer){clearTimeout(configApi.alertScrollTimer);configApi.alertScrollTimer=null;}
   if(configApi.alertScrollRaf){cancelAnimationFrame(configApi.alertScrollRaf);configApi.alertScrollRaf=null;}
-  configApi.alertScrollIndex=0;configApi.alertLastFrame=null;
-  const {viewport}=bulletinFlow();
-  if(viewport){viewport.style.scrollBehavior='auto';if(reset)viewport.scrollTop=0;}
+  configApi.alertScrollIndex=0;configApi.alertLastFrame=null;const {viewport,belt}=bulletinFlow();
+  if(alertLoopAnimation){alertLoopAnimation.cancel();alertLoopAnimation=null;}
+  alertLoopCopy?.remove();alertLoopCopy=null;alertLoopPlan=null;alertLoopSignature='';
+  if(belt)belt.style.transform='';if(viewport){viewport.classList.remove('alert-looping');viewport.style.scrollBehavior='auto';if(reset)viewport.scrollTop=0;}
 }
 function alertCards(){return [...document.querySelectorAll('#alert-track .alert-card')];}
 function getAlertScrollPositions(){
-  const {viewport}=bulletinFlow(),cards=alertCards(),height=viewport?.clientHeight||0;
-  if(!height||!cards.length)return [0];
+  const {viewport}=bulletinFlow(),cards=alertCards(),height=viewport?.clientHeight||0;if(!height||!cards.length)return [0];
   const max=Math.max(0,viewport.scrollHeight-height),positions=[0],stride=Math.max(1,Math.floor(height*.7));
   for(const boundary of [...cards.slice(1).map(card=>Math.min(max,card.offsetTop)),max]){
     const start=positions.at(-1),distance=boundary-start,pages=Math.ceil(distance/stride);
@@ -1647,64 +1647,70 @@ function getAlertScrollPositions(){
   return positions;
 }
 function waitForAlert(delay,callback){
-  const generation=alertGeneration;
-  configApi.alertScrollTimer=setTimeout(()=>{
-    configApi.alertScrollTimer=null;if(generation===alertGeneration)callback();
-  },1000*Math.max(3,delay||8));
+  const generation=alertGeneration;configApi.alertScrollTimer=setTimeout(()=>{configApi.alertScrollTimer=null;if(generation===alertGeneration)callback();},1000*Math.max(3,delay||8));
 }
-function startContinuousAlertScroll(){
-  const {viewport}=bulletinFlow(),height=viewport?.clientHeight||0,max=Math.max(0,(viewport?.scrollHeight||0)-height);
-  if(!height||!max)return;
-  const cards=alertCards(),ranges=cards.filter(c=>c.offsetHeight>height).map(c=>[c.offsetTop,c.offsetTop+c.offsetHeight-height]);
-  let position=Math.min(max,Math.max(0,viewport.scrollTop)),lastPaint=-Infinity;
-  const generation=alertGeneration,frameInterval=Math.max(28,Number(LibreDisplayRuntime.getModule('performance').visualPerformanceBudget()?.targetFrameMs)||33);
-  const loop=()=>{
-    viewport.scrollTop=0;position=0;configApi.alertLastFrame=null;lastPaint=-Infinity;
+function createAlertLoopPlan(cards,height,trackHeight,gap,state){
+  const distance=trackHeight+Math.min(gap,Math.max(0,height-1)),max=trackHeight-height; if(!cards.length||height<=0||max<=0)return null;
+  const ranges=cards.filter(c=>c.height>height).map(c=>[c.top,c.top+c.height-height]); const bounds=[...new Set([0,max,distance,...ranges.flat()].map(x=>Math.max(0,Math.min(distance,x))))].sort((a,b)=>a-b);
+  const points=[{position:0,time:0}];let time=0; for(let i=1;i<bounds.length;i++){
+    const from=bounds[i-1],to=bounds[i],mid=(from+to)/2,reading=cards.length===1||ranges.some(([lo,hi])=>mid>=lo&&mid<hi); time+=(to-from)*1000/(reading?state.textSpeed:state.speed);
+    points.push({position:to,time}); if(to===max){time+=state.delay*1000;points.push({position:to,time});}
+  } return {points,distance,max,duration:time};
+}
+function alertLoopPosition(plan,time){
+  if(!plan)return 0;const t=((time%plan.duration)+plan.duration)%plan.duration; for(let i=1;i<plan.points.length;i++){const a=plan.points[i-1],b=plan.points[i];if(t<=b.time)return a.position+(b.position-a.position)*(t-a.time)/(b.time-a.time);}
+  return 0;
+}
+function alertLoopTime(plan,position){
+  const x=Math.max(0,Math.min(plan.distance-.001,position)); for(let i=1;i<plan.points.length;i++){const a=plan.points[i-1],b=plan.points[i];if(x<=b.position&&b.position>a.position)return a.time+(b.time-a.time)*(x-a.position)/(b.position-a.position);}
+  return 0;
+}
+function currentAlertLoopTime(){
+  if(!alertLoopPlan)return 0; if(alertLoopAnimation)return Number(alertLoopAnimation.currentTime)||0;
+  return alertLoopInitialTime+Math.max(0,performance.now()-alertLoopStarted);
+}
+function startContinuousAlertScroll(viewport,track,belt,cards,plan,state,position){
+  const copy=document.createElement('div');copy.className='alert-track alert-loop-copy';copy.setAttribute('aria-hidden','true');copy.style.top=plan.distance+'px'; for(const card of cards){
+    const clone=card.node.cloneNode(true);clone.removeAttribute('tabindex');clone.removeAttribute('role');clone.removeAttribute('aria-haspopup'); copy.appendChild(clone);if(card.top+card.height>=viewport.clientHeight)break;
+  } belt.appendChild(copy);alertLoopCopy=copy;alertLoopPlan=plan;viewport.scrollTop=0;viewport.classList.add('alert-looping');
+  const time=alertLoopTime(plan,position),frames=plan.points.map(p=>({offset:p.time/plan.duration,transform:`translate3d(0,${-p.position}px,0)`})); alertLoopInitialTime=time;alertLoopStarted=performance.now();
+  if(typeof belt.animate==='function'){
+    try{alertLoopAnimation=belt.animate(frames,{duration:plan.duration,iterations:Infinity,easing:'linear'});alertLoopAnimation.currentTime=time;return;}catch(_e){alertLoopAnimation?.cancel();alertLoopAnimation=null;}
+  } const generation=alertGeneration;
+  const frame=()=>{
+    if(generation!==alertGeneration||!belt.isConnected)return; belt.style.transform=`translate3d(0,${-alertLoopPosition(plan,currentAlertLoopTime())}px,0)`;
     configApi.alertScrollRaf=requestAnimationFrame(frame);
-  };
-  const frame=ts=>{
-    if(generation!==alertGeneration||!configApi.alertScrollRaf||viewport.isConnected===false)return;
-    const dt=configApi.alertLastFrame===null?0:Math.min(80,Math.max(0,ts-configApi.alertLastFrame));
-    configApi.alertLastFrame=ts;
-    const reading=cards.length===1||ranges.some(([start,end])=>position>=start&&position<end);
-    position=Math.min(max,position+currentAlertMotionSpeed(reading)*dt/1000);
-    if(position>=max){viewport.scrollTop=max;configApi.alertScrollRaf=null;waitForAlert(effectiveAlertRuntimeState().delay,loop);return;}
-    if(ts-lastPaint>=frameInterval){lastPaint=ts;viewport.scrollTop=position;}
-    configApi.alertScrollRaf=requestAnimationFrame(frame);
-  };
-  configApi.alertLastFrame=null;configApi.alertScrollRaf=requestAnimationFrame(frame);
+  }; frame();
 }
 function restartAlertScroller(){
-  const {viewport}=bulletinFlow();if(!viewport)return;
-  stopAlertScroller(false);const generation=alertGeneration;
+  const {viewport,track,belt}=bulletinFlow();if(!viewport||!track||!belt)return; if(alertMeasureRaf)cancelAnimationFrame(alertMeasureRaf);
   alertMeasureRaf=requestAnimationFrame(()=>{
-    alertMeasureRaf=null;
-    if(generation!==alertGeneration||viewport.isConnected===false)return;
+    alertMeasureRaf=null; if(viewport.isConnected===false)return;
     const state=effectiveAlertRuntimeState(),manual=state.mode==='static',reduced=document.documentElement.classList.contains('ld-reduce-motion');
-    viewport.classList.toggle('alert-manual',manual);viewport.tabIndex=manual?0:-1;
-    if(!viewport.clientHeight||viewport.scrollHeight<=viewport.clientHeight||manual){if(!manual)viewport.scrollTop=0;return;}
-    if(state.mode==='continuous'&&!reduced){startContinuousAlertScroll();return;}
-    const positions=getAlertScrollPositions(),boundaries=new Set(alertCards().map(c=>Math.min(positions.at(-1),c.offsetTop)));
-    if(positions.length<=1)return;
-    configApi.alertScrollIndex=0;while(configApi.alertScrollIndex+1<positions.length&&positions[configApi.alertScrollIndex+1]<=viewport.scrollTop)configApi.alertScrollIndex++;viewport.scrollTop=positions[configApi.alertScrollIndex];
-    const schedule=()=>{
-      const index=configApi.alertScrollIndex,atEnd=index>=positions.length-1,next=atEnd?0:index+1;
-      waitForAlert(atEnd||boundaries.has(positions[next])?effectiveAlertRuntimeState().delay:effectiveAlertRuntimeState().textDelay,()=>{
-        configApi.alertScrollIndex=next;viewport.scrollTo({top:positions[next],behavior:next&&!reduced?'smooth':'instant'});schedule();
-      });
-    };
-    schedule();
+    const style=getComputedStyle(track),height=viewport.clientHeight,trackHeight=Number.parseFloat(style.height)||track.offsetHeight,cards=alertCards().map(node=>({node,top:node.offsetTop,height:node.offsetHeight})),gap=Math.max(0,parseFloat(style.rowGap)||0);
+    const signature=JSON.stringify([state.mode,reduced,state.speed,state.textSpeed,state.delay,state.textDelay,height,trackHeight,gap,cards.map(c=>[c.top,c.height,c.node.getAttribute('style'),...Array.from(c.node.querySelectorAll('[style]'),el=>el.getAttribute('style'))])]);
+    if(signature===alertLoopSignature&&alertLoopPlan&&(alertLoopAnimation||configApi.alertScrollRaf))return; const oldPosition=alertLoopPlan?alertLoopPosition(alertLoopPlan,currentAlertLoopTime()):viewport.scrollTop;
+    stopAlertScroller(false); viewport.classList.toggle('alert-manual',manual);viewport.tabIndex=manual?0:-1;
+    if(!height||trackHeight<=height||manual){viewport.scrollTop=manual?oldPosition:0;return;} if(state.mode==='continuous'&&!reduced){
+      const plan=createAlertLoopPlan(cards,height,trackHeight,gap,state); if(plan){startContinuousAlertScroll(viewport,track,belt,cards,plan,state,Math.min(oldPosition,plan.distance-.001));alertLoopSignature=signature;return;}
+    } viewport.scrollTop=oldPosition;
+    const positions=getAlertScrollPositions(),boundaries=new Set(alertCards().map(c=>Math.min(positions.at(-1),c.offsetTop))); if(positions.length<=1)return;
+    configApi.alertScrollIndex=0;while(configApi.alertScrollIndex+1<positions.length&&positions[configApi.alertScrollIndex+1]<=viewport.scrollTop)configApi.alertScrollIndex++;viewport.scrollTop=positions[configApi.alertScrollIndex]; const schedule=()=>{
+      const index=configApi.alertScrollIndex,atEnd=index>=positions.length-1,next=atEnd?0:index+1; waitForAlert(atEnd||boundaries.has(positions[next])?effectiveAlertRuntimeState().delay:effectiveAlertRuntimeState().textDelay,()=>{
+        configApi.alertScrollIndex=next;viewport.scrollTo({top:positions[next],behavior:next&&!reduced?'smooth':'instant'});schedule(); });
+    }; schedule();
   });
 }
 function renderWeatherAlerts(alerts){
   clearTimeout(alertExpiryTimer);
-  configApi.activeWeatherAlerts=activeBulletins(Array.isArray(alerts)?alerts:[]);
+  const effects=LibreDisplayRuntime.getModule('weatherEffects'),hazardState=()=>JSON.stringify((effects?.weatherHazardAlerts?.(effects.weatherEffectSource?.()||cfg)||[]).map(h=>[h.key,h.rank,h.subtype,h.event]));
+  const beforeHazard=hazardState();configApi.activeWeatherAlerts=activeBulletins(Array.isArray(alerts)?alerts:[]);
   const deadline=Math.min(...configApi.activeWeatherAlerts.filter(a=>!a.test).map(alertDeadline));
   if(Number.isFinite(deadline))alertExpiryTimer=setTimeout(()=>{
     renderWeatherAlerts(configApi.activeWeatherAlerts);
     if(currentAlertFormState().enabled&&!currentAlertFormState().testMode)void fetchWeatherAlerts();
   },Math.min(2147483000,Math.max(50,deadline-Date.now()+50)));
-  try{LibreDisplayRuntime.getModule('weatherEffects').refreshWeatherEffects();}catch(_e){}
+  const afterHazard=hazardState();if(beforeHazard!==afterHazard)try{LibreDisplayRuntime.getModule('weatherEffects').refreshWeatherEffects();}catch(_e){}
   setTimeout(updateSettingsOverview,0);
   const zone=document.getElementById('alert-zone'),{viewport,track}=bulletinFlow();
   if(!zone||!viewport||!track)return;
@@ -1714,16 +1720,13 @@ function renderWeatherAlerts(alerts){
   const markup=displayAlerts.map(alertCardHtml).join('');
   if(markup&&track.ldAlertMarkup===markup&&zone.classList.contains('show')){ensureAlertMotionRunning();return;}
   const reader=document.getElementById('bulletin-reader');if(reader?.open===true)reader.close();
-  stopAlertScroller();if(alertObserver)alertObserver.disconnect();
-  track.ldAlertMarkup=markup;track.innerHTML=markup;viewport.scrollTop=0;zone.classList.toggle('show',!!markup);
+  stopAlertScroller();if(alertObserver)alertObserver.disconnect();track.ldAlertMarkup=markup;track.innerHTML=markup;viewport.scrollTop=0;zone.classList.toggle('show',!!markup);
   if(!markup)return;
   const reapplyAlertPartGeometry=()=>{try{LibreDisplayRuntime.getModule('layout').applyBuiltInPartFlowOffsets?.(cfg);}catch(_e){}};
   reapplyAlertPartGeometry();requestAnimationFrame(reapplyAlertPartGeometry);restartAlertScroller();
   if(typeof ResizeObserver==='function'){
-    let measured=false;
-    alertObserver=new ResizeObserver(()=>{if(measured)restartAlertScroller();measured=true;});
-    alertObserver.observe(viewport);alertObserver.observe(track);
-  }
+    let measured=false;alertObserver=new ResizeObserver(()=>{if(measured)restartAlertScroller();measured=true;});
+    alertObserver.observe(viewport);alertObserver.observe(track);}
 }
 function currentAlertFormState(){ const state=effectiveAlertRuntimeState(); return {enabled:state.enabled,testMode:state.testMode}; }
 function handleAlertTestModeChange(){
@@ -1789,7 +1792,7 @@ async function fetchWeatherAlerts(forceTest=false){
     console.warn('weather alert error',e);
   }
 }
-LibreDisplayRuntime.exposeModule("weather", {activeBulletins,previewAlertSize,savedAlertRuntimeState,settingsOverlayOpen,effectiveAlertRuntimeState,syncAlertRuntimeStateFromForm,currentAlertMotionSpeed,previewAlertMotionSpeed,handleAlertMotionChange,previewAlertTestFullScreen,ensureAlertMotionRunning,setAlertStatus,formatAlertTime,randomTestAlerts,normalizeNwsAlerts,alertDisplayCopy,alertCardHtml,stopAlertScroller,getAlertScrollPositions,startContinuousAlertScroll,restartAlertScroller,renderWeatherAlerts,currentAlertFormState,handleAlertTestModeChange,handleAlertsEnabledChange,fetchWeatherAlerts}, {
+LibreDisplayRuntime.exposeModule("weather", {activeBulletins,previewAlertSize,savedAlertRuntimeState,settingsOverlayOpen,effectiveAlertRuntimeState,syncAlertRuntimeStateFromForm,currentAlertMotionSpeed,previewAlertMotionSpeed,handleAlertMotionChange,previewAlertTestFullScreen,ensureAlertMotionRunning,setAlertStatus,formatAlertTime,randomTestAlerts,normalizeNwsAlerts,alertDisplayCopy,alertCardHtml,stopAlertScroller,getAlertScrollPositions,startContinuousAlertScroll,createAlertLoopPlan,alertLoopPosition,alertLoopTime,alertLoopState:()=>({running:!!alertLoopPlan,renderer:alertLoopAnimation?'web-animation':alertLoopPlan?'fallback':'none',position:alertLoopPosition(alertLoopPlan,currentAlertLoopTime()),distance:alertLoopPlan?.distance||0,durationMs:alertLoopPlan?.duration||0}),restartAlertScroller,renderWeatherAlerts,currentAlertFormState,handleAlertTestModeChange,handleAlertsEnabledChange,fetchWeatherAlerts}, {
   "TEST_ALERT_TEMPLATES": {configurable:true,get:()=>TEST_ALERT_TEMPLATES}
 }, {globalFunctions:['previewAlertSize','previewAlertMotionSpeed','handleAlertMotionChange','previewAlertTestFullScreen','handleAlertTestModeChange','handleAlertsEnabledChange'],globalStates:[]});
 }

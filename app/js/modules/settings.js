@@ -559,7 +559,7 @@ const SETTINGS_CONTROL_HELP={
   's-alert-text-speed':'Continuous mode. Controls reading speed within a long bulletin, including when it is the only alert.',
   's-alert-text-delay':'Step mode. Sets the pause between overlapping pages of one long bulletin.',
   's-alert-motion-speed':'Sets the continuous-scroll speed in pixels per second. It is used only when Alert motion is Continuous.',
-  's-alert-scroll':'Sets the pause before repeating the entire list. Step mode also uses this pause between bulletins.',
+  's-alert-scroll':'Sets how long the final page remains visible before the list continues into its first bulletin. Step mode also uses this pause between bulletins.',
   's-alert-refresh':'Sets how often LibreDisplay checks for new live weather alerts.',
   's-alert-opacity':'Changes the alert-card surface opacity without changing text size.',
   's-alert-min-severity':'Filters live alerts below the selected severity. Simulated test alerts remain mixed so every style can be previewed.',

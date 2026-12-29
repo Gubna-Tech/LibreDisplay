@@ -3,7 +3,7 @@ const bootstrapApi=LibreDisplayRuntime.getModule('bootstrap');
 const configApi=LibreDisplayRuntime.getModule('config');
 const calendarApi=LibreDisplayRuntime.getModule('calendar');
 function bindBulletinReader(){
-  const track=document.getElementById('alert-track'),dialog=document.getElementById('bulletin-reader');
+  const track=document.getElementById('alert-viewport'),dialog=document.getElementById('bulletin-reader');
   if(!track||typeof dialog?.showModal!=='function')return;
   function open(event){
     if(document.body.classList.contains('layout-editing')||bootstrapApi.LAYOUT_PREVIEW_MODE)return;
