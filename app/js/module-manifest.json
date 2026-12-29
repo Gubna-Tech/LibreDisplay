@@ -61,7 +61,7 @@
     "part": "bundle",
     "path": "/js/modules/weather.js",
     "lines": 1798,
-    "functions": 375
+    "functions": 378
   },
   {
     "order": 9,
@@ -108,8 +108,8 @@
     "module": "remote",
     "part": "bundle",
     "path": "/js/modules/remote.js",
-    "lines": 1055,
-    "functions": 112
+    "lines": 1058,
+    "functions": 113
   },
   {
     "order": 15,

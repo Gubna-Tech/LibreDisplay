@@ -49,6 +49,7 @@ if [ "$DASHBOARD_PORT" -lt 1 ] || [ "$DASHBOARD_PORT" -gt 65535 ]; then DASHBOAR
 export DASHBOARD_HOST DASHBOARD_PORT DASHBOARD_REMOTE_ENABLED DASHBOARD_REMOTE_NETWORKS DASHBOARD_DATA_DIR DASHBOARD_ENDPOINT DASHBOARD_NO_BROWSER DASHBOARD_NATIVE_KIOSK PYTHONDONTWRITEBYTECODE
 mkdir -p "$DASHBOARD_DATA_DIR"
 KIOSK_HEARTBEAT_FILE="$DASHBOARD_DATA_DIR/kiosk-heartbeat.json"
+KIOSK_LIVENESS_FILE="$DASHBOARD_DATA_DIR/kiosk-liveness"
 DISPLAY_MODE_FILE="$DASHBOARD_DATA_DIR/display-mode.json"
 SERVER_MODE_FILE="$DASHBOARD_DATA_DIR/server-mode.json"
 WATCHDOG_STATE_FILE="$DASHBOARD_DATA_DIR/watchdog-state.json"
@@ -121,6 +122,12 @@ BROWSER_ACCEL_PROFILE=normal
 BROWSER_ACCEL_ATTEMPT=0
 BROWSER_ACCEL_VERIFIED=0
 BROWSER_GRAPHICS_PROBES=0
+BROWSER_GRAPHICS_FAILURES=0
+BROWSER_GRAPHICS_LAST_SAMPLE=0
+BROWSER_GRAPHICS_LAST_PROBE=0
+BROWSER_STALE_CHECKS=0
+LAST_RESTART_REASON=""
+LAST_RESTART_AT=0
 BROWSER_ACCEL_FROM_PERSISTED=0
 PI_MODEL=""
 if [ -r /proc/device-tree/model ]; then
@@ -205,12 +212,34 @@ esac
 write_watchdog_state() {
   reason=${1:-}
   now=$(date +%s)
+  case "$reason" in
+    server-start-failed|server-health-failed|server-exited|browser-exited|browser-heartbeat-stale|browser-graphics-profile-*-failed)
+      LAST_RESTART_REASON=$reason; LAST_RESTART_AT=$now ;;
+  esac
   tmp="$WATCHDOG_STATE_FILE.tmp.$$"
-  printf '{"serverRestarts":%s,"browserRestarts":%s,"lastReason":"%s","lastRecoveryAt":%s,"browserAccelProfile":"%s","graphicsProbes":%s}\n' \
-    "$SERVER_RECOVERY_COUNT" "$BROWSER_RECOVERY_COUNT" "$reason" "$now" "$BROWSER_ACCEL_PROFILE" "$BROWSER_GRAPHICS_PROBES" >"$tmp"
+  printf '{"serverRestarts":%s,"browserRestarts":%s,"lastReason":"%s","lastRecoveryAt":%s,"browserAccelProfile":"%s","graphicsProbes":%s,"lastRestartReason":"%s","lastRestartAt":%s}\n' \
+    "$SERVER_RECOVERY_COUNT" "$BROWSER_RECOVERY_COUNT" "$reason" "$now" "$BROWSER_ACCEL_PROFILE" "$BROWSER_GRAPHICS_PROBES" "$LAST_RESTART_REASON" "$LAST_RESTART_AT" >"$tmp"
   chmod 600 "$tmp" 2>/dev/null || true
   mv -f "$tmp" "$WATCHDOG_STATE_FILE"
 }
+if [ -f "$WATCHDOG_STATE_FILE" ]; then
+  PREVIOUS_RESTART=$(python3 - "$WATCHDOG_STATE_FILE" <<'PYRESTART' 2>/dev/null || true
+import json,re,sys
+try:
+    row=json.load(open(sys.argv[1], encoding='utf-8'))
+    reason=str(row.get('lastRestartReason') or '')
+    stamp=max(0,int(row.get('lastRestartAt') or 0))
+    if re.fullmatch(r'[a-z0-9-]{1,80}',reason) and stamp:
+        print(f'{reason}:{stamp}',end='')
+except Exception:
+    pass
+PYRESTART
+)
+  if [ -n "$PREVIOUS_RESTART" ]; then
+    LAST_RESTART_REASON=${PREVIOUS_RESTART%%:*}
+    LAST_RESTART_AT=${PREVIOUS_RESTART##*:}
+  fi
+fi
 write_watchdog_state ""
 cleanup() {
   [ -z "$BROWSER_PID" ] || kill "$BROWSER_PID" 2>/dev/null || true
@@ -297,17 +326,36 @@ try:
     with open(sys.argv[1], 'r', encoding='utf-8') as fh:
         row=json.load(fh)
     graphics=((row.get('frontendPerformance') or {}).get('graphics') or {})
+    sample=max(0,int(graphics.get('sampledAt') or 0))
     if graphics.get('software') is True:
-        print('software', end='')
+        state='software'
     elif graphics.get('webgl') is True or graphics.get('webgl2') is True:
-        print('hardware', end='')
-    elif graphics:
-        print('software', end='')
+        state='hardware'
+    elif graphics.get('probeError'):
+        state='unavailable'
     else:
-        print('unknown', end='')
+        state='unknown'
+    print(f'{state}:{sample}', end='')
 except Exception:
     print('unknown', end='')
 PY
+}
+
+sample_kiosk_liveness() {
+  STALE=0
+  LATEST_HEARTBEAT=$BROWSER_STARTED_AT
+  for SIGNAL_FILE in "$KIOSK_HEARTBEAT_FILE" "$KIOSK_LIVENESS_FILE"; do
+    if [ -f "$SIGNAL_FILE" ]; then
+      HEARTBEAT_MTIME=$(stat -c %Y "$SIGNAL_FILE" 2>/dev/null || printf '0')
+      [ "$HEARTBEAT_MTIME" -le "$LATEST_HEARTBEAT" ] || LATEST_HEARTBEAT=$HEARTBEAT_MTIME
+    fi
+  done
+  [ $((NOW - LATEST_HEARTBEAT)) -le "$TIMEOUT" ] || STALE=1
+  if [ "$STALE" = "1" ]; then
+    BROWSER_STALE_CHECKS=$((BROWSER_STALE_CHECKS + 1))
+  else
+    BROWSER_STALE_CHECKS=0
+  fi
 }
 
 trim_browser_log() {
@@ -322,12 +370,16 @@ trim_browser_log() {
 
 launch_browser() {
   [ -n "$BROWSER" ] || return 1
-  rm -f "$KIOSK_HEARTBEAT_FILE" 2>/dev/null || true
+  rm -f "$KIOSK_HEARTBEAT_FILE" "$KIOSK_LIVENESS_FILE" 2>/dev/null || true
   if [ "$BROWSER_ACCEL_PROFILE" = "pi-angle-gles" ] && [ "$BROWSER_ACCEL_ATTEMPT" = "0" ] && [ ! -f "$BROWSER_ACCEL_PROFILE_FILE" ]; then
     clear_chromium_gpu_caches
   fi
   trim_browser_log
   BROWSER_ACCEL_VERIFIED=0
+  BROWSER_GRAPHICS_FAILURES=0
+  BROWSER_GRAPHICS_LAST_SAMPLE=0
+  BROWSER_GRAPHICS_LAST_PROBE=0
+  BROWSER_STALE_CHECKS=0
   BROWSER_STARTED_AT=$(date +%s)
   BROWSER_BASE_ACCEL_FLAGS="--enable-gpu-rasterization --enable-zero-copy"
   BROWSER_ACCEL_FLAGS=""
@@ -420,7 +472,7 @@ while :; do
   SERVER_STARTED_AT=$(date +%s)
   CURRENT_SERVER_ONLY=$(read_server_only)
   if [ "$CURRENT_SERVER_ONLY" = "1" ]; then
-    rm -f "$KIOSK_HEARTBEAT_FILE" 2>/dev/null || true
+    rm -f "$KIOSK_HEARTBEAT_FILE" "$KIOSK_LIVENESS_FILE" 2>/dev/null || true
     write_watchdog_state "server-only"
     printf 'LibreDisplay server-only mode active: no local Chromium kiosk will be launched.\n' >&2
   elif ! launch_browser; then
@@ -428,11 +480,13 @@ while :; do
     printf 'LibreDisplay Chromium was not found; server remains available without a local kiosk.\n' >&2
   fi
   SERVER_HEALTH_FAILURES=0
+  SERVER_FORCED_RECOVERY=0
   while kill -0 "$SERVER_PID" 2>/dev/null; do
-    if ! curl -fsS --max-time 2 "http://127.0.0.1:${DASHBOARD_PORT}/healthz" >/dev/null 2>&1; then
+    if ! curl -fsS --max-time 4 "http://127.0.0.1:${DASHBOARD_PORT}/healthz" >/dev/null 2>&1; then
       SERVER_HEALTH_FAILURES=$((SERVER_HEALTH_FAILURES + 1))
-      if [ "$SERVER_HEALTH_FAILURES" -ge 3 ]; then
+      if [ "$SERVER_HEALTH_FAILURES" -ge 6 ]; then
         SERVER_RECOVERY_COUNT=$((SERVER_RECOVERY_COUNT + 1))
+        SERVER_FORCED_RECOVERY=1
         write_watchdog_state "server-health-failed"
         printf 'LibreDisplay server health check failed repeatedly; restarting server and kiosk.\n' >&2
         kill "$SERVER_PID" 2>/dev/null || true
@@ -452,7 +506,7 @@ while :; do
           wait "$BROWSER_PID" 2>/dev/null || true
           BROWSER_PID=""
         fi
-        rm -f "$KIOSK_HEARTBEAT_FILE" 2>/dev/null || true
+        rm -f "$KIOSK_HEARTBEAT_FILE" "$KIOSK_LIVENESS_FILE" 2>/dev/null || true
         printf 'LibreDisplay switched to server-only mode; local Chromium kiosk stopped.\n' >&2
       else
         write_watchdog_state "server-only-disabled"
@@ -493,14 +547,33 @@ while :; do
     elif [ "$DASHBOARD_KIOSK_WATCHDOG" = "1" ]; then
       NOW=$(date +%s)
       if [ "$BROWSER_ACCEL_VERIFIED" = "0" ] && is_pi_accel_profile "$BROWSER_ACCEL_PROFILE" && [ $((NOW - BROWSER_STARTED_AT)) -ge 20 ]; then
-        BROWSER_GRAPHICS_PROBES=$((BROWSER_GRAPHICS_PROBES + 1))
-        GRAPHICS_STATE=$(heartbeat_graphics_state)
+        GRAPHICS_SAMPLE=$(stat -c %Y "$KIOSK_HEARTBEAT_FILE" 2>/dev/null || printf '0')
+        GRAPHICS_STATE=unknown
+        if [ "$GRAPHICS_SAMPLE" -gt "$BROWSER_GRAPHICS_LAST_SAMPLE" ]; then
+          BROWSER_GRAPHICS_LAST_SAMPLE=$GRAPHICS_SAMPLE
+          BROWSER_GRAPHICS_PROBES=$((BROWSER_GRAPHICS_PROBES + 1))
+          GRAPHICS_RESULT=$(heartbeat_graphics_state)
+          GRAPHICS_STATE=${GRAPHICS_RESULT%%:*}
+          GRAPHICS_PROBE=${GRAPHICS_RESULT##*:}
+          case "$GRAPHICS_PROBE" in *[!0-9]*|'') GRAPHICS_PROBE=0 ;; esac
+          if [ "$GRAPHICS_STATE" = "hardware" ]; then
+            BROWSER_GRAPHICS_FAILURES=0
+          elif [ "$GRAPHICS_PROBE" -gt "$BROWSER_GRAPHICS_LAST_PROBE" ]; then
+            BROWSER_GRAPHICS_LAST_PROBE=$GRAPHICS_PROBE
+            case "$GRAPHICS_STATE" in
+              software|unavailable) BROWSER_GRAPHICS_FAILURES=$((BROWSER_GRAPHICS_FAILURES + 1)) ;;
+              *) BROWSER_GRAPHICS_FAILURES=0 ;;
+            esac
+          else
+            GRAPHICS_STATE=unknown
+          fi
+        fi
         if [ "$GRAPHICS_STATE" = "hardware" ] && [ "$BROWSER_ACCEL_VERIFIED" = "0" ]; then
           BROWSER_ACCEL_VERIFIED=1
           persist_accel_profile
           write_watchdog_state "browser-hardware-graphics"
           printf 'LibreDisplay verified Chromium hardware graphics with profile %s; profile persisted.\n' "$BROWSER_ACCEL_PROFILE" >&2
-        elif [ "$GRAPHICS_STATE" = "software" ] && [ "$BROWSER_ACCEL_VERIFIED" = "0" ]; then
+        elif { [ "$GRAPHICS_STATE" = "software" ] || [ "$GRAPHICS_STATE" = "unavailable" ]; } && [ "$BROWSER_ACCEL_VERIFIED" = "0" ] && [ "$BROWSER_GRAPHICS_FAILURES" -ge 3 ] && [ $((NOW - BROWSER_STARTED_AT)) -ge 90 ] && { [ "$GRAPHICS_STATE" = "software" ] || [ "$BROWSER_ACCEL_FROM_PERSISTED" = "0" ]; }; then
           FAILED_PROFILE=$BROWSER_ACCEL_PROFILE
           rm -f "$BROWSER_ACCEL_PROFILE_FILE" 2>/dev/null || true
           if advance_accel_profile_after_failure; then
@@ -516,7 +589,6 @@ while :; do
             continue
           else
             BROWSER_ACCEL_VERIFIED=2
-            BROWSER_RECOVERY_COUNT=$((BROWSER_RECOVERY_COUNT + 1))
             write_watchdog_state "browser-graphics-profiles-exhausted"
             printf 'LibreDisplay exhausted bounded Chromium hardware profiles; keeping the current kiosk available and reporting the failure remotely.\n' >&2
           fi
@@ -526,14 +598,8 @@ while :; do
       TIMEOUT=$DASHBOARD_KIOSK_HEARTBEAT_TIMEOUT
       case "$TIMEOUT" in *[!0-9]*|'') TIMEOUT=150 ;; esac
       [ "$TIMEOUT" -lt 90 ] && TIMEOUT=90
-      STALE=0
-      if [ -f "$KIOSK_HEARTBEAT_FILE" ]; then
-        HEARTBEAT_MTIME=$(stat -c %Y "$KIOSK_HEARTBEAT_FILE" 2>/dev/null || printf '0')
-        [ $((NOW - HEARTBEAT_MTIME)) -gt "$TIMEOUT" ] && STALE=1
-      elif [ $((NOW - BROWSER_STARTED_AT)) -gt "$TIMEOUT" ]; then
-        STALE=1
-      fi
-      if [ "$STALE" = "1" ]; then
+      sample_kiosk_liveness
+      if [ "$BROWSER_STALE_CHECKS" -ge 3 ]; then
         BROWSER_RECOVERY_COUNT=$((BROWSER_RECOVERY_COUNT + 1))
         write_watchdog_state "browser-heartbeat-stale"
         printf 'LibreDisplay kiosk heartbeat became stale; restarting Chromium.\n' >&2
@@ -544,7 +610,7 @@ while :; do
         [ "$BROWSER_RESTART_DELAY" -ge 30 ] || BROWSER_RESTART_DELAY=$((BROWSER_RESTART_DELAY * 2))
         [ "$BROWSER_RESTART_DELAY" -le 30 ] || BROWSER_RESTART_DELAY=30
         launch_browser
-      else
+      elif [ "$STALE" = "0" ]; then
         BROWSER_RESTART_DELAY=2
       fi
     fi
@@ -558,6 +624,10 @@ while :; do
   fi
   wait "$SERVER_PID" 2>/dev/null || true
   SERVER_PID=""
+  if [ "$SERVER_FORCED_RECOVERY" = "0" ]; then
+    SERVER_RECOVERY_COUNT=$((SERVER_RECOVERY_COUNT + 1))
+    write_watchdog_state "server-exited"
+  fi
   NOW=$(date +%s)
   if [ "$SERVER_STARTED_AT" -gt 0 ] && [ $((NOW - SERVER_STARTED_AT)) -ge 300 ]; then
     SERVER_RESTART_DELAY=3

@@ -110,10 +110,10 @@ function frameContinuitySnapshot(){
 const ANIMATION_MODES=new Set(['auto','smooth','balanced','fidelity']);
 let animationGovernor={running:false,raf:0,lastSample:0,samples:[],sampleTotal:0,fps:0,targetFps:30,droppedPct:0,quality:.72,lastAdjust:0,lastProbe:0,probes:0,frames:0,dropped:0,rescue:false,rescueSince:0,recoverySince:0,dashboardSamples:[],dashboardTotal:0,settingsSamples:[],settingsTotal:0,dashboardFps:0,settingsFps:0,stallCount:0,stallTotalMs:0,stallMaxMs:0,lastStallMs:0,lastStallAt:0,recentStalls:[]};
 let runtimeHardware={loaded:false,tier:'',model:'',cpuCount:0,memoryTotalBytes:0,memoryAvailableBytes:0};
-let graphicsProbeCache=null,frontendCapabilitiesCache=null,frontendPixelLoadCache=null;
+let graphicsProbeCache=null,graphicsProbeTime=0,frontendCapabilitiesCache=null,frontendPixelLoadCache=null;
 let frontendCacheStats={capabilityHits:0,capabilityMisses:0,pixelHits:0,pixelMisses:0};
 function browserGraphicsSnapshot(){
-  if(graphicsProbeCache)return graphicsProbeCache;
+  if(graphicsProbeCache&&(graphicsProbeCache.webgl&&!graphicsProbeCache.software||performance.now()-graphicsProbeTime<90000))return graphicsProbeCache;
   const result={webgl:false,webgl2:false,renderer:'',vendor:'',software:false,probeError:''};
   try{
     const canvas=document.createElement('canvas');canvas.width=8;canvas.height=8;
@@ -123,7 +123,7 @@ function browserGraphicsSnapshot(){
     if(gl){const ext=gl.getExtension('WEBGL_debug_renderer_info'),renderer=String(ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER)||''),vendor=String(ext?gl.getParameter(ext.UNMASKED_VENDOR_WEBGL):gl.getParameter(gl.VENDOR)||'');result.webgl=true;result.webgl2=!!gl2;result.renderer=renderer.slice(0,180);result.vendor=vendor.slice(0,120);result.software=/(swiftshader|llvmpipe|softpipe|software rasterizer|software renderer)/i.test(`${renderer} ${vendor}`);result.probeError='';}
     else if(!result.probeError)result.probeError='WebGL and WebGL2 context creation returned null';
   }catch(error){result.probeError=String(error?.message||error||'WebGL probe failed').slice(0,240);}
-  graphicsProbeCache=result;return graphicsProbeCache;
+  graphicsProbeTime=performance.now();result.sampledAt=Math.max(1,Math.round(graphicsProbeTime));graphicsProbeCache=result;return graphicsProbeCache;
 }
 function hardwareTierFromModel(model=''){const value=String(model||'').toLowerCase();if(value.includes('raspberry pi 3')||value.includes('raspberry pi zero'))return 'pi3';if(value.includes('raspberry pi 4'))return 'pi4';if(value.includes('raspberry pi 5'))return 'pi5';if(value.includes('raspberry pi'))return 'pi-constrained';return '';}
 async function hydrateRuntimeHardware(){try{const bootstrap=LibreDisplayRuntime.getModule('bootstrap'),path=bootstrap?.serverPath?.('/api/runtime-capabilities')||'/api/runtime-capabilities',response=await resilientFetch(path,{cache:'no-store'});if(!response.ok)return runtimeHardware;const previousTier=frontendCapabilities().tier,payload=await response.json(),hardware=payload?.hardware||{},tier=String(payload?.hardwareTier||hardwareTierFromModel(hardware.model)||'');runtimeHardware={loaded:true,tier,model:String(hardware.model||''),cpuCount:Math.max(0,Number(hardware.cpuCount)||0),memoryTotalBytes:Math.max(0,Number(hardware.memoryTotalBytes)||0),memoryAvailableBytes:Math.max(0,Number(hardware.memoryAvailableBytes)||0)};frontendCapabilitiesCache=null;resetAnimationGovernor();applyFrontendPerformanceClass();if(previousTier!==frontendCapabilities().tier)globalThis.dispatchEvent?.(new Event('libredisplay:performancechange'));return runtimeHardware;}catch{return runtimeHardware;}}

@@ -300,7 +300,7 @@ function applyUiCustomization(source=cfg){
   const blur=q(source.bgBlurPx,0,12,0);
   const transition=q(source.bgTransitionSec,0,4,1.5);
   const alertOpacity=q(source.alertOpacityPct,55,100,100)/100;
-  const part=(key,name)=>normalizePartStyleValue(source.layoutPartStyle?.[key]?.[name]||{}),ps=(key,name)=>part(key,name).scale/100,pe=(key,name)=>partStyleExtras(part(key,name)),moonGroup=part('current','moonSummary'),moonGroupScale=1,moonGroupHidden=moonGroup.visible===false?'display:none!important;':'';
+  const part=(key,name)=>normalizePartStyleValue(source.layoutPartStyle?.[key]?.[name]||{}),ps=(key,name)=>part(key,name).scale/100,pe=(key,name)=>{const style=part(key,name);if(key==='alerts'&&name!=='icon'&&style.lineHeight!==100)style.lineHeight=Math.max(135,style.lineHeight);return partStyleExtras(style);},moonGroup=part('current','moonSummary'),moonGroupScale=1,moonGroupHidden=moonGroup.visible===false?'display:none!important;':'';
   let style=document.getElementById('user-ui-overrides');
   if(!style){style=document.createElement('style');style.id='user-ui-overrides';document.head.appendChild(style);}
   style.textContent=`
@@ -357,11 +357,11 @@ function applyUiCustomization(source=cfg){
     .wx-detail .wd-val{font-size:${scaledClamp(15,1,19,det)};color:${textColor};${pe('details','value')}}
     body:not(.custom-layout) #alert-zone{top:min(${calH+(source.calendarLegend?36:14)}px,35vh);bottom:min(${bottomH+30}px,44vh)}
     .alert-card{opacity:${alertOpacity.toFixed(2)}}
-    .alert-icon{font-size:${scaledClamp(42,3.4,60,al)};${pe('alerts','icon')}}
-    .alert-title{font-size:${scaledClamp(18,1.45,28,al)};${pe('alerts','title')}}
-    .alert-expiry{font-size:${scaledClamp(11,.88,15,al)};display:${source.alertShowExpiry===false?'none':'block'};${pe('alerts','expiry')}}
-    .alert-text{font-size:${scaledClamp(14,1.14,21,al)};${pe('alerts','body')}}
-    .alert-meta{font-size:${scaledClamp(10,.74,13,al)};display:${source.alertShowMeta===false?'none':'block'};${pe('alerts','meta')}}
+    .alert-icon{font-size:${scaledClamp(42,3.4,60,al*ps('alerts','icon'))};${pe('alerts','icon')}}
+    .alert-title{font-size:${scaledClamp(18,1.45,28,al*ps('alerts','title'))};${pe('alerts','title')}}
+    .alert-expiry{font-size:${scaledClamp(11,.88,15,al*ps('alerts','expiry'))};display:${source.alertShowExpiry===false?'none':'block'};${pe('alerts','expiry')}}
+    .alert-text{font-size:${scaledClamp(14,1.14,21,al*ps('alerts','body'))};${pe('alerts','body')}}
+    .alert-meta{font-size:${scaledClamp(10,.74,13,al*ps('alerts','meta'))};display:${source.alertShowMeta===false?'none':'block'};${pe('alerts','meta')}}
     #top-strip,#wx-left,#wx-right,#clock-block{ text-shadow:0 2px 8px rgba(0,0,0,${shadowAlpha.toFixed(3)}) }
   `+LibreDisplayRuntime.getModule('layout').buildBuiltInPartLayoutCss(source)+buildCustomLayoutPartCss(source);
   const root=document.documentElement;

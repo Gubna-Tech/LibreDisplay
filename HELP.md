@@ -1075,10 +1075,10 @@ It includes:
 
 Choose **Weather Alerts → Alert motion** to tune how long text stays on screen.
 
-All active bulletins appear together in one bounded alert list, including their descriptions, instructions, areas and expiry times. If the complete list fits, nothing moves. The alert area height setting caps the entire list, not individual cards. No interaction is needed in either automatic mode.
+All active bulletins appear together in one bounded alert list, including their descriptions, instructions, areas and expiry times. If the complete list fits, nothing moves. The alert area height setting caps the entire list, not individual cards. No interaction is needed in either automatic mode. Alert text size, colors and font remain adjustable in Arrange. Bulletin sections use a safe flowing layout rather than fixed positions, so long descriptions and area lists never overlap.
 
-- **Continuous** uses **Alert text scroll speed** inside long bulletins and **Alert list scroll speed** through shorter bulletins and between them. Both accept 4–120 pixels per second. The final page pauses for the configured reading time, then the list continues upward into the first bulletin without a visible rewind. Unchanged feed refreshes preserve the current position.
-- **Step** shows overlapping pages of the entire list. **Alert text page delay** controls reading time (3–60 seconds); **Alert reading / loop pause** controls the pause between bulletins and at the end of a pass.
+- **Continuous** uses **Alert text scroll speed** inside long bulletins and **Alert list scroll speed** through shorter bulletins and between them. Both accept 4–120 pixels per second. The list continues upward into the first bulletin without any pause or visible rewind. Reading delays apply only to Step mode. Unchanged feed refreshes preserve the current position. Exceptionally long bulletin lists use a bounded native scroll path to avoid oversized animated graphics layers.
+- **Step** shows overlapping pages of the entire list. **Step text page delay** controls reading time (3–60 seconds); **Step reading pause** controls the pause between bulletins and at the end of a pass.
 - **No automatic motion** allows manual reading. With reduced motion enabled, automatic modes advance by still pages rather than animated scrolling.
 
 Select **One long bulletin** under **Test example**, then **Preview test alerts full screen**. Repeat with **10 alerts** to check automatic scrolling through the complete list. Turn off **Test mode** before saving to resume live alerts. Existing installations start with their previous motion speed and delay for both controls.
@@ -2136,7 +2136,7 @@ Docker deployments serve LibreDisplay but do not use the native Pi Chromium/kios
 For a first-time Docker Engine/Desktop or NAS deployment, use the same one-command bootstrap shown in `README.md`:
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/Gubna-Tech/LibreDisplay/v1.16.92/scripts/docker-install-one-line.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Gubna-Tech/LibreDisplay/v1.16.93/scripts/docker-install-one-line.sh)"
 ```
 
 The bootstrap requires a running Docker Engine/Desktop with Compose v2. It creates `~/libredisplay-docker`, downloads `docker/docker-compose.deploy.yml` from the pinned release, writes a private `.env`, creates persistent `data/` and `media/` directories, and tries to pull the pinned multi-architecture LibreDisplay image. If the image is unavailable, it downloads the exact tagged source archive and builds a local image from `docker/Dockerfile` instead. It starts the container and requires a healthy status before reporting success. A published GitHub tag is required for either path. It defaults to port `8787` on the trusted LAN. Set `LIBREDISPLAY_DOCKER_HOME`, `DASHBOARD_BIND`, or `DASHBOARD_PORT` before the command when you need different host paths or binding. **First-use authentication:** Docker network forwarding does not grant the browser local Owner access, even when the user opens `127.0.0.1`. The one-line installer generates a one-time Owner enrollment code inside the container and prints the corresponding `/connect` URL. Open this link to pair your management browser before visiting the ordinary dashboard URL; it expires in approximately 10 minutes and must not be shared. If the installer cannot obtain a code, use the container-shell enrollment command in `README.md`.
@@ -2147,7 +2147,7 @@ For manual source builds, from the extracted release root use `./scripts/docker-
 
 ### TrueNAS SCALE — quick installation
 
-For TrueNAS SCALE 24.10+, LibreDisplay supports a **copy-paste YAML install without terminal commands**. In **Apps > Discover > ⋮ > Install via YAML**, name the app `libredisplay` and paste the complete `docker/truenas-compose.yml` from this release. This file uses `ghcr.io/gubna-tech/libredisplay:v1.16.92`, port `18787`, and Docker-managed volumes, with a secure, opt-in first-time Owner code printed in the NAS application's logs. The normal Docker image/deploy configurations do **not** automatically print enrollment codes.
+For TrueNAS SCALE 24.10+, LibreDisplay supports a **copy-paste YAML install without terminal commands**. In **Apps > Discover > ⋮ > Install via YAML**, name the app `libredisplay` and paste the complete `docker/truenas-compose.yml` from this release. This file uses `ghcr.io/gubna-tech/libredisplay:v1.16.93`, port `18787`, and Docker-managed volumes, with a secure, opt-in first-time Owner code printed in the NAS application's logs. The normal Docker image/deploy configurations do **not** automatically print enrollment codes.
 
 After TrueNAS reports the container as running/healthy, select the application and open **Logs**. Find **LibreDisplay NAS FIRST-TIME OWNER SETUP** and its **One-time Owner code**. From a browser on your trusted LAN, open `http://YOUR-NAS-IP:18787/` to reach first-time setup. Enter the one-time code, name this browser, and create your own Owner username and password (minimum 12 characters). No default username or password exists. The code can be used only once and expires in approximately 10 minutes. If it expires while the installation is still unpaired, **restart the TrueNAS app** and view the newest logs to receive a fresh code. Never share application logs while they contain a live code.
 
@@ -2794,3 +2794,5 @@ The Owner view plays animations in the remote browser. It follows the Pi’s sel
 
 
 Physical-display diagnostics include rolling ten-minute stall attribution, overlapping work counts and browser script filenames. Overlap is not proof of causation. The Weather alerts hidden benchmark stage isolates the alert strip from other custom blocks.
+
+The physical kiosk sends a separate lightweight local liveness signal, independent of layout and performance telemetry. The supervisor requires repeated liveness failures before restarting Chromium and retains the last actual restart reason in system diagnostics.

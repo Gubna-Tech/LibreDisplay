@@ -226,6 +226,7 @@ ROLLBACK_LOG_PATH = DATA_ROOT / "rollback.log"
 ROLLBACK_ROOT = Path.home() / "libredisplay-rollbacks"
 MAINTENANCE_HISTORY_PATH = DATA_ROOT / "maintenance_history.json"
 KIOSK_HEARTBEAT_PATH = DATA_ROOT / "kiosk-heartbeat.json"
+KIOSK_LIVENESS_PATH = DATA_ROOT / "kiosk-liveness"
 DISPLAY_MODE_PATH = DATA_ROOT / "display-mode.json"
 SERVER_MODE_PATH = DATA_ROOT / "server-mode.json"
 WATCHDOG_STATE_PATH = DATA_ROOT / "watchdog-state.json"
@@ -3214,6 +3215,7 @@ def normalize_frontend_performance(value):
         "alertMotion": {
             "running": bool(alert_motion.get("running")),
             "renderer": alert_motion.get("renderer") if alert_motion.get("renderer") in ("web-animation", "fallback", "none") else "none",
+            "recoveries": bounded_int(alert_motion.get("recoveries"), 0, 10**9),
             **{key: bounded_float(alert_motion.get(key), 0, 10**9, 1) for key in ("position", "distance", "durationMs")},
         } if alert_motion else {},
         "heartbeatWork": {
@@ -3282,6 +3284,7 @@ def normalize_frontend_performance(value):
             "lastError": str(atmosphere.get("lastError") or "")[:120],
         } if atmosphere else {},
         "graphics": {
+            "sampledAt": bounded_int(graphics.get("sampledAt"), 0, 10**12),
             "webgl": bool(graphics.get("webgl")),
             "webgl2": bool(graphics.get("webgl2")),
             "software": bool(graphics.get("software")),
@@ -3744,6 +3747,10 @@ def system_health_payload():
             }
         except Exception:
             kiosk_payload = {"present": False}
+    try:
+        kiosk_payload["livenessAgeSeconds"] = max(0, round(time.time() - KIOSK_LIVENESS_PATH.stat().st_mtime, 1))
+    except OSError:
+        pass
     watchdog = load_json_path(WATCHDOG_STATE_PATH, {})
     if not isinstance(watchdog, dict):
         watchdog = {}
@@ -3766,6 +3773,8 @@ def system_health_payload():
             "lastRecoveryAt": safe_nonnegative_int(watchdog.get("lastRecoveryAt")),
             "browserAccelProfile": str(watchdog.get("browserAccelProfile") or "")[:40],
             "graphicsProbes": safe_nonnegative_int(watchdog.get("graphicsProbes")),
+            "lastRestartReason": str(watchdog.get("lastRestartReason") or "")[:80],
+            "lastRestartAt": safe_nonnegative_int(watchdog.get("lastRestartAt")),
         },
         "config": {
             "recoveredAt": safe_nonnegative_int(config_recovery.get("recoveredAt")),
@@ -5900,6 +5909,23 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 return self.json_response(400, {"ok": False, "error": str(exc)})
             except Exception:
                 return self.json_response(500, {"ok": False, "error": "Could not change the local display mode."})
+        if parsed.path == "/api/kiosk-liveness":
+            if not self.client_is_loopback():
+                return self.json_response(403, {"ok": False, "error": "Only the local kiosk may report liveness."})
+            if len(lengths) != 1 or int(lengths[0]) > 32:
+                return self.json_response(400, {"ok": False, "error": "Invalid liveness request."})
+            try:
+                self.read_json_body()
+                path = KIOSK_LIVENESS_PATH
+                try:
+                    age = time.time() - path.stat().st_mtime
+                except OSError:
+                    age = 60
+                if age >= 5 or age < 0:
+                    path.touch(mode=0o600, exist_ok=True)
+                return self.json_response(200, {"ok": True})
+            except (ValueError, OSError):
+                return self.json_response(503, {"ok": False, "error": "Kiosk liveness unavailable."})
         if parsed.path == "/api/device-heartbeat":
             if not self.require_display_authorized(parsed):
                 return
