@@ -4,8 +4,8 @@
     "module": "bootstrap",
     "part": "bundle",
     "path": "/js/modules/bootstrap.js",
-    "lines": 41,
-    "functions": 1
+    "lines": 44,
+    "functions": 4
   },
   {
     "order": 2,
@@ -36,8 +36,8 @@
     "module": "performance",
     "part": "bundle",
     "path": "/js/modules/performance.js",
-    "lines": 500,
-    "functions": 59
+    "lines": 511,
+    "functions": 62
   },
   {
     "order": 6,
@@ -76,7 +76,7 @@
     "module": "backgrounds",
     "part": "bundle",
     "path": "/js/modules/backgrounds.js",
-    "lines": 968,
+    "lines": 970,
     "functions": 117
   },
   {
@@ -108,15 +108,15 @@
     "module": "remote",
     "part": "bundle",
     "path": "/js/modules/remote.js",
-    "lines": 1058,
-    "functions": 113
+    "lines": 1069,
+    "functions": 115
   },
   {
     "order": 15,
     "module": "system",
     "part": "bundle",
     "path": "/js/modules/system.js",
-    "lines": 842,
+    "lines": 846,
     "functions": 73
   },
   {
@@ -132,7 +132,7 @@
     "module": "settings",
     "part": "bundle",
     "path": "/js/modules/settings.js",
-    "lines": 1772,
+    "lines": 1773,
     "functions": 133
   },
   {

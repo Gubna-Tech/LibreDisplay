@@ -50,6 +50,7 @@ export DASHBOARD_HOST DASHBOARD_PORT DASHBOARD_REMOTE_ENABLED DASHBOARD_REMOTE_N
 mkdir -p "$DASHBOARD_DATA_DIR"
 KIOSK_HEARTBEAT_FILE="$DASHBOARD_DATA_DIR/kiosk-heartbeat.json"
 KIOSK_LIVENESS_FILE="$DASHBOARD_DATA_DIR/kiosk-liveness"
+KIOSK_PERFORMANCE_FILE="$DASHBOARD_DATA_DIR/kiosk-performance.json"
 DISPLAY_MODE_FILE="$DASHBOARD_DATA_DIR/display-mode.json"
 SERVER_MODE_FILE="$DASHBOARD_DATA_DIR/server-mode.json"
 WATCHDOG_STATE_FILE="$DASHBOARD_DATA_DIR/watchdog-state.json"
@@ -147,7 +148,7 @@ is_pi_accel_profile() {
 read_persisted_accel_profile() {
   [ -f "$BROWSER_ACCEL_PROFILE_FILE" ] || return 1
   profile=$(python3 - "$BROWSER_ACCEL_PROFILE_FILE" <<'PYPROFILE' 2>/dev/null || true
-import json, sys
+import json, sys, time
 try:
     with open(sys.argv[1], 'r', encoding='utf-8') as fh:
         row=json.load(fh)
@@ -250,7 +251,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 0' INT TERM HUP
 
-URL="http://127.0.0.1:${DASHBOARD_PORT}/dashboard.html?endpoint=${DASHBOARD_ENDPOINT}"
+URL="http://127.0.0.1:${DASHBOARD_PORT}/dashboard.html?endpoint=${DASHBOARD_ENDPOINT}&kiosk=1"
 
 wait_for_server() {
   count=0
@@ -286,9 +287,9 @@ clear_chromium_gpu_caches() {
 
 write_browser_launch_state() {
   now=$(date +%s)
-  python3 - "$BROWSER_LAUNCH_STATE_FILE" "$BROWSER_ACCEL_PROFILE" "$CURRENT_BROWSER_MODE" "$BROWSER" "$BROWSER_FEATURES" "$BROWSER_BASE_ACCEL_FLAGS" "$BROWSER_ACCEL_FLAGS" "$now" "$BROWSER_ACCEL_ATTEMPT" "$BROWSER_ACCEL_PROFILE_FILE" <<'PYLAUNCH' 2>/dev/null || true
+  python3 - "$BROWSER_LAUNCH_STATE_FILE" "$BROWSER_ACCEL_PROFILE" "$CURRENT_BROWSER_MODE" "$BROWSER" "$BROWSER_FEATURES" "$BROWSER_BASE_ACCEL_FLAGS" "$BROWSER_ACCEL_FLAGS" "$now" "$BROWSER_ACCEL_ATTEMPT" "$BROWSER_ACCEL_PROFILE_FILE" "$KIOSK_SESSION_TOKEN" <<'PYLAUNCH' 2>/dev/null || true
 import json, os, shlex, sys
-path, profile, mode, browser, features, base_accel, accel, started, attempt, persisted_path = sys.argv[1:]
+path, profile, mode, browser, features, base_accel, accel, started, attempt, persisted_path, session_token = sys.argv[1:]
 flags = ["--ozone-platform=wayland"]
 flags.extend(shlex.split(base_accel or ""))
 flags.extend(shlex.split(accel or ""))
@@ -304,6 +305,7 @@ payload = {
     "mode": mode,
     "browser": os.path.basename(browser),
     "startedAt": int(started),
+    "sessionToken": session_token,
     "attempt": int(attempt),
     "requestedFlags": flags,
     "profileCandidates": ["pi-angle-gles", "pi-angle-gl", "pi-angle-vulkan", "pi-default"],
@@ -319,12 +321,14 @@ PYLAUNCH
 }
 
 heartbeat_graphics_state() {
-  [ -f "$KIOSK_HEARTBEAT_FILE" ] || { printf unknown; return; }
-  python3 - "$KIOSK_HEARTBEAT_FILE" <<'PY' 2>/dev/null || printf unknown
-import json, sys
+  [ -f "$KIOSK_PERFORMANCE_FILE" ] || { printf unknown; return; }
+  python3 - "$KIOSK_PERFORMANCE_FILE" "$BROWSER_STARTED_AT" <<'PY' 2>/dev/null || printf unknown
+import json, sys, time
 try:
     with open(sys.argv[1], 'r', encoding='utf-8') as fh:
         row=json.load(fh)
+    if row.get('source') != 'managed-physical-display' or float(row.get('sampledAt') or 0) < int(sys.argv[2]) or time.time()-float(row.get('sampledAt') or 0)>100:
+        raise ValueError('stale physical performance')
     graphics=((row.get('frontendPerformance') or {}).get('graphics') or {})
     sample=max(0,int(graphics.get('sampledAt') or 0))
     if graphics.get('software') is True:
@@ -370,7 +374,7 @@ trim_browser_log() {
 
 launch_browser() {
   [ -n "$BROWSER" ] || return 1
-  rm -f "$KIOSK_HEARTBEAT_FILE" "$KIOSK_LIVENESS_FILE" 2>/dev/null || true
+  rm -f "$KIOSK_HEARTBEAT_FILE" "$KIOSK_LIVENESS_FILE" "$KIOSK_PERFORMANCE_FILE" 2>/dev/null || true
   if [ "$BROWSER_ACCEL_PROFILE" = "pi-angle-gles" ] && [ "$BROWSER_ACCEL_ATTEMPT" = "0" ] && [ ! -f "$BROWSER_ACCEL_PROFILE_FILE" ]; then
     clear_chromium_gpu_caches
   fi
@@ -405,6 +409,7 @@ launch_browser() {
   esac
   CURRENT_BROWSER_MODE=$(read_display_mode)
   printf '\n=== LibreDisplay Chromium launch profile=%s attempt=%s started=%s ===\n' "$BROWSER_ACCEL_PROFILE" "$BROWSER_ACCEL_ATTEMPT" "$BROWSER_STARTED_AT" >>"$BROWSER_LOG_FILE" 2>/dev/null || true
+  KIOSK_SESSION_TOKEN=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))') || return 1
   write_browser_launch_state
   if [ "$CURRENT_BROWSER_MODE" = "windowed" ]; then
     SCREEN_RES=$(xrandr --current 2>/dev/null | awk '/\*/{print $1; exit}' || true)
@@ -433,7 +438,7 @@ launch_browser() {
       --overscroll-history-navigation=0 \
       --enable-features="$BROWSER_FEATURES" \
       --user-data-dir="$DATA_DIR/chromium" \
-      "$URL" 2>>"$BROWSER_LOG_FILE" &
+      "$URL#ld-kiosk=$KIOSK_SESSION_TOKEN" 2>>"$BROWSER_LOG_FILE" &
   else
     "$BROWSER" \
       --kiosk \
@@ -453,7 +458,7 @@ launch_browser() {
       --overscroll-history-navigation=0 \
       --enable-features="$BROWSER_FEATURES" \
       --user-data-dir="$DATA_DIR/chromium" \
-      "$URL" 2>>"$BROWSER_LOG_FILE" &
+      "$URL#ld-kiosk=$KIOSK_SESSION_TOKEN" 2>>"$BROWSER_LOG_FILE" &
   fi
   BROWSER_PID=$!
 }
@@ -472,7 +477,7 @@ while :; do
   SERVER_STARTED_AT=$(date +%s)
   CURRENT_SERVER_ONLY=$(read_server_only)
   if [ "$CURRENT_SERVER_ONLY" = "1" ]; then
-    rm -f "$KIOSK_HEARTBEAT_FILE" "$KIOSK_LIVENESS_FILE" 2>/dev/null || true
+    rm -f "$KIOSK_HEARTBEAT_FILE" "$KIOSK_LIVENESS_FILE" "$KIOSK_PERFORMANCE_FILE" 2>/dev/null || true
     write_watchdog_state "server-only"
     printf 'LibreDisplay server-only mode active: no local Chromium kiosk will be launched.\n' >&2
   elif ! launch_browser; then
@@ -506,7 +511,7 @@ while :; do
           wait "$BROWSER_PID" 2>/dev/null || true
           BROWSER_PID=""
         fi
-        rm -f "$KIOSK_HEARTBEAT_FILE" "$KIOSK_LIVENESS_FILE" 2>/dev/null || true
+        rm -f "$KIOSK_HEARTBEAT_FILE" "$KIOSK_LIVENESS_FILE" "$KIOSK_PERFORMANCE_FILE" 2>/dev/null || true
         printf 'LibreDisplay switched to server-only mode; local Chromium kiosk stopped.\n' >&2
       else
         write_watchdog_state "server-only-disabled"
@@ -547,7 +552,7 @@ while :; do
     elif [ "$DASHBOARD_KIOSK_WATCHDOG" = "1" ]; then
       NOW=$(date +%s)
       if [ "$BROWSER_ACCEL_VERIFIED" = "0" ] && is_pi_accel_profile "$BROWSER_ACCEL_PROFILE" && [ $((NOW - BROWSER_STARTED_AT)) -ge 20 ]; then
-        GRAPHICS_SAMPLE=$(stat -c %Y "$KIOSK_HEARTBEAT_FILE" 2>/dev/null || printf '0')
+        GRAPHICS_SAMPLE=$(stat -c %Y "$KIOSK_PERFORMANCE_FILE" 2>/dev/null || printf '0')
         GRAPHICS_STATE=unknown
         if [ "$GRAPHICS_SAMPLE" -gt "$BROWSER_GRAPHICS_LAST_SAMPLE" ]; then
           BROWSER_GRAPHICS_LAST_SAMPLE=$GRAPHICS_SAMPLE

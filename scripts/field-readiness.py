@@ -209,7 +209,7 @@ def local_fallback_health(data_root):
                 "endpoint": str(kiosk.get("endpoint") or "main")[:48],
                 "viewport": f"{width}×{height}" if width and height else "",
                 "version": str(kiosk.get("version") or "")[:40],
-                "frontendPerformance": sanitize_frontend_performance(kiosk.get("frontendPerformance")),
+
             }
         except (TypeError, ValueError):
             kiosk_payload = {"present": False}
@@ -233,6 +233,7 @@ def local_fallback_health(data_root):
         "disk": disk_payload,
         "dataWritable": os.access(data_root, os.W_OK),
         "kioskHeartbeat": kiosk_payload,
+        "physicalDisplay": {"source": "managed-physical-display", "present": False, "status": "unavailable"},
         "startupIntegrity": {
             "ok": bool(startup.get("ok")),
             "checkedAt": safe_nonnegative_int(startup.get("checkedAt")),
@@ -287,7 +288,7 @@ def field_health_subset(payload):
         key: src.get(key)
         for key in (
             "ok", "version", "deployment", "platform", "machine", "hardware", "uptimeSeconds",
-            "loadAverage", "disk", "dataWritable", "kioskHeartbeat", "outboundConnectivity",
+            "loadAverage", "disk", "dataWritable", "kioskHeartbeat", "physicalDisplay", "outboundConnectivity",
             "startupIntegrity", "recovery",
         )
         if key in src
@@ -372,6 +373,21 @@ def sample_gap_stats(samples):
     return stats(gaps, 1)
 
 
+def field_physical_display(row, expected=""):
+    def version_tuple(raw):
+        try:
+            return tuple(int(part) for part in str(raw).split("."))
+        except ValueError:
+            return ()
+    current = max(version_tuple(row.get("version")), version_tuple(expected))
+    physical = row.get("physicalDisplay")
+    if isinstance(physical, dict) or current >= (1, 16, 94):
+        if not isinstance(physical, dict) or physical.get("source") != "managed-physical-display" or physical.get("version") != row.get("version") or physical.get("status") != "fresh" or not physical.get("present"):
+            return {"present": False}
+        return physical
+    return row.get("kioskHeartbeat") or {}
+
+
 def summarize_samples(samples, expected=""):
     if not samples:
         return {"sampleCount": 0, "observations": ["No system-health samples were collected."]}
@@ -396,7 +412,7 @@ def summarize_samples(samples, expected=""):
     outbound_released_backoffs = [row.get("releasedBackoffs") for row in outbound_rows]
     outbound_latency = [row.get("averageLatencyMs") for row in outbound_rows if row.get("requests")]
 
-    kiosk_rows = [row.get("kioskHeartbeat") or {} for row in samples]
+    kiosk_rows = [field_physical_display(row, expected) for row in samples]
     kiosk_present = [row for row in kiosk_rows if row.get("present")]
     heartbeat_ages = [row.get("ageSeconds") for row in kiosk_present]
     perf_rows = [row.get("frontendPerformance") for row in kiosk_present if isinstance(row.get("frontendPerformance"), dict) and row.get("frontendPerformance")]
@@ -440,7 +456,7 @@ def summarize_samples(samples, expected=""):
     browser_restart_delta = int(counter_delta(browser_restarts))
 
     final = samples[-1]
-    final_kiosk = final.get("kioskHeartbeat") or {}
+    final_kiosk = field_physical_display(final, expected)
     final_perf = final_kiosk.get("frontendPerformance") if isinstance(final_kiosk.get("frontendPerformance"), dict) else {}
     final_browser_conn = final_perf.get("connectivity") if isinstance(final_perf.get("connectivity"), dict) else {}
     final_startup = final.get("startupIntegrity") or {}

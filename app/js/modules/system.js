@@ -383,7 +383,7 @@ function renderSystemHealth(){
   set('system-health-memory',memText+tempText,Number.isFinite(temp)&&temp>=80?'bad':Number.isFinite(temp)&&temp>=70?'warn':'good');
   const loads=Array.isArray(d.loadAverage)?d.loadAverage.map(Number).filter(Number.isFinite):[],load1=loads[0]||0,loadPerCore=cores?load1/cores:0;
   set('system-health-load',loads.length?`${loads.map(v=>v.toFixed(2)).join(' · ')} (1m · 5m · 15m)${cores?` · ${cores} cores`:''}`:'Unavailable',loadPerCore>=1.15?'bad':loadPerCore>=.80?'warn':loads.length?'good':'');
-  const kiosk=d.kioskHeartbeat||{},perf=kiosk.frontendPerformance||{},longTasks=perf.longTasks||{},layoutAutoFit=perf.layoutAutoFit||{},forecastRendering=perf.forecastRendering||{};
+  const kiosk=d.physicalDisplay||{},perf=kiosk.status==='fresh'?kiosk.frontendPerformance||{}:{},longTasks=perf.longTasks||{},layoutAutoFit=perf.layoutAutoFit||{},forecastRendering=perf.forecastRendering||{};
   const atmosphere=perf.atmosphereRenderer||{},atlasText=atmosphere.state==='ready'?`illustration compositor · ${atmosphere.activeActors||0} motion actors · ${atmosphere.activeImages||0} cached art sprites`:atmosphere.state==='fallback'?'illustration vector fallback':atmosphere.state==='loading'?'illustration preparing':'';
   const sparse=perf.weatherCanvas?.sparseCrystals||{},sparseText=sparse.actors?(`crystal sprites ${sparse.actors} · ${sparse.fullCanvas?'canvas active':'no fullscreen crystal canvas'}`):'';
   const anim=perf.animation||{},workload=perf.animationWorkload||{},graphics=perf.graphics||{},fps=Number(anim.fps)||0,dashboardFps=Number(anim.dashboardFps)||0,settingsFps=Number(anim.settingsFps)||0,targetFps=Number(anim.targetFps)||0,dropped=Number(anim.droppedPct)||0,gpuRenderer=String(graphics.renderer||'').trim(),gpuText=graphics.software?'SOFTWARE graphics path':gpuRenderer?(graphics.webgl2?'GPU/WebGL2':'GPU/WebGL'):(graphics.webgl===false&&graphics.webgl2===false?'WebGL unavailable':'');
@@ -393,14 +393,14 @@ function renderSystemHealth(){
   const forecastText=(forecastRendering.daily||forecastRendering.hourly)?`forecast renders D ${Number(forecastRendering.daily?.renders)||0}/${Number(forecastRendering.daily?.skips)||0} skip · H ${Number(forecastRendering.hourly?.renders)||0}/${Number(forecastRendering.hourly?.skips)||0} skip · ${Math.max(Number(forecastRendering.daily?.maxMs)||0,Number(forecastRendering.hourly?.maxMs)||0).toFixed(1)} ms max`:'';
   const continuity=perf.frameContinuity||{},rolling=continuity.rolling10m||{},rollingText=Number(rolling.sampleMs)>=60000?'recent physical motion: '+Number(rolling.stallsPerMinute||0).toFixed(1)+' gaps ≥80 ms/min ('+(rolling.sampleMs/60000).toFixed(1)+' min sampled; target ≤3)':'',continuityText=Number(continuity.sampleCount)>0?`last minute: ${Number(continuity.over80)||0} gaps ≥80 ms · p99 ${Number(continuity.p99Ms||0).toFixed(1)} ms · worst ${Number(continuity.maxMs||0).toFixed(1)} ms`:'';
   const serverOnly=!!d.serverMode?.effectiveServerOnly;
-  const perfText=serverOnly?'Server-only mode · local Chromium intentionally disabled':kiosk.present&&Object.keys(perf).length?[`${perf.tier||'browser'} tier`,perf.hostModel||'',displayText,fpsText,dropped?`${dropped.toFixed(1)}% dropped`:'',gpuText,gpuRenderer&&!graphics.software?gpuRenderer:'',graphics.probeError?`graphics probe: ${graphics.probeError}`:'',workloadText,atlasText,sparseText,rollingText,continuityText,forecastText,Number(layoutAutoFit.runs)?`layout auto-fit ${Number(layoutAutoFit.runs)} runs · ${Number(layoutAutoFit.maxMs||0).toFixed(0)} ms max`:'',`${Number(longTasks.count)||0} long tasks`,`${Number(longTasks.maxMs)||0} ms max`,perf.heap?.usedBytes?`${formatHealthBytes(perf.heap.usedBytes)} JS heap`:'' ].filter(Boolean).join(' · '):(kiosk.present?'Waiting for browser metrics':'No local kiosk heartbeat');
+  const perfText=serverOnly?'Server-only mode · local Chromium intentionally disabled':kiosk.present&&Object.keys(perf).length?[`${perf.tier||'browser'} tier`,perf.hostModel||'',displayText,fpsText,dropped?`${dropped.toFixed(1)}% dropped`:'',gpuText,gpuRenderer&&!graphics.software?gpuRenderer:'',graphics.probeError?`graphics probe: ${graphics.probeError}`:'',workloadText,atlasText,sparseText,rollingText,continuityText,forecastText,Number(layoutAutoFit.runs)?`layout auto-fit ${Number(layoutAutoFit.runs)} runs · ${Number(layoutAutoFit.maxMs||0).toFixed(0)} ms max`:'',`${Number(longTasks.count)||0} long tasks`,`${Number(longTasks.maxMs)||0} ms max`,perf.heap?.usedBytes?`${formatHealthBytes(perf.heap.usedBytes)} JS heap`:'' ].filter(Boolean).join(' · '):(kiosk.present?'Waiting for physical display metrics':'Physical display performance unavailable — no remote substitution');
   const healthFps=dashboardFps||fps;
-  set('system-health-browser',perfText,serverOnly?'good':!kiosk.present?'warn':graphics.software||healthFps&&healthFps<15?'bad':(healthFps&&healthFps<26)||(Number(rolling.sampleMs)>=60000&&Number(rolling.stallsPerMinute)>3)||Number(continuity.over80)>0?'warn':'good');
+  set('system-health-browser',perfText,serverOnly?'good':!kiosk.present||kiosk.status!=='fresh'?'warn':graphics.software||healthFps&&healthFps<15?'bad':(healthFps&&healthFps<26)||(Number(rolling.sampleMs)>=60000&&Number(rolling.stallsPerMinute)>3)||Number(continuity.over80)>0?'warn':'good');
   const pi=d.piRuntime||{},thermal=pi.thermal||{},session=pi.displaySession||{},chrome=pi.chromium||{},kernel=pi.kernelGraphics||{};
   const throttledNow=!!(thermal.throttledNow||thermal.frequencyCappedNow||thermal.underVoltageNow||thermal.softTempLimitNow),throttledEver=!!(thermal.throttledOccurred||thermal.frequencyCappedOccurred||thermal.underVoltageOccurred||thermal.softTempLimitOccurred);
   const runtimeParts=[thermal.softTempLimitNow?'Thermal limit active — check cooling and airflow':thermal.throttledNow?'CPU throttling active':thermal.underVoltageNow?'Power supply undervoltage detected':'',session.xdgSessionType?`session ${session.xdgSessionType}`:'',session.waylandDisplay?`Wayland ${session.waylandDisplay}`:session.display?`DISPLAY ${session.display}`:'',kernel.vc4Loaded?'vc4 loaded':'vc4 missing',kernel.v3dLoaded?'v3d loaded':'v3d missing',Number(thermal.cpuFreqMHz)?`CPU ${Number(thermal.cpuFreqMHz).toFixed(0)} MHz`:'' ,Number(thermal.cpuMaxMHz)?`max ${Number(thermal.cpuMaxMHz).toFixed(0)} MHz`:'',thermal.governor?`governor ${thermal.governor}`:'',Number(thermal.coreFreqMHz)?`core ${Number(thermal.coreFreqMHz).toFixed(0)} MHz`:'',Number(thermal.v3dFreqMHz)?`V3D ${Number(thermal.v3dFreqMHz).toFixed(0)} MHz`:'',thermal.throttledRaw?`throttle ${thermal.throttledRaw}`:''].filter(Boolean);
   const isPiHost=/raspberry pi/i.test(model);set('system-health-pi-runtime',runtimeParts.join(' · ')||'Runtime diagnostics unavailable',throttledNow||(isPiHost&&(kernel.vc4Loaded===false||kernel.v3dLoaded===false))?'bad':throttledEver?'warn':isPiHost?'good':'');
-  const flags=Array.isArray(chrome.flags)?chrome.flags:[],requestedFlags=Array.isArray(chrome.requestedFlags)?chrome.requestedFlags:[],missingFlags=Array.isArray(chrome.missingExpectedFlags)?chrome.missingExpectedFlags:[],featureFlag=flags.find(v=>String(v).startsWith('--enable-features='))||'',useAngle=flags.find(v=>String(v).startsWith('--use-angle='))||'',webglVerified=graphics.webgl===true||graphics.webgl2===true,chromeParts=[`${Number(chrome.processCount)||0} processes`,`${Number(chrome.gpuProcesses)||0} GPU`,`${Number(chrome.rendererProcesses)||0} renderer`,Number(chrome.totalRssBytes)?`${formatHealthBytes(chrome.totalRssBytes)} RSS`:'',chrome.launchProfile?`launch ${chrome.launchProfile}${Number(chrome.launchAttempt)?` attempt ${Number(chrome.launchAttempt)+1}`:''}`:'',chrome.persistedProfile?`persisted ${chrome.persistedProfile}`:'',flags.find(v=>String(v).startsWith('--ozone-platform='))||'',flags.find(v=>String(v).startsWith('--use-gl='))||'',useAngle,flags.includes('--enable-gpu-rasterization')?'GPU raster on':'',flags.includes('--enable-zero-copy')?'zero-copy on':'',featureFlag.includes('CanvasOopRasterization')?'Canvas OOP raster on':'',flags.includes('--ignore-gpu-blocklist')?'GPU blocklist override':'',flags.includes('--disable-gpu')?'GPU DISABLED':'',webglVerified?'hardware WebGL verified':'',requestedFlags.length&&!flags.length&&!webglVerified?'expected acceleration flags not visible in Chromium command line':'',missingFlags.length&&!webglVerified?`missing ${missingFlags.join(', ')}`:'',Array.isArray(chrome.recentGpuErrors)&&chrome.recentGpuErrors.length?`GPU log: ${chrome.recentGpuErrors.slice(-2).join(' | ')}`:''].filter(Boolean);
+  const flags=Array.isArray(chrome.flags)?chrome.flags:[],requestedFlags=Array.isArray(chrome.requestedFlags)?chrome.requestedFlags:[],missingFlags=Array.isArray(chrome.missingExpectedFlags)?chrome.missingExpectedFlags:[],featureFlag=flags.find(v=>String(v).startsWith('--enable-features='))||'',useAngle=flags.find(v=>String(v).startsWith('--use-angle='))||'',webglVerified=!graphics.software&&(graphics.webgl===true||graphics.webgl2===true),chromeParts=[`${Number(chrome.processCount)||0} processes`,`${Number(chrome.gpuProcesses)||0} GPU`,`${Number(chrome.rendererProcesses)||0} renderer`,Number(chrome.totalRssBytes)?`${formatHealthBytes(chrome.totalRssBytes)} RSS`:'',chrome.launchProfile?`launch ${chrome.launchProfile}${Number(chrome.launchAttempt)?` attempt ${Number(chrome.launchAttempt)+1}`:''}`:'',chrome.persistedProfile?`persisted ${chrome.persistedProfile}`:'',flags.find(v=>String(v).startsWith('--ozone-platform='))||'',flags.find(v=>String(v).startsWith('--use-gl='))||'',useAngle,flags.includes('--enable-gpu-rasterization')?'GPU raster on':'',flags.includes('--enable-zero-copy')?'zero-copy on':'',featureFlag.includes('CanvasOopRasterization')?'Canvas OOP raster on':'',flags.includes('--ignore-gpu-blocklist')?'GPU blocklist override':'',flags.includes('--disable-gpu')?'GPU DISABLED':'',webglVerified?'hardware WebGL verified':'',requestedFlags.length&&!flags.length&&!webglVerified?'expected acceleration flags not visible in Chromium command line':'',missingFlags.length&&!webglVerified?`missing ${missingFlags.join(', ')}`:'',Array.isArray(chrome.recentGpuErrors)&&chrome.recentGpuErrors.length?`GPU log: ${chrome.recentGpuErrors.slice(-2).join(' | ')}`:''].filter(Boolean);
   set('system-health-chromium',chromeParts.join(' · ')||'No Chromium process data',!Number(chrome.processCount)?'warn':flags.includes('--disable-gpu')||!Number(chrome.gpuProcesses)||!webglVerified?'bad':'good');
   const conn=perf.connectivity||{},requests=Number(conn.requests)||0,failures=Number(conn.failures)||0,timeouts=Number(conn.timeouts)||0,retries=Number(conn.retries)||0,avg=Number(conn.averageLatencyMs)||0;
   const outbound=d.outboundConnectivity||{},serverRequests=Number(outbound.requests)||0,serverFailures=Number(outbound.failures)||0,serverRetries=Number(outbound.retries)||0,serverAvg=Number(outbound.averageLatencyMs)||0,lastKind=String(outbound.lastFailureKind||'');
@@ -416,7 +416,7 @@ function renderSystemHealth(){
   const recoveryReady=watchdog.lastReason==='browser-hardware-graphics'&&watchdog.browserAccelProfile?`Ready · hardware graphics verified · ${watchdog.browserAccelProfile}`:'Ready · no recovery actions recorded';
   set('system-health-recovery',recoveryParts.length?recoveryParts.join(' · '):recoveryReady,recoveryParts.length?'warn':'good');
 }
-function physicalDisplayBenchmarkState(){return systemHealthState?.kioskHeartbeat?.displayPerformanceBenchmark||null;}
+function physicalDisplayBenchmarkState(){const physical=systemHealthState?.physicalDisplay;return physical?.source==='managed-physical-display'&&physical.endpoint===bootstrapApi.ACTIVE_ENDPOINT&&physical.version===bootstrapApi.DASHBOARD_BUILD?physical.displayPerformanceBenchmark||null:null;}
 function renderDisplayPerformanceBenchmark(value){
   const box=document.getElementById('system-performance-benchmark-status');if(!box)return;
   if(!value){box.style.display='none';box.textContent='';return;}
@@ -440,14 +440,14 @@ async function runSystemDisplayPerformanceBenchmark(){
     const requestId=`bench-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,9)}`;
     try{
       await loadSystemHealth();
-      if(!systemHealthState?.kioskHeartbeat?.present)throw new Error('The physical kiosk heartbeat is offline. The test cannot run until the target display reconnects.');
-      if(box){box.style.display='block';box.textContent='Queueing the benchmark on the physical kiosk display… The request remains available across Chromium graphics-recovery restarts until the kiosk completes it.';}
+      if(!systemHealthState?.physicalDisplay?.present||systemHealthState.physicalDisplay.version!==bootstrapApi.DASHBOARD_BUILD)throw new Error('The managed physical display is not reporting. No test ran on this remote browser.');
+      if(box){box.style.display='block';box.textContent='Queueing the benchmark on the physical kiosk display… Keep the physical dashboard visible; close Settings or Arrange there. This browser will only monitor progress.';}
       const response=await resilientFetch(serverPath('/api/devices'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'performance-benchmark',endpoint:bootstrapApi.ACTIVE_ENDPOINT,requestId}),cache:'no-store'},{timeoutMs:6000,attempts:2});
       const payload=await response.json().catch(()=>({}));if(!response.ok||!payload.ok)throw new Error(payload.error||`HTTP ${response.status}`);
       const deadline=Date.now()+240000;let seen=false;
       while(Date.now()<deadline){
         await sleepMs(seen?2500:1000);
-        let state=null;try{const reply=await resilientFetch(serverPath('/api/devices?view=benchmark'),{cache:'no-store'},{timeoutMs:4000,retry:false}),data=reply.ok?await reply.json():{};state=(data.devices||[]).find(row=>row.mode==='local'&&row.endpoint===bootstrapApi.ACTIVE_ENDPOINT&&row.displayPerformanceBenchmark?.requestId===requestId)?.displayPerformanceBenchmark||null;}catch(_e){}
+        let state=null;try{const reply=await resilientFetch(serverPath('/api/kiosk-performance'),{cache:'no-store'},{timeoutMs:4000,retry:false}),data=reply.ok?await reply.json():{};state=data.source==='managed-physical-display'&&data.endpoint===bootstrapApi.ACTIVE_ENDPOINT&&data.version===bootstrapApi.DASHBOARD_BUILD?data.displayPerformanceBenchmark||null:null;}catch(_e){}
         if(!state||state.requestId!==requestId)continue;
         seen=true;renderDisplayPerformanceBenchmark(state);
         if(state.state==='complete'&&state.result){lastDisplayPerformanceBenchmark=state.result;return state.result;}
@@ -560,6 +560,9 @@ function updateSettingsOverview(){
   renderProviderHealth();
 }
 function buildDiagnosticsPayload(){
+  const physical=systemHealthState?.physicalDisplay,verified=physical?.source==='managed-physical-display'&&physical.endpoint===bootstrapApi.ACTIVE_ENDPOINT&&physical.version===bootstrapApi.DASHBOARD_BUILD&&physical.status==='fresh'&&physical.present===true;
+  const physicalPerformance=verified?physical.frontendPerformance||null:null;
+  const admin=bootstrapApi.managedPhysicalDisplay()?null:LibreDisplayRuntime.getModule('performance').frontendCapabilities();
   const host=systemHealthState?.ok?{
     deployment:systemHealthState.deployment,
     platform:systemHealthState.platform,
@@ -571,7 +574,7 @@ function buildDiagnosticsPayload(){
     loadAverage:systemHealthState.loadAverage,
     hardware:systemHealthState.hardware,
     piRuntime:systemHealthState.piRuntime,
-    kioskHeartbeat:systemHealthState.kioskHeartbeat,
+    kioskHeartbeat:systemHealthState.kioskHeartbeat?{present:systemHealthState.kioskHeartbeat.present,ageSeconds:systemHealthState.kioskHeartbeat.ageSeconds,livenessAgeSeconds:systemHealthState.kioskHeartbeat.livenessAgeSeconds,endpoint:systemHealthState.kioskHeartbeat.endpoint}:undefined,
     recovery:systemHealthState.recovery,
     outboundConnectivity:systemHealthState.outboundConnectivity,
     canRebootDevice:systemHealthState.canRebootDevice,
@@ -585,20 +588,21 @@ function buildDiagnosticsPayload(){
     storage:{serverConfig:configApi.serverConfigAvailable?'synced':'browser-fallback',serverError:configApi.serverConfigLastError||undefined,profiles:configApi.profileStore.items.length,activeProfile:configApi.profileStore.items.find(p=>p.id===configApi.profileStore.activeId)?.name||undefined},
     host,
     software:softwareUpdateState?{ok:!!softwareUpdateState.ok,currentVersion:softwareUpdateState.currentVersion,latestVersion:softwareUpdateState.latestVersion,updateAvailable:softwareUpdateState.updateAvailable,deployment:softwareUpdateState.deployment,canUpdateInApp:softwareUpdateState.canUpdateInApp,inAppUpdateReason:softwareUpdateState.inAppUpdateReason||undefined,error:softwareUpdateState.error||undefined}:undefined,
-    viewport:{width:innerWidth,height:innerHeight,devicePixelRatio:devicePixelRatio||1},
-    frontendPerformance:LibreDisplayRuntime.getModule('performance').frontendPerformanceSnapshot(),
-    administrationBrowserPerformance:LibreDisplayRuntime.getModule('performance').frontendPerformanceSnapshot(),
-    physicalDisplayPerformance:systemHealthState?.kioskHeartbeat?.frontendPerformance||undefined,
-    displayPerformanceBenchmark:physicalDisplayBenchmarkState()?.result||lastDisplayPerformanceBenchmark||undefined,
+    performanceSource:{source:'managed-physical-display',endpoint:bootstrapApi.ACTIVE_ENDPOINT,status:verified?'fresh':physical?.status||'unavailable',sampleAgeSeconds:physical?.sampleAgeSeconds??null,sessionId:physical?.sessionId||null,version:physical?.version||null,dashboardVisible:physical?.dashboardVisible===true},
+    viewport:verified?{width:physical.width,height:physical.height,devicePixelRatio:physical.dpr}:null,
+    frontendPerformance:physicalPerformance,
+    physicalDisplayPerformance:physicalPerformance,
+    administrationBrowserPerformance:admin?{source:'administration-browser',platform:admin.platform,cores:admin.cores,tier:admin.tier,viewport:{width:innerWidth,height:innerHeight,devicePixelRatio:devicePixelRatio||1}}:undefined,
+    displayPerformanceBenchmark:physicalDisplayBenchmarkState()?.result||undefined,
     displayPerformanceBenchmarkState:physicalDisplayBenchmarkState()||undefined,
-    frontendConnectivity:connectivitySnapshot(),
-    fullscreen:!!document.fullscreenElement,
+    frontendConnectivity:physicalPerformance?.connectivity||null,
+    administrationBrowserFullscreen:admin?!!document.fullscreenElement:undefined,
     appearance:{theme:cfg.uiTheme||'libre-night',font:cfg.fontFamily||'Inter'},
     weather:{configured:!!(LibreDisplayRuntime.getModule('shared').validCoordinates(cfg.lat,cfg.lon)),loaded:!!configApi.wxData,unit:cfg.useFahrenheit?'imperial':'metric',windUnit:weatherWindUnitLabel(cfg),place:LibreDisplayRuntime.getModule('onboarding').weatherLocationTitle(LibreDisplayRuntime.getModule('onboarding').savedWeatherLocation())||undefined,timezone:cfg.locationTimezone||weatherApi.weatherLastGridPoint?.timezone||undefined,source:weatherApi.weatherLastSource||undefined,error:weatherApi.weatherLastError||undefined},
     calendars:(cfg.calendars||[]).map((c,i)=>({name:c.label||`Calendar ${i+1}`,type:(String(c.url||'').startsWith('/calendar-files/')?'file':'ics'),enabled:c.enabled!==false,status:calendarApi.calStatuses[i]?.ok===true?'ok':calendarApi.calStatuses[i]?.disabled?'disabled':calendarApi.calStatuses[i]?.pending?'checking':calendarApi.calStatuses[i]?.error?'error':'unknown',checkedAt:calendarApi.calStatuses[i]?.checkedAt||undefined})),
     integrations:integrationsApi.integrationHealthRows.map(r=>({name:r.name,plugin:r.pluginId,status:r.status,errorKind:r.errorKind||undefined,lastSuccessAt:r.lastSuccessAt||undefined,lastAttemptAt:r.lastAttemptAt||undefined,refreshMin:r.refreshMin||undefined,refreshing:!!r.refreshing,consecutiveFailures:r.consecutiveFailures||0,retryAt:r.retryAt||undefined,lastDurationMs:r.lastDurationMs||undefined})),
     background:{source:cfg.backgroundSource,configured:cfg.backgroundSource==='stock'||(cfg.backgroundSource==='folders'&&!!cfg.mediaFolders?.length)||!!cfg.photosUrl,photosLoaded:(cfg.backgroundSource==='google'||cfg.backgroundSource==='folders')?(configApi.bgSourceImages?.length||0):undefined,stockCategory:cfg.backgroundSource==='stock'?cfg.stockCategory:undefined,stockResolution:cfg.backgroundSource==='stock'?cfg.stockResolution:undefined,mediaFolders:cfg.backgroundSource==='folders'?(cfg.mediaFolders||[]).length:undefined,order:cfg.photoOrder,intervalSec:cfg.photoIntervalSec,status:configApi.lastBackgroundStatus?.error?'error':'ok',updatedAt:configApi.lastBackgroundStatus?.updatedAt||undefined},
-    alerts:{enabled:cfg.alertsEnabled,testMode:cfg.alertTestMode,active:configApi.activeWeatherAlerts.length,motion:cfg.alertMotionMode,textPx:cfg.alertTextPx,textSec:cfg.alertTextSec,listPx:cfg.alertMotionPx,rotationSec:cfg.alertScrollSec},
+    alerts:{enabled:cfg.alertsEnabled,testMode:cfg.alertTestMode,active:physicalPerformance?.alertMotion?.activeAlerts??null,motion:cfg.alertMotionMode,textPx:cfg.alertTextPx,textSec:cfg.alertTextSec,listPx:cfg.alertMotionPx,rotationSec:cfg.alertScrollSec},
     refreshMinutes:{weather:cfg.weatherRefreshMin,calendar:cfg.calendarRefreshMin,alerts:cfg.alertRefreshMin},
     remoteSettings:{mode:bootstrapApi.REMOTE_SETTINGS_MODE?'remote':'local',serverSync:configApi.serverConfigAvailable},
     hostMode:systemHealthState?.serverMode||serverModeState||undefined,
@@ -608,7 +612,7 @@ function buildDiagnosticsPayload(){
 }
 function diagnosticsJson(){return JSON.stringify(buildDiagnosticsPayload(),null,2);}
 async function copyDiagnostics(){
-  if(!systemHealthState)await loadSystemHealth();
+  await loadSystemHealth();
   const output=diagnosticsJson();
   let copied=false;
   try{await navigator.clipboard.writeText(output);copied=true;}catch(e){}
@@ -619,7 +623,7 @@ async function copyDiagnostics(){
   if(el){el.style.display='block';el.textContent=copied?'Diagnostics copied. Private calendar/background URLs and coordinates were omitted.':'Could not copy automatically. Browser clipboard access was blocked.';}
 }
 async function downloadDiagnostics(){
-  if(!systemHealthState)await loadSystemHealth();
+  await loadSystemHealth();
   const blob=new Blob([diagnosticsJson()+'\n'],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
   const stamp=new Date().toISOString().replace(/[:.]/g,'-');
   a.href=url;a.download=`LibreDisplay-diagnostics-${stamp}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),500);

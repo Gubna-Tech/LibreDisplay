@@ -227,6 +227,9 @@ ROLLBACK_ROOT = Path.home() / "libredisplay-rollbacks"
 MAINTENANCE_HISTORY_PATH = DATA_ROOT / "maintenance_history.json"
 KIOSK_HEARTBEAT_PATH = DATA_ROOT / "kiosk-heartbeat.json"
 KIOSK_LIVENESS_PATH = DATA_ROOT / "kiosk-liveness"
+KIOSK_PERFORMANCE_PATH = DATA_ROOT / "kiosk-performance.json"
+KIOSK_PERFORMANCE_LOCK = threading.Lock()
+KIOSK_PERFORMANCE_MAX_AGE = 100
 DISPLAY_MODE_PATH = DATA_ROOT / "display-mode.json"
 SERVER_MODE_PATH = DATA_ROOT / "server-mode.json"
 WATCHDOG_STATE_PATH = DATA_ROOT / "watchdog-state.json"
@@ -3136,7 +3139,15 @@ def normalize_frontend_performance(value):
             }
             for row in (raw if isinstance(raw, list) else [])[-16:] if isinstance(row, dict)
         ]
+    pixels = value.get("pixelLoad") if isinstance(value.get("pixelLoad"), dict) else {}
+    budget = value.get("visualBudget") if isinstance(value.get("visualBudget"), dict) else {}
     payload = {
+        "platform": telemetry_name(value.get("platform"), 80),
+        "hostModel": telemetry_name(value.get("hostModel"), 160),
+        "hostHardwareLoaded": bool(value.get("hostHardwareLoaded")),
+        "piClass": bool(value.get("piClass")),
+        "pixelLoad": {"physicalWidth": bounded_int(pixels.get("physicalWidth"), 0, 30000), "physicalHeight": bounded_int(pixels.get("physicalHeight"), 0, 30000), "megapixels": bounded_float(pixels.get("megapixels"), 0, 900, 3), "tier": telemetry_name(pixels.get("tier"), 24)} if pixels else {},
+        "visualBudget": {**{key: bounded_float(budget.get(key), 0, 1000, 3) for key in ("particleScale", "wildlifeScale", "holidayScale", "hazardScale", "cloudScale", "secondaryScale", "targetFrameMs", "targetFps", "adaptiveQuality", "maxParticles", "maxClouds", "maxFogBanks")}, "wildlifeDetail": telemetry_name(budget.get("wildlifeDetail"), 24), "resolutionTier": telemetry_name(budget.get("resolutionTier"), 24), "motionAllowed": bool(budget.get("motionAllowed"))} if budget else {},
         "cores": bounded_int(value.get("cores"), 0, 256),
         "memoryGB": bounded_float(value.get("memoryGB"), 0, 1024, 2),
         "constrained": bool(value.get("constrained")),
@@ -3216,9 +3227,11 @@ def normalize_frontend_performance(value):
             "running": bool(alert_motion.get("running")),
             "renderer": alert_motion.get("renderer") if alert_motion.get("renderer") in ("web-animation", "fallback", "none") else "none",
             "recoveries": bounded_int(alert_motion.get("recoveries"), 0, 10**9),
+            "activeAlerts": bounded_int(alert_motion.get("activeAlerts"), 0, 1000),
             **{key: bounded_float(alert_motion.get(key), 0, 10**9, 1) for key in ("position", "distance", "durationMs")},
         } if alert_motion else {},
         "heartbeatWork": {
+            "lastError": telemetry_name(heartbeat_work.get("lastError"), 48), "lastHttpStatus": bounded_int(heartbeat_work.get("lastHttpStatus"), 0, 599),
             **{key: bounded_int(heartbeat_work.get(key), 0, 10**9) for key in ("geometryCaptures", "geometryReuses", "lightweightSends", "fullSends", "explicitGeometryCaptures", "retainedGeometry", "metricsCaptures", "metricsReuses", "performanceCaptures", "performanceReuses")},
             **{key: bounded_float(heartbeat_work.get(key), 0, 10**9, 1) for key in ("lastGeometryMs", "maxGeometryMs", "maxPerformanceMs")},
         } if heartbeat_work else {},
@@ -3348,9 +3361,9 @@ def normalize_frontend_performance(value):
             "lastPreloadMs": bounded_float(background_runtime.get("lastPreloadMs"), 0, 10**9, 1),
             "maxPreloadMs": bounded_float(background_runtime.get("maxPreloadMs"), 0, 10**9, 1),
             **{key: bounded_int(background_runtime.get(key), 0, 10**9) for key in (
-                "prewarms", "prewarmTimeouts", "crossfades", "transitionAborts", "cleanups", "persists", "persistSkips")},
+                "transitions", "preloads", "prewarms", "prewarmTimeouts", "crossfades", "transitionAborts", "cleanups", "persists", "persistSkips")},
             **{key: bounded_float(background_runtime.get(key), 0, 10**9, 1) for key in (
-                "lastPrewarmMs", "maxPrewarmMs", "lastCrossfadeMs", "maxCrossfadeMs", "lastCleanupMs")},
+                "lastTransitionMs", "maxTransitionMs", "lastPreloadMs", "maxPreloadMs", "lastPrewarmMs", "maxPrewarmMs", "lastCrossfadeMs", "maxCrossfadeMs", "lastCleanupMs")},
             "preparedHidden": bool(background_runtime.get("preparedHidden")),
             "prewarmedVisible": bool(background_runtime.get("prewarmedVisible")),
         } if background_runtime else {},
@@ -3664,7 +3677,7 @@ def pi_runtime_diagnostics():
                 tail = marker + tail.rsplit(marker, 1)[-1]
             interesting = []
             for line in tail.splitlines():
-                clean = re.sub(r"\s+", " ", line).strip()
+                clean = re.sub(r"ld-kiosk=[A-Za-z0-9_-]+", "ld-kiosk=[redacted]", re.sub(r"\s+", " ", line)).strip()
                 if not clean or not re.search(r"(?:gpu|webgl|angle|egl|gl_|gl\b|viz|gbm|drm|v3d|mesa)", clean, re.I):
                     continue
                 interesting.append(clean[:300])
@@ -3673,7 +3686,72 @@ def pi_runtime_diagnostics():
         chromium["recentGpuErrors"] = []
     return diagnostics
 
-def system_health_payload():
+def physical_display_performance(endpoint_id="main"):
+    endpoint_id = endpoint_slug(endpoint_id or "main")
+    row = load_json_path(KIOSK_PERFORMANCE_PATH, {})
+    result = {"source": "managed-physical-display", "endpoint": endpoint_id, "present": False, "status": "unavailable"}
+    if not isinstance(row, dict) or row.get("endpoint") != endpoint_id or row.get("version") != APP_VERSION or row.get("source") != result["source"]:
+        return result
+    now = time.time()
+    age = max(0, now - float(row.get("lastSeen") or 0))
+    sample_age = max(0, now - float(row.get("sampledAt") or 0))
+    launch = load_json_path(BROWSER_LAUNCH_STATE_PATH, {})
+    token = str(launch.get("sessionToken") or "") if isinstance(launch, dict) else ""
+    if not token or row.get("launchFingerprint") != hashlib.sha256(token.encode()).hexdigest():
+        return result
+    present = age <= KIOSK_PERFORMANCE_MAX_AGE
+    sampled = present and sample_age <= KIOSK_PERFORMANCE_MAX_AGE and bool(row.get("frontendPerformance"))
+    result.update({"present": present, "status": "fresh" if sampled else "pending" if present else "stale", "version": row["version"], "ageSeconds": round(age, 1), "sampleAgeSeconds": round(sample_age, 1) if row.get("sampledAt") else None, "sessionId": row.get("sessionId"), "viewport": row.get("viewport"), "screen": row.get("screen"), "dpr": row.get("dpr"), "width": row.get("width"), "height": row.get("height"), "hidden": bool(row.get("hidden")), "dashboardVisible": bool(row.get("dashboardVisible")), "displayPerformanceBenchmark": row.get("displayPerformanceBenchmark") or None})
+    if sampled:
+        result["frontendPerformance"] = row["frontendPerformance"]
+    return result
+
+
+def record_physical_display_performance(endpoint_id, body):
+    if not endpoint_id:
+        raise ValueError("Unknown physical display endpoint")
+    if body.get("version") != APP_VERSION or body.get("source") != "managed-physical-display":
+        raise ValueError("Physical kiosk version or source does not match the server")
+    launch = load_json_path(BROWSER_LAUNCH_STATE_PATH, {})
+    expected = str(launch.get("sessionToken") or "") if isinstance(launch, dict) else ""
+    supplied = str(body.get("launchToken") or "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{43}", expected) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", supplied) or not secrets.compare_digest(supplied, expected):
+        raise ValueError("Invalid managed kiosk launch")
+    launch_fingerprint = hashlib.sha256(expected.encode()).hexdigest()
+    session_id = str(body.get("sessionId") or "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{12,96}", session_id):
+        raise ValueError("Invalid physical display session")
+    now = time.time()
+    dimensions = {key: max(0, min(20000, int(body.get(key) or 0))) for key in ("width", "height", "screenWidth", "screenHeight")}
+    performance = body.get("frontendPerformance")
+    benchmark = normalize_display_performance_benchmark(body.get("displayPerformanceBenchmark"))
+    with KIOSK_PERFORMANCE_LOCK:
+        previous = load_json_path(KIOSK_PERFORMANCE_PATH, {})
+        same_target = isinstance(previous, dict) and previous.get("version") == APP_VERSION and previous.get("endpoint") == endpoint_id
+        same_session = same_target and previous.get("sessionId") == session_id and previous.get("launchFingerprint") == launch_fingerprint
+        old_benchmark = previous.get("displayPerformanceBenchmark") or {} if same_target else {}
+        command = pending_device_command(endpoint_id)
+        if benchmark.get("requestId") and benchmark.get("state") in {"running", "complete", "error"}:
+            matched = command and command.get("action") == "performance-benchmark" and command.get("requestId") == benchmark["requestId"]
+            repeated = same_session and old_benchmark.get("requestId") == benchmark["requestId"] and old_benchmark.get("state") in {"complete", "error"} and old_benchmark.get("state") == benchmark["state"]
+            if not matched and not repeated:
+                benchmark = {}
+        else:
+            benchmark = {}
+        if not benchmark and (same_session or old_benchmark.get("state") in {"complete", "error"}):
+            benchmark = old_benchmark
+        sampled = isinstance(performance, dict) and bool(performance)
+        perf = normalize_frontend_performance(performance) if sampled else previous.get("frontendPerformance", {}) if same_session else {}
+        record = {"source": "managed-physical-display", "endpoint": endpoint_id, "version": APP_VERSION, "sessionId": session_id, "launchFingerprint": launch_fingerprint, "lastSeen": now, "sampledAt": now if sampled else previous.get("sampledAt", 0) if same_session else 0, **dimensions, "viewport": f'{dimensions["width"]}×{dimensions["height"]}', "screen": f'{dimensions["screenWidth"]}×{dimensions["screenHeight"]}', "dpr": _finite_float(body.get("dpr"), 1, minimum=0.25, maximum=8), "hidden": bool(body.get("hidden")), "dashboardVisible": bool(body.get("dashboardVisible")), "frontendPerformance": perf, "displayPerformanceBenchmark": benchmark}
+        final = benchmark.get("state") in {"complete", "error"} and (benchmark.get("requestId"), benchmark.get("state")) != (old_benchmark.get("requestId"), old_benchmark.get("state"))
+        atomic_write_json_file(KIOSK_PERFORMANCE_PATH, record, durable=final)
+        if final:
+            acknowledge_device_command(endpoint_id, benchmark)
+    command = pending_device_command(endpoint_id)
+    return {"ok": True, "pendingCommand": command if command and command.get("action") == "performance-benchmark" else None}
+
+
+def system_health_payload(endpoint_id="main"):
     try:
         disk = shutil.disk_usage(DATA_ROOT)
         disk_payload = {
@@ -3799,6 +3877,7 @@ def system_health_payload():
         "dataWritable": os.access(DATA_ROOT, os.W_OK),
         "serverMode": server_mode_state(),
         "kioskHeartbeat": kiosk_payload,
+        "physicalDisplay": physical_display_performance(endpoint_id),
         "outboundConnectivity": outbound_health_payload(),
         "canRebootDevice": can_reboot_device,
         "deviceRebootReason": reboot_reason,
@@ -5909,6 +5988,20 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 return self.json_response(400, {"ok": False, "error": str(exc)})
             except Exception:
                 return self.json_response(500, {"ok": False, "error": "Could not change the local display mode."})
+        if parsed.path == "/api/kiosk-performance":
+            if not self.client_is_loopback():
+                return self.json_response(403, {"ok": False, "error": "Only the managed local kiosk may submit physical performance."})
+            if not self.require_display_authorized(parsed):
+                return
+            if len(lengths) != 1 or int(lengths[0]) > 256 * 1024:
+                return self.json_response(400, {"ok": False, "error": "Invalid performance request size."})
+            try:
+                body = self.read_json_body()
+                return self.json_response(200, record_physical_display_performance(requested_endpoint(parsed), body))
+            except (ValueError, TypeError, OverflowError):
+                return self.json_response(400, {"ok": False, "error": "Invalid physical performance sample."})
+            except OSError:
+                return self.json_response(503, {"ok": False, "error": "Physical performance record unavailable."})
         if parsed.path == "/api/kiosk-liveness":
             if not self.client_is_loopback():
                 return self.json_response(403, {"ok": False, "error": "Only the local kiosk may report liveness."})
@@ -6017,7 +6110,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     previous_benchmark = normalize_display_performance_benchmark(previous_kiosk.get("displayPerformanceBenchmark")) if isinstance(previous_kiosk, dict) else {}
                     benchmark = row["displayPerformanceBenchmark"] or previous_benchmark
                     durable_result = bool(benchmark and benchmark.get("state") in {"complete", "error"} and (benchmark.get("requestId"), benchmark.get("state")) != (previous_benchmark.get("requestId"), previous_benchmark.get("state")))
-                    if row["displayPerformanceBenchmark"]:
+                    if row["displayPerformanceBenchmark"] and row["version"] != APP_VERSION:
                         acknowledge_device_command(endpoint_id, row["displayPerformanceBenchmark"])
                     pending_command = take_device_command(endpoint_id, observed_saved_at) or take_layout_preview(endpoint_id, observed_saved_at)
                     atomic_write_json_file(KIOSK_HEARTBEAT_PATH, {
@@ -6105,6 +6198,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 if action == "performance-benchmark":
                     if not self.owner_authorized():
                         return self.json_response(403, {"ok": False, "error": "Owner access is required to run a display performance benchmark."})
+                    physical = physical_display_performance(endpoint_id)
+                    if not physical.get("present"):
+                        return self.json_response(409, {"ok": False, "error": "The managed physical display is not reporting. No benchmark was started."})
+                    existing = pending_device_command(endpoint_id)
+                    if existing and existing.get("action") == "performance-benchmark" and existing.get("requestId") != (body or {}).get("requestId"):
+                        return self.json_response(409, {"ok": False, "error": "A physical display test is already queued or running."})
                     request_id = re.sub(r"[^A-Za-z0-9_-]+", "-", str((body or {}).get("requestId") or "").strip())[:96]
                     if not request_id:
                         request_id = "bench-" + secrets.token_hex(8)
@@ -6470,10 +6569,14 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if not self.require_display_authorized(parsed):
                 return
             return self.json_response(200, runtime_capabilities_payload())
+        if parsed.path == "/api/kiosk-performance":
+            if not self.require_owner():
+                return
+            return self.json_response(200, {"ok": True, **physical_display_performance(requested_endpoint(parsed))})
         if parsed.path == "/api/system-health":
             if not self.require_owner():
                 return
-            return self.json_response(200, system_health_payload())
+            return self.json_response(200, system_health_payload(requested_endpoint(parsed)))
         if parsed.path == "/api/integration-status":
             if not self.require_display_authorized(parsed):
                 return

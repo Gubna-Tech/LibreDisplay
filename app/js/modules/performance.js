@@ -127,25 +127,28 @@ function browserGraphicsSnapshot(){
 }
 function hardwareTierFromModel(model=''){const value=String(model||'').toLowerCase();if(value.includes('raspberry pi 3')||value.includes('raspberry pi zero'))return 'pi3';if(value.includes('raspberry pi 4'))return 'pi4';if(value.includes('raspberry pi 5'))return 'pi5';if(value.includes('raspberry pi'))return 'pi-constrained';return '';}
 async function hydrateRuntimeHardware(){try{const bootstrap=LibreDisplayRuntime.getModule('bootstrap'),path=bootstrap?.serverPath?.('/api/runtime-capabilities')||'/api/runtime-capabilities',response=await resilientFetch(path,{cache:'no-store'});if(!response.ok)return runtimeHardware;const previousTier=frontendCapabilities().tier,payload=await response.json(),hardware=payload?.hardware||{},tier=String(payload?.hardwareTier||hardwareTierFromModel(hardware.model)||'');runtimeHardware={loaded:true,tier,model:String(hardware.model||''),cpuCount:Math.max(0,Number(hardware.cpuCount)||0),memoryTotalBytes:Math.max(0,Number(hardware.memoryTotalBytes)||0),memoryAvailableBytes:Math.max(0,Number(hardware.memoryAvailableBytes)||0)};frontendCapabilitiesCache=null;resetAnimationGovernor();applyFrontendPerformanceClass();if(previousTier!==frontendCapabilities().tier)globalThis.dispatchEvent?.(new Event('libredisplay:performancechange'));return runtimeHardware;}catch{return runtimeHardware;}}
+function frontendHardwareScope(){try{return LibreDisplayRuntime.getModule('bootstrap')?.managedPhysicalDisplay?.()===true;}catch{return false;}}
 function frontendCapabilities(){
-  if(frontendCapabilitiesCache){frontendCacheStats.capabilityHits++;return frontendCapabilitiesCache;}frontendCacheStats.capabilityMisses++;
-  const browserCores=Math.max(0,Number(navigator.hardwareConcurrency)||0),cores=runtimeHardware.cpuCount||browserCores;
+  const local=frontendHardwareScope();
+  if(frontendCapabilitiesCache?.localHardware===local){frontendCacheStats.capabilityHits++;return frontendCapabilitiesCache;}frontendCacheStats.capabilityMisses++;
+  const browserCores=Math.max(0,Number(navigator.hardwareConcurrency)||0),cores=(local?runtimeHardware.cpuCount:0)||browserCores;
   const memoryGB=Math.max(0,Number(navigator.deviceMemory)||0);
   const platform=String(navigator.userAgentData?.platform||navigator.platform||'');
   const ua=String(navigator.userAgent||'');
   const armLinux=/linux/i.test(`${platform} ${ua}`)&&/(arm|aarch64|armv7|armv8)/i.test(`${platform} ${ua}`);
-  const detectedTier=runtimeHardware.tier||hardwareTierFromModel(runtimeHardware.model);
+  const detectedTier=local?(runtimeHardware.tier||hardwareTierFromModel(runtimeHardware.model)):'';
   const exactPi=/^pi(?:3|4|5)$/.test(detectedTier)||detectedTier==='pi-constrained';
   const fallbackPi=!detectedTier&&!!(cores&&cores<=4&&armLinux);
   const piClass=exactPi||fallbackPi;
   const pi3Class=detectedTier==='pi3'||detectedTier==='pi-constrained';
-  const pi4Class=detectedTier==='pi4'||(fallbackPi&&!runtimeHardware.loaded);
+  const pi4Class=detectedTier==='pi4'||(fallbackPi&&(!local||!runtimeHardware.loaded));
   const pi5Class=detectedTier==='pi5';
   const lowMemoryFourCore=!!(cores&&cores<=4&&memoryGB&&memoryGB<=4);
   const constrained=pi3Class||pi4Class||(!pi5Class&&(fallbackPi||lowMemoryFourCore));
   const tier=pi3Class?'pi3':pi4Class?'pi4':pi5Class?'pi5':constrained?'constrained':'standard';
-  frontendCapabilitiesCache={cores,memoryGB,platform,armLinux,piClass,pi3Class,pi4Class,pi5Class,constrained,tier,hostModel:runtimeHardware.model,hostHardwareLoaded:runtimeHardware.loaded,hostMemoryAvailableBytes:runtimeHardware.memoryAvailableBytes,reason:pi3Class?'Raspberry Pi 3-class hardware detected; Auto keeps the full scene static between synchronized refreshes and keeps companion placement stable instead of animating continuous travel. Explicit animation modes remain available.':pi4Class?'Raspberry Pi 4-class hardware detected; adaptive frame pacing prefers smooth motion without reducing visual detail.':pi5Class?'Raspberry Pi 5-class hardware detected; higher animation headroom is available.':fallbackPi?'Four-core ARM/Linux display detected; conservative Pi-class budgeting is active.':constrained?'Browser reports a four-core low-memory device.':'Standard frontend behavior.'};return frontendCapabilitiesCache;
+  frontendCapabilitiesCache={cores,memoryGB,platform,armLinux,piClass,pi3Class,pi4Class,pi5Class,constrained,tier,localHardware:local,hostModel:local?runtimeHardware.model:'',hostHardwareLoaded:local&&runtimeHardware.loaded,hostMemoryAvailableBytes:local?runtimeHardware.memoryAvailableBytes:0,reason:pi3Class?'Raspberry Pi 3-class hardware detected; Auto keeps the full scene static between synchronized refreshes and keeps companion placement stable instead of animating continuous travel. Explicit animation modes remain available.':pi4Class?'Raspberry Pi 4-class hardware detected; adaptive frame pacing prefers smooth motion without reducing visual detail.':pi5Class?'Raspberry Pi 5-class hardware detected; higher animation headroom is available.':fallbackPi?'Four-core ARM/Linux display detected; conservative Pi-class budgeting is active.':constrained?'Browser reports a four-core low-memory device.':'Standard frontend behavior.'};return frontendCapabilitiesCache;
 }
+function serverHardwareSnapshot(){return {...runtimeHardware};}
 function frontendPixelLoad(){
   const dpr=Math.max(.5,Number(globalThis.devicePixelRatio)||1),screenW=Math.max(Number(globalThis.innerWidth)||0,Number(globalThis.screen?.width)||0),screenH=Math.max(Number(globalThis.innerHeight)||0,Number(globalThis.screen?.height)||0),key=`${screenW}x${screenH}@${dpr}`;if(frontendPixelLoadCache?.key===key){frontendCacheStats.pixelHits++;return frontendPixelLoadCache.value;}frontendCacheStats.pixelMisses++;const physicalWidth=Math.round(screenW*dpr),physicalHeight=Math.round(screenH*dpr),megapixels=physicalWidth*physicalHeight/1e6,value={physicalWidth,physicalHeight,megapixels,tier:megapixels>=7?'4k':megapixels>=3.2?'highres':'standard'};frontendPixelLoadCache={key,value};return value;
 }
@@ -170,12 +173,13 @@ function animationPerformanceSnapshot(){const profile=animationModeProfile(),cap
 function resetAnimationGovernor(){const caps=frontendCapabilities(),profile=animationModeProfile(),pixels=frontendPixelLoad(),keepRescue=!!(caps.pi4Class&&animationGovernor.rescue),keepDashboardFps=animationGovernor.dashboardFps||0,stamp=performance.now?.()||Date.now();animationGovernor.samples=[];animationGovernor.sampleTotal=0;animationGovernor.frames=0;animationGovernor.dropped=0;animationGovernor.fps=0;animationGovernor.droppedPct=0;animationGovernor.lastSample=0;animationGovernor.lastAdjust=stamp;animationGovernor.lastProbe=stamp;animationGovernor.probes=0;animationGovernor.dashboardSamples=[];animationGovernor.dashboardTotal=0;animationGovernor.settingsSamples=[];animationGovernor.settingsTotal=0;animationGovernor.dashboardFps=keepDashboardFps;animationGovernor.settingsFps=0;animationGovernor.recentStalls=animationGovernor.recentStalls.filter(row=>stamp-row.at<=10000);animationGovernor.targetFps=profile.mode==='auto'?(caps.pi3Class||caps.pi4Class?30:caps.pi5Class?(pixels.tier==='4k'?30:45):30):profile.targetFps;animationGovernor.quality=profile.mode==='auto'?(caps.pi3Class?.62:caps.pi4Class?(pixels.tier==='4k'?.68:pixels.tier==='highres'?.80:.88):caps.pi5Class?.90:(pixels.tier==='4k'?.54:pixels.tier==='highres'?.64:.72)):profile.quality;animationGovernor.rescue=keepRescue;animationGovernor.rescueSince=0;animationGovernor.recoverySince=0;}
 function animationGovernorTick(now){
   if(!animationGovernor.running)return;
-  const stamp=Number(now)||Date.now(),settingsOpen=settingsPerformanceContextOpen();
+  const stamp=Number(now)||Date.now(),settingsOpen=settingsPerformanceContextOpen()||document.body?.classList.contains('layout-editing');
   if(displayBenchmarkRunning||document.hidden){animationGovernor.lastSample=0;animationGovernor.raf=requestAnimationFrame(animationGovernorTick);return;}
+  if(animationGovernor.lastSettingsOpen!==settingsOpen){animationGovernor.lastSample=0;animationGovernor.lastSettingsOpen=settingsOpen;}
   if(animationGovernor.lastSample){
     const dt=stamp-animationGovernor.lastSample;
-    if(dt>0)recordContinuityGap(dt,stamp);
-    if(dt>=80){animationGovernor.stallCount++;animationGovernor.stallTotalMs+=dt;animationGovernor.stallMaxMs=Math.max(animationGovernor.stallMaxMs,dt);animationGovernor.lastStallMs=dt;animationGovernor.lastStallAt=Date.now();animationGovernor.recentStalls.push({at:stamp,wall:Date.now(),ms:dt,maintenanceTask:currentMaintenanceTask});if(animationGovernor.recentStalls.length>48)animationGovernor.recentStalls.splice(0,animationGovernor.recentStalls.length-32);}
+    if(dt>0&&!settingsOpen)recordContinuityGap(dt,stamp);
+    if(dt>=80&&!settingsOpen){animationGovernor.stallCount++;animationGovernor.stallTotalMs+=dt;animationGovernor.stallMaxMs=Math.max(animationGovernor.stallMaxMs,dt);animationGovernor.lastStallMs=dt;animationGovernor.lastStallAt=Date.now();animationGovernor.recentStalls.push({at:stamp,wall:Date.now(),ms:dt,maintenanceTask:currentMaintenanceTask});if(animationGovernor.recentStalls.length>48)animationGovernor.recentStalls.splice(0,animationGovernor.recentStalls.length-32);}
     if(dt>2&&dt<5000){
       animationGovernor.samples.push(dt);animationGovernor.sampleTotal+=dt;if(animationGovernor.samples.length>180)animationGovernor.sampleTotal-=animationGovernor.samples.shift();
       contextFpsSample(settingsOpen?'settings':'dashboard',dt);
@@ -378,20 +382,26 @@ const DISPLAY_BENCHMARK_STAGES=[
 const DISPLAY_BENCHMARK_CLASSES=DISPLAY_BENCHMARK_STAGES.map(stage=>stage.className).filter(Boolean);
 function displayBenchmarkStageCount(){return DISPLAY_BENCHMARK_STAGES.length;}
 function waitForBenchmarkFrameDelay(ms){return new Promise(resolve=>setTimeout(resolve,Math.max(0,Number(ms)||0)));}
+function physicalBenchmarkReady(){return LibreDisplayRuntime.getModule('bootstrap')?.managedPhysicalDisplay?.()===true&&!document.hidden&&!settingsPerformanceContextOpen()&&!document.body?.classList.contains('layout-editing');}
 function sampleDisplayFrameRate(durationMs=1800,trace=false){
   const duration=Math.max(800,Number(durationMs)||1800);
-  return new Promise(resolve=>{
-    const deltas=[];let started=0,last=0,frames=0;
+  return new Promise((resolve,reject)=>{
+    const deltas=[];let started=0,last=0,frames=0,raf=0,finished=false;
+    const cleanup=()=>{finished=true;clearTimeout(watch);cancelAnimationFrame(raf);document.removeEventListener('visibilitychange',check);};
+    const fail=()=>{if(!finished){cleanup();reject(new Error('Physical dashboard stopped presenting visible frames during the test.'));}};
+    const check=()=>{if(!physicalBenchmarkReady())fail();};
+    const watch=setTimeout(fail,duration+10000);document.addEventListener('visibilitychange',check);
     const tick=stamp=>{
-      if(!started){started=stamp;last=stamp;requestAnimationFrame(tick);return;}
+      if(finished)return;if(!physicalBenchmarkReady()){fail();return;}
+      if(!started){started=stamp;last=stamp;raf=requestAnimationFrame(tick);return;}
       const dt=Math.max(0,stamp-last);last=stamp;frames++;if(dt>0)deltas.push(dt);if(trace&&dt>=80)retainContinuityStall(dt,stamp,true);
       const elapsed=Math.max(1,stamp-started);
-      if(elapsed<duration){requestAnimationFrame(tick);return;}
+      if(elapsed<duration){raf=requestAnimationFrame(tick);return;}
       const sorted=[...deltas].sort((a,b)=>a-b),pct=p=>sorted.length?sorted[Math.min(sorted.length-1,Math.floor((sorted.length-1)*p))]:0,targetMs=1000/30,dropped=sorted.filter(v=>v>targetMs*1.5).length,slow30=sorted.filter(v=>v>targetMs*1.15).length,slow50=sorted.filter(v=>v>50).length;
       const stalls80=sorted.filter(v=>v>=80).length,stalls150=sorted.filter(v=>v>=150).length,stalls250=sorted.filter(v=>v>=250).length;
-      resolve({fps:frames*1000/elapsed,frameCount:frames,elapsedMs:elapsed,stalls80,stalls150,stalls250,stallsPerMinute:stalls80*60000/elapsed,p50Ms:pct(.50),p90Ms:pct(.90),p95Ms:pct(.95),p99Ms:pct(.99),maxMs:sorted.at(-1)||0,droppedPct:sorted.length?dropped/sorted.length*100:0,slow30Pct:sorted.length?slow30/sorted.length*100:0,over50msPct:sorted.length?slow50/sorted.length*100:0});
+      cleanup();resolve({fps:frames*1000/elapsed,frameCount:frames,elapsedMs:elapsed,stalls80,stalls150,stalls250,stallsPerMinute:stalls80*60000/elapsed,p50Ms:pct(.50),p90Ms:pct(.90),p95Ms:pct(.95),p99Ms:pct(.99),maxMs:sorted.at(-1)||0,droppedPct:sorted.length?dropped/sorted.length*100:0,slow30Pct:sorted.length?slow30/sorted.length*100:0,over50msPct:sorted.length?slow50/sorted.length*100:0});
     };
-    requestAnimationFrame(tick);
+    if(physicalBenchmarkReady())raf=requestAnimationFrame(tick);else fail();
   });
 }
 function longTaskWindow(startMs,endMs){const rows=longTaskEntries.filter(row=>row.startTime<=endMs&&row.startTime+row.duration>=startMs),total=rows.reduce((sum,row)=>sum+row.duration,0),max=rows.reduce((value,row)=>Math.max(value,row.duration),0);return {count:rows.length,totalMs:Math.round(total),maxMs:Math.round(max)};}
@@ -412,6 +422,7 @@ function diagnoseDisplayBenchmark(stages){
   return {kind:'combined',summary:`No single isolated layer recovered at least 3 FPS, but the minimal ceiling reaches ${ceiling.toFixed(1)} FPS from a ${base.toFixed(1)} FPS baseline. Compare the per-stage long-task and auto-fit timings for cumulative dashboard pressure.`,largestSingleGain:best.gain||0,largestSingleStage:best.key||'',longTaskStage:longTaskStage?.key||''};
 }
 async function runDisplayPerformanceBenchmark(options={}){
+  if(!physicalBenchmarkReady())throw new Error('Performance testing requires the visible managed physical dashboard. Close Settings and Arrange on the display.');
   if(displayBenchmarkRunning)throw new Error('Display performance test is already running.');
   displayBenchmarkRunning=true;continuity.benchmarkStalls.length=0;
   const layout=(()=>{try{return LibreDisplayRuntime.getModule('layout');}catch{return null;}})(),root=document.documentElement,startedAt=new Date().toISOString(),initialClasses=DISPLAY_BENCHMARK_CLASSES.filter(name=>root.classList.contains(name)),wasActive=root.classList.contains('ld-performance-benchmark-active'),playingVideos=[...document.querySelectorAll('video')].filter(v=>!v.paused&&!v.ended),stageDuration=Math.max(800,Number(options.stageDurationMs)||3000),settleMs=Math.max(120,Number(options.settleMs)||280),warmupMs=Math.max(600,Number(options.warmupMs)||1200);
@@ -496,5 +507,5 @@ queueMicrotask(hydrateRuntimeHardware);
 observeFrontendLongTasks();
 observeLongAnimationFrames();
 startAnimationGovernor();
-LibreDisplayRuntime.exposeModule('performance',{hardwareTierFromModel,hydrateRuntimeHardware,frontendCapabilities,frontendPixelLoad,baseVisualPerformanceBudget,visualPerformanceBudget,animationPerformanceMode:currentAnimationPerformanceMode,animationModeProfile,animationPerformanceFrameMs,compositorMotionFrameMs,animationPerformanceSnapshot,frameContinuitySnapshot,recordFrameWork,recordRenderActivity,renderWorkTurn,reserveRenderWindow,browserGraphicsSnapshot,startAnimationGovernor,refreshAnimationPerformanceMode,effectiveVisualConfig,lightweightModeSummary,applyFrontendPerformanceClass,runExclusiveTask,startManagedInterval,stopManagedInterval,managedIntervalSnapshot,runWhenIdle,sampleDisplayFrameRate,displayBenchmarkStageCount,runDisplayPerformanceBenchmark,diagnoseDisplayBenchmark,frontendPerformanceSnapshot,animationWorkloadSnapshot,animationCostSnapshot,domWorkloadSnapshot,integrationObserverTelemetrySnapshot,weatherCanvasTelemetrySnapshot,clockRuntimeTelemetrySnapshot,observeFrontendLongTasks,recentLongTaskSnapshot,backgroundRuntimeTelemetrySnapshot,calendarRuntimeTelemetrySnapshot},{displayBenchmarkRunning:{configurable:true,get:()=>displayBenchmarkRunning}},{globals:false});
+LibreDisplayRuntime.exposeModule('performance',{hardwareTierFromModel,hydrateRuntimeHardware,serverHardwareSnapshot,physicalBenchmarkReady,frontendCapabilities,frontendPixelLoad,baseVisualPerformanceBudget,visualPerformanceBudget,animationPerformanceMode:currentAnimationPerformanceMode,animationModeProfile,animationPerformanceFrameMs,compositorMotionFrameMs,animationPerformanceSnapshot,frameContinuitySnapshot,recordFrameWork,recordRenderActivity,renderWorkTurn,reserveRenderWindow,browserGraphicsSnapshot,startAnimationGovernor,refreshAnimationPerformanceMode,effectiveVisualConfig,lightweightModeSummary,applyFrontendPerformanceClass,runExclusiveTask,startManagedInterval,stopManagedInterval,managedIntervalSnapshot,runWhenIdle,sampleDisplayFrameRate,displayBenchmarkStageCount,runDisplayPerformanceBenchmark,diagnoseDisplayBenchmark,frontendPerformanceSnapshot,animationWorkloadSnapshot,animationCostSnapshot,domWorkloadSnapshot,integrationObserverTelemetrySnapshot,weatherCanvasTelemetrySnapshot,clockRuntimeTelemetrySnapshot,observeFrontendLongTasks,recentLongTaskSnapshot,backgroundRuntimeTelemetrySnapshot,calendarRuntimeTelemetrySnapshot},{displayBenchmarkRunning:{configurable:true,get:()=>displayBenchmarkRunning}},{globals:false});
 }

@@ -1,5 +1,5 @@
 {
-const DASHBOARD_BUILD = '1.16.93';
+const DASHBOARD_BUILD = '1.16.94';
 const PAGE_PARAMS=new URLSearchParams(location.search);
 const ACTIVE_ENDPOINT=(String(PAGE_PARAMS.get('endpoint')||'main').toLowerCase().replace(/[^a-z0-9-]+/g,'-').replace(/^-+|-+$/g,'')||'main').slice(0,48);
 const CFG_KEY = 'libredisplay_cfg_'+ACTIVE_ENDPOINT;
@@ -14,6 +14,9 @@ let READ_ONLY_DISPLAY_MODE=PAGE_PARAMS.get('display')==='1';
 let LOCAL_CLIENT_MODE=false;
 let SESSION_ROLE='';
 let SESSION_USERNAME='';
+function localRenderingSession(){return LOCAL_CLIENT_MODE&&!REMOTE_SETTINGS_MODE&&!READ_ONLY_DISPLAY_MODE&&!LAYOUT_PREVIEW_MODE&&!NATIVE_OWNER_LIVE_CHILD&&(!window.top||window.top===window);}
+function physicalLaunchToken(){return new URLSearchParams(String(location.hash||'').slice(1)).get('ld-kiosk')||'';}
+function managedPhysicalDisplay(){return localRenderingSession()&&PAGE_PARAMS.get('kiosk')==='1'&&/^[A-Za-z0-9_-]{43}$/.test(physicalLaunchToken());}
 function serverPath(path){
   if(!path.startsWith('/'))return path;
   if(path.startsWith('/api/')||path.startsWith('/calendar-files/')||path.startsWith('/media')||path.startsWith('/proxy')||path.startsWith('/gphotos-page')||path.startsWith('/plugins/')){
@@ -23,7 +26,7 @@ function serverPath(path){
   }
   return path;
 }
-LibreDisplayRuntime.exposeModule("bootstrap", {serverPath}, {
+LibreDisplayRuntime.exposeModule("bootstrap", {serverPath,localRenderingSession,managedPhysicalDisplay,physicalLaunchToken}, {
   "DASHBOARD_BUILD": {configurable:true,get:()=>DASHBOARD_BUILD},
   "PAGE_PARAMS": {configurable:true,get:()=>PAGE_PARAMS},
   "ACTIVE_ENDPOINT": {configurable:true,get:()=>ACTIVE_ENDPOINT},
