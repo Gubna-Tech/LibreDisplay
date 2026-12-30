@@ -418,7 +418,7 @@ function layoutRenderVisualRect(root,cache){
 function captureLayoutRenderSnapshot(previewId=physicalLayoutPreviewId,revision=physicalLayoutPreviewRevision){
   const layout=LibreDisplayRuntime.getModule('layout'),defs=layout?.LAYOUT_BLOCK_DEFS||{},entities=[],parts=[],cache=new WeakMap();
   const addEntity=(el,key,label)=>{const r=layoutRenderMeasure(el,cache);if(r)entities.push({key,label,footprint:roundedLayoutRenderRect(r),visual:layoutRenderVisualRect(el,cache)});};
-  const addPart=(el,blockKey,partKey,index)=>{if(el.closest?.('.alert-loop-copy'))return;const r=layoutRenderMeasure(el,cache);if(r)parts.push({blockKey,partKey,index,footprint:roundedLayoutRenderRect(r)});};
+  const addPart=(el,blockKey,partKey,index)=>{if(el?.closest?.('.alert-loop-copy'))return;const r=layoutRenderMeasure(el,cache);if(r)parts.push({blockKey,partKey,index,footprint:roundedLayoutRenderRect(r)});};
   for(const [key,def] of Object.entries(defs)){addEntity(document.querySelector(def.selector),key,String(def.label||key).slice(0,80));}
   for(const el of document.querySelectorAll('.custom-block[data-block-id]')){
     const id=String(el.dataset.blockId||'').slice(0,120);if(!id)continue;
@@ -494,10 +494,12 @@ function applyKioskScene(scene){
     if(card)node.ldApplyScene?.(card);
   }
 }
+let heartbeatGeometryRetryAt=0;
 function heartbeatLayoutSnapshot(force,metrics,fit,retain=false){
   const key=JSON.stringify([Number(cfg?._savedAt)||0,metrics.layoutWidth,metrics.layoutHeight,metrics.dpr,metrics.fontName,physicalLayoutPreviewId,physicalLayoutPreviewRevision,fit?.values||{}]);
   if(!force&&heartbeatGeometryCache&&key===heartbeatGeometryKey&&(retain||Date.now()-heartbeatGeometryAt<120000)){heartbeatWork.geometryReuses++;if(retain)heartbeatWork.retainedGeometry=(heartbeatWork.retainedGeometry||0)+1;return heartbeatGeometryCache;}
-  const started=performance.now(),snapshot=captureLayoutRenderSnapshot(physicalLayoutPreviewId||'physical-live',physicalLayoutPreviewRevision);
+  if(!force&&Date.now()<heartbeatGeometryRetryAt)return undefined;
+  const started=performance.now();let snapshot;try{snapshot=captureLayoutRenderSnapshot(physicalLayoutPreviewId||'physical-live',physicalLayoutPreviewRevision);heartbeatGeometryRetryAt=0;}catch(error){heartbeatGeometryRetryAt=Date.now()+30000;throw error;}
   heartbeatWork.geometryCaptures++;if(force)heartbeatWork.explicitGeometryCaptures=(heartbeatWork.explicitGeometryCaptures||0)+1;heartbeatWork.lastGeometryMs=+(performance.now()-started).toFixed(1);heartbeatWork.maxGeometryMs=Math.max(heartbeatWork.maxGeometryMs,heartbeatWork.lastGeometryMs);
   heartbeatGeometryCache=snapshot;heartbeatGeometryAt=Date.now();heartbeatGeometryKey=key;return snapshot;
 }

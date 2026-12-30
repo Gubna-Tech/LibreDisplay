@@ -290,12 +290,23 @@ function runWhenIdle(task,timeout=1200){
   if(typeof requestIdleCallback==='function')return requestIdleCallback(()=>task(),{timeout:Math.max(100,Number(timeout)||1200)});
   return setTimeout(task,16);
 }
-let animationWorkloadCache={sampledAt:0,totalAnimations:0,birds:0,dog:0,weather:0,deadhead:0,other:0,weatherNodes:0,playingVideos:0,singleTimelineActors:0,nestedActorAnimations:0,promotedBirdWingParts:0,actorLayerPolicy:'consolidated-subparts'};
+let animationWorkloadCache={sampledAt:0};
+function structuralAnimationWorkload(now){
+  const started=performance.now(),out={sampledAt:Math.round(now),samplingMode:'structural',totalAnimations:null,birds:null,dog:null,weather:null,deadhead:null,other:null,nestedActorAnimations:null,promotedBirdWingParts:null,weatherNodes:0,birdActorCount:0,companionActorCount:0,playingVideos:0,singleTimelineActors:0,actorLayerPolicy:'consolidated-subparts'};
+  try{
+    out.weatherNodes=document.querySelectorAll('#weather-effects-overlay *').length;
+    out.birdActorCount=document.querySelectorAll('#weather-effects-overlay :is(.weather-fx-bird,.weather-fx-owl)').length;
+    out.companionActorCount=document.querySelectorAll('#weather-effects-overlay .weather-fx-dog-v2').length;
+    out.singleTimelineActors=document.querySelectorAll('.weather-fx-pi-single-motion,.dog-pi-single-motion').length;
+    out.playingVideos=[...document.querySelectorAll('video')].filter(v=>!v.paused&&!v.ended&&v.readyState>=2).length;
+  }catch{}
+  recordFrameWork('animation-workload-structure',started);return out;
+}
 function animationWorkloadSnapshot(force=false){
   const now=Number(performance?.now?.())||Date.now();
-  const ttl=frontendCapabilities().piClass?15000:3000;if(!force&&animationWorkloadCache.sampledAt>0&&now-animationWorkloadCache.sampledAt<ttl)return animationWorkloadCache;
+  const ttl=frontendCapabilities().piClass?15000:3000;if(!force){if(animationWorkloadCache.sampledAt>0&&now-animationWorkloadCache.sampledAt<ttl)return animationWorkloadCache;animationWorkloadCache=structuralAnimationWorkload(now);return animationWorkloadCache;}
   const workloadStarted=performance.now();
-  const out={sampledAt:Math.round(now),totalAnimations:0,birds:0,dog:0,weather:0,deadhead:0,other:0,weatherNodes:0,playingVideos:0,singleTimelineActors:0,nestedActorAnimations:0,promotedBirdWingParts:0,actorLayerPolicy:'consolidated-subparts'};
+  const out={sampledAt:Math.round(now),samplingMode:'exact',totalAnimations:0,birds:0,dog:0,weather:0,deadhead:0,other:0,weatherNodes:0,playingVideos:0,singleTimelineActors:0,nestedActorAnimations:0,promotedBirdWingParts:0,actorLayerPolicy:'consolidated-subparts'};
   try{
     const animations=typeof document.getAnimations==='function'?document.getAnimations():[];
     for(const animation of animations){
@@ -316,7 +327,7 @@ function animationWorkloadSnapshot(force=false){
     for(const el of document.querySelectorAll('.weather-fx-pi-single-motion :is(.weather-fx-bird-wing-far,.weather-fx-bird-wing-near,.weather-fx-bird-vector-wing-far,.weather-fx-bird-vector-wing-near)'))if(getComputedStyle(el).willChange.includes('transform'))out.promotedBirdWingParts++;
     out.playingVideos=[...document.querySelectorAll('video')].filter(v=>!v.paused&&!v.ended&&v.readyState>=2).length;
   }catch{}
-  animationWorkloadCache=out;recordFrameWork('animation-workload-scan',workloadStarted);return out;
+  recordFrameWork('animation-workload-scan',workloadStarted);return out;
 }
 function animationCostSnapshot(){
   const out={running:0,uniqueTargets:0,forecast:0,currentWeather:0,overlay:0,wildlife:0,dog:0,custom:0,deadhead:0,other:0,filterTargets:0,backdropFilterTargets:0,textShadowTargets:0,boxShadowTargets:0};

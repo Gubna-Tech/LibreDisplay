@@ -4765,7 +4765,7 @@ html.ld-pi4-device .at-scene::after{top:auto;bottom:0;height:32%;background:line
 html.ld-pi4-device .at-frame:not(.at-warning) .at-scene::before{height:16%;background:linear-gradient(#02132c42,transparent)}
 html.ld-pi4-device .at-frame:not(.at-warning) .at-scene::after{height:19%;background:linear-gradient(transparent,#02132c38)}
 
-html.ld-pi4-device .bg-layer:is(.ld-bg-prewarming,.ld-bg-prewarmed,.ld-bg-transitioning,.ld-bg-outgoing-fade){will-change:opacity!important}
+html.ld-pi4-device .bg-layer:is(.ld-bg-prewarming,.ld-bg-prewarmed,.ld-bg-transitioning,.ld-bg-outgoing-fade),html.ld-pi4-device .bg-layer.show[data-media-kind="image"]:not(.ld-bg-prepared){will-change:opacity!important}
 
 #alert-zone .alert-card{grid-template-columns:clamp(30px,5%,64px) minmax(0,1fr);grid-auto-rows:max-content;overflow:hidden!important;box-sizing:border-box}
 #alert-zone .alert-content{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:0;min-height:0;height:auto;width:100%;box-sizing:border-box;overflow-wrap:anywhere}

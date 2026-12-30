@@ -301,6 +301,7 @@ async function loadSessionInfo(){
     bootstrapApi.READ_ONLY_DISPLAY_MODE=!!data?.display;
     bootstrapApi.LOCAL_CLIENT_MODE=!!data?.local;
     LibreDisplayRuntime.getModule('performance').refreshAnimationPerformanceMode();
+    LibreDisplayRuntime.getModule('weatherEffects')?.syncWeatherOverlayHealthSchedule?.();
     bootstrapApi.SESSION_ROLE=String(data?.role||'');bootstrapApi.SESSION_USERNAME=String(data?.username||'');
     document.documentElement.classList.toggle('read-only-display',bootstrapApi.READ_ONLY_DISPLAY_MODE);
     document.documentElement.classList.toggle('role-owner',bootstrapApi.SESSION_ROLE==='owner');
