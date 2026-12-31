@@ -409,7 +409,7 @@ function createAtmosphere(){
     const settled=Number.isFinite(temp)&&temp<=2&&(Number(current?.snow_depth)>0||Number(current?.snowfall)>0&&freezing);
     return {temp,freezing,settled};
   }
-  const motionClasses=new Set(['at-drift','at-traverse','at-ripple','at-twinkle','at-bob','at-flutter','at-beam','at-dust','at-drop','at-rings','at-thermal','at-arc','at-radiance','at-sweep','at-tumble','at-scud','at-spray','at-slant','at-bounce','at-lift','at-surf','at-bend','at-heave']);
+  const motionClasses=new Set(['at-drift','at-traverse','at-ripple','at-twinkle','at-bob','at-flutter','at-beam','at-dust','at-drop','at-rings','at-thermal','at-arc','at-radiance','at-sweep','at-tumble','at-scud','at-spray','at-slant','at-bounce','at-lift','at-surf','at-bend','at-heave','fe-burst','fe-hand','fe-spin','fe-flag','fe-bob','fe-wing','fe-flame','fe-float','fe-nod','fe-pulse','fe-steam','fe-lift','fe-train','fe-fly','fe-turn','fe-beam','fe-canal','fe-sail','fe-current']);
   const atlasCache=new Map(),spriteCache=new Map();let spriteCacheBytes=0;
   const atlasStats={builds:0,reuses:0,fallbacks:0,actors:0,images:0,vectorNodes:0,sourceNodes:0,lastBuildMs:0,lastError:''};
   const vectorNS='http://www.w3.org/2000/svg';
@@ -473,12 +473,14 @@ function createAtmosphere(){
     const children=branch(svg);
     return {children,actors,images,nodes,cls:svg.getAttribute('class'),viewBox:Array.from(['x','y','width','height'],k=>svg.viewBox.baseVal[k])};
   }
-  function atlasPlan(scene){
-    const key=scene.innerHTML,old=atlasCache.get(key);
-    if(old){atlasCache.delete(key);atlasCache.set(key,old);atlasStats.reuses++;return old;}
+  const illustrationLayers=(scene,festival=false)=>Array.from(scene.querySelectorAll(':scope > svg')).filter(node=>!festival||/^fe-(?:sky|ground|trim)$/.test(node.getAttribute('class')||''));
+  const festivalStats={builds:0,fallbacks:0,reuses:0,lastError:''};
+  function atlasPlan(scene,festival=false){
+    const key=(festival?'festival:':'')+scene.innerHTML,old=atlasCache.get(key);
+    if(old){atlasCache.delete(key);atlasCache.set(key,old);(festival?festivalStats:atlasStats).reuses++;return old;}
     const serializer=new XMLSerializer(),defNodes=new Map();
     for(const d of scene.querySelectorAll('defs'))for(const node of d.children){if(node.id)defNodes.set(node.id,serializer.serializeToString(node));}
-    const defs=[...defNodes.values()].join(''),layers=Array.from(scene.querySelectorAll(':scope > svg')).map(svg=>motionPlan(svg,defs));
+    const defs=[...defNodes.values()].join(''),layers=illustrationLayers(scene,festival).map(svg=>motionPlan(svg,defs));
     const plan={layers,actors:layers.reduce((n,l)=>n+l.actors,0),images:layers.reduce((n,l)=>n+l.images,0),nodes:layers.reduce((n,l)=>n+l.nodes,0)};
     if(!layers.length||plan.actors>96||plan.images>120)throw new Error('Illustration exceeds compositor layer budget');
     atlasCache.set(key,plan);while(atlasCache.size>4)atlasCache.delete(atlasCache.keys().next().value);
@@ -565,7 +567,7 @@ function createAtmosphere(){
     if(cached){nativeTextureCache.delete(cacheKey);nativeTextureCache.set(cacheKey,cached);atlasStats.rasterCacheHits=(atlasStats.rasterCacheHits||0)+1;return valid()?{url:URL.createObjectURL(cached.texture.blob),crop:cached.texture.crop}:null;}
     if(texturePending)return null;
     if(!await textureWorkTurn('atmosphere-texture-decode',valid))return null;textureActivity('atmosphere-texture-decode','start');
-    const source=document.createElement('img');source.decoding='async';source.src=rasterSourceAtSize(sprite,size.w,size.h);await source.decode();textureActivity('atmosphere-texture-decode','end');
+    const source=document.createElement('img');source.decoding='async';try{source.src=rasterSourceAtSize(sprite,size.w,size.h);await source.decode();}finally{textureActivity('atmosphere-texture-decode','end');}
     await rasterIdle();if(!valid())return null;
     let texture=null;
     try{if(!await textureWorkTurn('atmosphere-texture-encode',valid))return null;textureActivity('atmosphere-texture-encode','start');texture=await workerTextureBlob(source,size,valid);}catch(_e){atlasStats.workerFailures=(atlasStats.workerFailures||0)+1;}finally{textureActivity('atmosphere-texture-encode','end');}
@@ -584,8 +586,13 @@ function createAtmosphere(){
     nativeTextureCachePut(cacheKey,texture);return {url:URL.createObjectURL(texture.blob),crop:texture.crop};
   }
   function matrixScale(matrix){const [a,b,c,d]=matrix,aa=a*a+b*b,bb=c*c+d*d,ab=a*c+b*d;return Math.sqrt(Math.max(0,(aa+bb+Math.sqrt((aa-bb)**2+4*ab*ab))/2));}
-  function nativeRasterController(frame,scene,layers){
-    const allowLocal=scene.classList.contains('at-scene-fog')||scene.classList.contains('at-scene-visibility');
+  let textureQueue=Promise.resolve();
+  function queuedRasterTexture(sprite,size,valid,allowLocal){
+    const job=textureQueue.then(()=>valid()?makeRasterTexture(sprite,size,valid,allowLocal):null);
+    textureQueue=job.catch(()=>{});return job;
+  }
+  function nativeRasterController(frame,scene,layers,festival=false){
+    const allowLocal=!festival&&(scene.classList.contains('at-scene-fog')||scene.classList.contains('at-scene-visibility'));
     if(!allowLocal&&(textureWorkerUnavailable||typeof Worker!=='function'||typeof OffscreenCanvas!=='function'||typeof createImageBitmap!=='function'))return null;
     let generation=0,disposed=false,key='',urls=[],active=[],timer=0;
     const reset=()=>{for(const row of active){restoreTrimmedActor(row.bound);if(row.bitmap.isConnected)row.bitmap.replaceWith(row.source);}active=[];for(const url of urls)URL.revokeObjectURL(url);urls=[];frame.dataset.atlasRasterImages='0';frame.dataset.atlasRasterPixels='0';frame.dataset.atlasTrimmedPixels='0';};
@@ -603,7 +610,7 @@ function createAtmosphere(){
           const cacheKey=row.sprite.url+'|'+size.w+'x'+size.h;let texture=cache.get(cacheKey);
           if(!texture){
             if(pixels+size.pixels>12*1024*1024)continue;
-            try{await rasterIdle();if(!valid())return;texture=await makeRasterTexture(row.sprite,size,valid,allowLocal);if(!texture)continue;if(!valid()){URL.revokeObjectURL(texture.url);return;}urls.push(texture.url);cache.set(cacheKey,texture);pixels+=size.pixels;}catch(_e){atlasStats.rasterFailures=(atlasStats.rasterFailures||0)+1;continue;}
+            try{await rasterIdle();if(!valid())return;texture=await queuedRasterTexture(row.sprite,size,valid,allowLocal);if(!texture)continue;if(!valid()){URL.revokeObjectURL(texture.url);return;}urls.push(texture.url);cache.set(cacheKey,texture);pixels+=size.pixels;}catch(_e){atlasStats.rasterFailures=(atlasStats.rasterFailures||0)+1;continue;}
           }
           try{
             const bitmap=row.source.cloneNode(false);rasterTextureLayout(bitmap,texture.crop,size);bitmap.src=texture.url;await bitmap.decode();
@@ -619,10 +626,10 @@ function createAtmosphere(){
     document.addEventListener('visibilitychange',visibility);
     return {refresh,dispose(){disposed=true;generation++;clearTimeout(timer);document.removeEventListener('visibilitychange',visibility);reset();}};
   }
-  function atlasLayer(plan,images,actors){
+  function atlasLayer(plan,images,actors,festival=false){
     const layer=document.createElement('span'),space=document.createElement('span');
     layer.className=plan.cls+' at-raster-layer';space.className='at-raster-space';layer.appendChild(space);
-    const [vx,vy,vw,vh]=plan.viewBox,rasters=[];
+    const [vx,vy,vw,vh]=plan.viewBox,rasters=[];if(festival)layer.style.aspectRatio=vw+' / '+vh;
     let fitKey='',renderScale=0;const fit=()=>{
       const style=getComputedStyle(layer),w=parseFloat(style.width)||layer.clientWidth,h=parseFloat(style.height)||layer.clientHeight,key=w+'x'+h;if(!w||!h||key===fitKey)return;fitKey=key;
       const k=Math.min(w/vw,h/vh),x=(w-vw*k)/2-vx*k,y=(h-vh*k)/2-vy*k;
@@ -633,7 +640,7 @@ function createAtmosphere(){
         if(item.kind==='image'){
           const image=document.createElement('img');image.className='at-raster-image';image.alt='';image.draggable=false;image.decoding='async';
           Object.assign(image.style,{left:item.x+'px',top:item.y+'px',width:item.w+'px',height:item.h+'px'});
-          image.src=item.url;images.push(image);parent.appendChild(image);if(rasterSafe)rasters.push({source:image,sprite:item,scale});continue;
+          if(festival)image._ldSpriteUrl=item.url;else image.src=item.url;images.push(image);parent.appendChild(image);if(rasterSafe)rasters.push({source:image,sprite:item,scale});continue;
         }
         const wrapper=document.createElement('span');wrapper.className='at-raster-group';
         if(item.opacity!=='')wrapper.style.opacity=item.opacity;
@@ -641,7 +648,13 @@ function createAtmosphere(){
         parent.appendChild(wrapper);
         if(item.cls){
           const actor=document.createElement('span');actor.className=item.cls+' at-motion-actor';actor.style.cssText=item.style;
-          wrapper.appendChild(actor);actors.push(actor);const translating=/^at-(?:drift|traverse|scud|ripple|heave|twinkle)$/.test(item.cls);append(actor,item.children,scale*matrixScale(item.matrix),rasterSafe&&translating);
+          wrapper.appendChild(actor);actors.push(actor);const translating=/^at-(?:drift|traverse|scud|ripple|heave|twinkle)$/.test(item.cls),magnification=festival?({'fe-burst':1.18,'fe-steam':1.65,'fe-lift':1.1,'fe-flame':1.04,'fe-flag':1.04,'fe-wing':1.01}[item.cls]||1):1;append(actor,item.children,scale*matrixScale(item.matrix)*magnification,rasterSafe&&(translating||festival));
+          if(festival){
+            const pivotY=item.cls==='fe-turn'?79:0;actor.style.transformOrigin='0 '+pivotY+'px';
+            if(item.children.length===1&&item.children[0].kind==='image'){
+              const sprite=item.children[0];Object.assign(actor.style,{left:sprite.x+'px',top:sprite.y+'px',width:sprite.w+'px',height:sprite.h+'px',transformOrigin:(-sprite.x)+'px '+(pivotY-sprite.y)+'px'});Object.assign(actor.firstElementChild.style,{left:'0px',top:'0px'});
+            }
+          }
           if(translating&&item.children.length===1&&item.children[0].kind==='image'){
             const sprite=item.children[0];actor.classList.add('at-bounded-motion');Object.assign(actor.style,{left:sprite.x+'px',top:sprite.y+'px',width:sprite.w+'px',height:sprite.h+'px'});const image=actor.firstElementChild;if(image)Object.assign(image.style,{left:'0px',top:'0px'});
           }
@@ -651,39 +664,57 @@ function createAtmosphere(){
     append(space,plan.children);
     return {layer,fit,rasters,renderScale:()=>renderScale};
   }
-  async function compositeIllustration(frame,host){
+  async function compositeIllustration(frame,host,festival=false){
     if(!frame?.isConnected||!host.contains(frame)||frame.dataset.atlasState)return false;
-    const scene=frame.querySelector('.at-scene');
+    const scene=festival?frame:frame.querySelector('.at-scene');
     if(!scene||typeof DOMMatrix!=='function'||typeof XMLSerializer!=='function'||typeof ResizeObserver!=='function')return false;
     if(host.classList.contains('weather-fx-static')||host.classList.contains('weather-fx-pi-static')||document.hidden)return false;
     frame.dataset.atlasState='loading';
-    const start=performance.now();
+    const start=performance.now(),stats=festival?festivalStats:atlasStats,valid=()=>frame.isConnected&&host.contains(frame)&&!document.hidden,prefix=festival?'festival':'atmosphere';
     let observer=null,raster=null;const swaps=[];
     try{
-      const plan=atlasPlan(scene),images=[],actors=[],layers=plan.layers.map(layer=>atlasLayer(layer,images,actors));
-      await Promise.all(images.map(img=>img.decode()));
-      if(!frame.isConnected||!host.contains(frame))return false;
-      if(!await textureWorkTurn('atmosphere-scene-commit',()=>frame.isConnected&&host.contains(frame)))return false;
-      textureActivity('atmosphere-scene-commit','commit');
-      const sourceActors=Array.from(scene.querySelectorAll('g')).filter(actorClass),times=sourceActors.map(node=>node.getAnimations?.()[0]?.currentTime);
-      const originals=Array.from(scene.querySelectorAll(':scope > svg'));
+      if(festival&&!await textureWorkTurn('festival-scene-plan',valid)){delete frame.dataset.atlasState;return false;}
+      const plan=atlasPlan(scene,festival),images=[],actors=[],layers=plan.layers.map(layer=>atlasLayer(layer,images,actors,festival));
+      if(festival){for(let i=0;i<images.length;i+=4){if(!valid()){delete frame.dataset.atlasState;return false;}await Promise.all(images.slice(i,i+4).map(img=>{img.src=img._ldSpriteUrl;delete img._ldSpriteUrl;return img.decode();}));if(i+4<images.length)await rasterIdle();}}
+      else await Promise.all(images.map(img=>img.decode()));
+      if(!valid()){delete frame.dataset.atlasState;return false;}
+      if(!await textureWorkTurn(prefix+'-scene-commit',valid)||!valid()){delete frame.dataset.atlasState;return false;}
+      textureActivity(prefix+'-scene-commit','commit');
+      const originals=illustrationLayers(scene,festival);
+      const sourceActors=originals.flatMap(node=>Array.from(node.querySelectorAll('g')).filter(actorClass)),times=sourceActors.map(node=>node.getAnimations?.()[0]?.currentTime);
       if(originals.length!==layers.length||sourceActors.length!==actors.length)throw new Error('Illustration changed during preparation');
       for(let i=0;i<layers.length;i++){originals[i].replaceWith(layers[i].layer);swaps.push([originals[i],layers[i].layer]);}
       for(const l of layers)l.fit();
-      const animations=actors.map(actor=>actor.getAnimations?.()[0]);for(let i=0;i<animations.length;i++){if(animations[i]&&Number.isFinite(times[i]))animations[i].currentTime=times[i];}
-      raster=nativeRasterController(frame,scene,layers);observer=new ResizeObserver(()=>{if(!frame.isConnected){observer.disconnect();raster?.dispose();return;}for(const l of layers)l.fit();raster?.refresh();});
+      const animations=actors.map(actor=>actor.getAnimations?.()[0]);for(let i=0;i<animations.length;i++){if(animations[i]&&Number.isFinite(times[i]))animations[i].currentTime=times[i];if(festival&&animations[i])actors[i].classList.add('fe-motion-active');}
+      raster=nativeRasterController(frame,scene,layers,festival);observer=new ResizeObserver(()=>{if(!frame.isConnected){observer.disconnect();raster?.dispose();return;}for(const l of layers)l.fit();raster?.refresh();});
       observer.observe(frame);raster?.refresh();
       frame._ldAtlasDispose=()=>{observer.disconnect();raster?.dispose();};
-      frame.dataset.atlasState='ready';frame.dataset.atlasActors=String(plan.actors);frame.dataset.atlasImages=String(plan.images);
-      atlasStats.builds++;atlasStats.actors=plan.actors;atlasStats.images=plan.images;atlasStats.sourceNodes=plan.nodes;atlasStats.vectorNodes=frame.querySelectorAll('*').length;atlasStats.lastBuildMs=+(performance.now()-start).toFixed(1);atlasStats.lastError='';
+      frame.dataset.atlasState='ready';frame.dataset.atlasActors=String(plan.actors);frame.dataset.atlasImages=String(plan.images);frame.dataset.atlasSourceNodes=String(plan.nodes);
+      stats.builds++;stats.actors=plan.actors;stats.images=plan.images;stats.sourceNodes=plan.nodes;stats.vectorNodes=frame.querySelectorAll('*').length;stats.lastBuildMs=+(performance.now()-start).toFixed(1);stats.lastError='';
       return true;
     }catch(error){
-      observer?.disconnect();raster?.dispose();for(const [original,layer] of swaps)if(layer.isConnected)layer.replaceWith(original);frame.dataset.atlasState='fallback';atlasStats.fallbacks++;atlasStats.lastError=String(error?.message||error).slice(0,120);return false;
+      observer?.disconnect();raster?.dispose();for(const [original,layer] of swaps)if(layer.isConnected)layer.replaceWith(original);frame.dataset.atlasState='fallback';stats.fallbacks++;stats.lastError=String(error?.message||error).slice(0,120);return false;
     }
   }
   function illustrationTelemetry(){
     const frame=document.querySelector('#weather-effects-overlay .at-frame');
     return {...atlasStats,state:frame?.dataset?.atlasState||'vector',cacheEntries:atlasCache.size,spriteCacheEntries:spriteCache.size,spriteCacheBytes,spriteReuses:atlasStats.spriteReuses||0,nativeTextureEntries:nativeTextureCache.size,nativeTextureBytes,activeActors:Number(frame?.dataset?.atlasActors||0),activeImages:Number(frame?.dataset?.atlasImages||0),activeRasterImages:Number(frame?.dataset?.atlasRasterImages||0),activeRasterPixels:Number(frame?.dataset?.atlasRasterPixels||0),activeTrimmedPixels:Number(frame?.dataset?.atlasTrimmedPixels||0)};
+  }
+  function scheduleFestivalCompositors(host){
+    if(document.hidden||!LibreDisplayRuntime.getModule('performance')?.frontendCapabilities?.()?.pi4Class)return;
+    for(const frame of host.querySelectorAll('.holiday-art .festival'))if(!frame.dataset.atlasState&&!frame._ldAtlasQueued){
+      frame._ldAtlasQueued=true;requestAnimationFrame(()=>{frame._ldAtlasQueued=false;if(frame.isConnected)void compositeIllustration(frame,host,true);});
+    }
+  }
+  function disposeFestivalCompositors(host,retained=new Set()){
+    for(const overlay of host.querySelectorAll('.holiday-overlay'))if(!retained.has(overlay))for(const frame of overlay.querySelectorAll('.festival'))frame._ldAtlasDispose?.();
+  }
+  function festivalTelemetry(){
+    const host=document.getElementById('weather-effects-overlay');
+    return {...festivalStats,scenes:Array.from(host?.querySelectorAll('.holiday-overlay')||[]).map(overlay=>{
+      const frame=overlay.querySelector('.festival'),d=frame?.dataset||{};
+      return {key:overlay.dataset.holiday||'',state:d.atlasState||(frame?'vector':'original'),actors:Number(d.atlasActors||0),images:Number(d.atlasImages||0),sourceNodes:Number(d.atlasSourceNodes||0),rasterImages:Number(d.atlasRasterImages||0),rasterPixels:Number(d.atlasRasterPixels||0)};
+    }),hazard:!!host?.querySelector('.weather-fx-hazard,.at-frame.at-warning')};
   }
   function scheduleCompositedIllustration(frame,host){
     const caps=LibreDisplayRuntime.getModule('performance')?.frontendCapabilities?.();
@@ -827,6 +858,6 @@ function createCrystalLayer(particles,w,h){
   }catch(_e){for(const a of actors)try{a.animation.cancel();}catch(_e){}return null;}
   return {layer,actors};
 }
-  return {flightPaths,flightRoute,art,sunlight,twilight,weatherWindKmh,weatherSurface,appendIllustration,illustrationTelemetry,compositeIllustration,crystalMotionFrames,createCrystalLayer,fogBankTexture,fogHorizonTexture,fogHorizonPixels,retainMatchingWildlife};
+  return {flightPaths,flightRoute,art,sunlight,twilight,weatherWindKmh,weatherSurface,appendIllustration,illustrationTelemetry,compositeIllustration,scheduleFestivalCompositors,disposeFestivalCompositors,festivalTelemetry,crystalMotionFrames,createCrystalLayer,fogBankTexture,fogHorizonTexture,fogHorizonPixels,retainMatchingWildlife};
 }
 LibreDisplayRuntime.exposeModule('atmosphere',createAtmosphere(),{},{globals:false});

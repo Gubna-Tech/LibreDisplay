@@ -4362,7 +4362,7 @@ body.remote-layout-live-edit #remote-layout-preview-title{overflow:hidden}
   body.remote-layout-live-edit #layout-toolbar{top:70px}
 }
 .festival{position:absolute;display:block;inset:0;overflow:hidden;pointer-events:none;background:linear-gradient(color-mix(in srgb,var(--fe-tint) var(--holiday-sky-tint,17%),transparent),transparent 35%,transparent 56%,color-mix(in srgb,var(--fe-tint) var(--holiday-ground-tint,24%),transparent))}
-.festival svg{position:absolute;display:block;overflow:visible;height:auto}
+.festival :is(svg,.at-raster-layer){position:absolute;display:block;overflow:visible;height:auto}
 .festival :is(.fe-ground,.fe-trim,.fe-sky){width:100%;left:0;top:0}
 .festival .fe-ground{bottom:-1px;top:auto}
 .festival g[class^="fe-"]{transform-box:view-box;transform-origin:0 0}
@@ -4384,7 +4384,7 @@ body.remote-layout-live-edit #remote-layout-preview-title{overflow:hidden}
 .fe-lift{animation:feLift 7s ease-in-out alternate infinite}
 .fe-train{animation:feTrain 29s linear infinite}
 .fe-fly{animation:feFly 28s linear infinite}
-.festival g.fe-turn{animation:feTurn 5s ease-in-out infinite;transform-origin:0 79px}
+.festival :is(g,.at-motion-actor).fe-turn{animation:feTurn 5s ease-in-out infinite;transform-origin:0 79px}
 @keyframes feFall{0%{transform:translate(0,0) rotate(0)}50%{transform:translate(2vw,56vh) rotate(160deg)}100%{transform:translate(-2vw,112vh) rotate(360deg)}}
 @keyframes feBurst{0%,12%{opacity:0;transform:scale(.03)}15%{opacity:1}36%{opacity:.95;transform:translateY(2px) scale(.94)}65%,100%{opacity:0;transform:translateY(42px) scale(1.18)}}
 @keyframes feSpin{to{transform:rotate(360deg)}}
@@ -4781,3 +4781,8 @@ html.ld-pi4-device .bg-layer:is(.ld-bg-prewarming,.ld-bg-prewarmed,.ld-bg-transi
 #alert-zone :is(.alert-title,.alert-expiry){flex-shrink:1}
 
 #alert-zone .alert-viewport.alert-looping.alert-native-loop{overflow:hidden;scroll-behavior:auto;overflow-anchor:none}
+
+.festival .at-motion-actor{will-change:auto;backface-visibility:visible}
+.festival .fe-motion-active{will-change:transform,opacity}
+html.ld-bench-no-holiday #weather-effects-overlay .holiday-overlay,html.ld-bench-no-hazard #weather-effects-overlay :is(.weather-fx-hazard,.at-frame.at-warning){visibility:hidden!important}
+html.ld-bench-no-holiday #weather-effects-overlay :is(.holiday-overlay,.holiday-overlay *),html.ld-bench-no-holiday #weather-effects-overlay :is(.holiday-overlay,.holiday-overlay *)::before,html.ld-bench-no-holiday #weather-effects-overlay :is(.holiday-overlay,.holiday-overlay *)::after,html.ld-bench-no-hazard #weather-effects-overlay :is(.weather-fx-hazard,.at-frame.at-warning,.weather-fx-hazard *,.at-frame.at-warning *),html.ld-bench-no-hazard #weather-effects-overlay :is(.weather-fx-hazard,.at-frame.at-warning,.weather-fx-hazard *,.at-frame.at-warning *)::before,html.ld-bench-no-hazard #weather-effects-overlay :is(.weather-fx-hazard,.at-frame.at-warning,.weather-fx-hazard *,.at-frame.at-warning *)::after{animation-play-state:paused!important}

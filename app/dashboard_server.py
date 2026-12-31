@@ -3104,6 +3104,7 @@ def normalize_frontend_performance(value):
     workload = value.get("animationWorkload") if isinstance(value.get("animationWorkload"), dict) else {}
     graphics = value.get("graphics") if isinstance(value.get("graphics"), dict) else {}
     atmosphere = value.get("atmosphereRenderer") if isinstance(value.get("atmosphereRenderer"), dict) else {}
+    festival = value.get("festivalRenderer") if isinstance(value.get("festivalRenderer"), dict) else {}
     weather_canvas = value.get("weatherCanvas") if isinstance(value.get("weatherCanvas"), dict) else {}
     sparse_crystals = weather_canvas.get("sparseCrystals") if isinstance(weather_canvas.get("sparseCrystals"), dict) else {}
     long_tasks = value.get("longTasks") if isinstance(value.get("longTasks"), dict) else {}
@@ -3273,6 +3274,22 @@ def normalize_frontend_performance(value):
                 "fullCanvas": bool(sparse_crystals.get("fullCanvas")),
             } if sparse_crystals else {},
         } if weather_canvas else {},
+        "festivalRenderer": {
+            "builds": bounded_int(festival.get("builds"), 0, 10**9),
+            "fallbacks": bounded_int(festival.get("fallbacks"), 0, 10**9),
+            "reuses": bounded_int(festival.get("reuses"), 0, 10**9),
+            "lastError": str(festival.get("lastError") or "")[:120],
+            "hazard": bool(festival.get("hazard")),
+            "scenes": [{
+                "key": str(row.get("key") or "")[:40],
+                "state": str(row.get("state") or "")[:24],
+                "actors": bounded_int(row.get("actors"), 0, 1000),
+                "images": bounded_int(row.get("images"), 0, 1000),
+                "sourceNodes": bounded_int(row.get("sourceNodes"), 0, 100000),
+                "rasterImages": bounded_int(row.get("rasterImages"), 0, 1000),
+                "rasterPixels": bounded_int(row.get("rasterPixels"), 0, 12*1024*1024),
+            } for row in (festival.get("scenes") if isinstance(festival.get("scenes"), list) else [])[:16] if isinstance(row, dict)],
+        } if festival else {},
         "atmosphereRenderer": {
             "state": str(atmosphere.get("state") or "")[:24],
             "builds": bounded_int(atmosphere.get("builds"), 0, 10**9),
@@ -3485,6 +3502,7 @@ def normalize_display_performance_benchmark(value):
             "ceilingFps": bounded_float(result.get("ceilingFps"), 0, 240, 1),
             "stages": stages,
             "atmosphereRenderer": normalize_frontend_performance({"atmosphereRenderer":result.get("atmosphereRenderer")}).get("atmosphereRenderer",{}),
+            "festivalRenderer": normalize_frontend_performance({"festivalRenderer":result.get("festivalRenderer")}).get("festivalRenderer",{}),
             "weatherCanvas": normalize_frontend_performance({"weatherCanvas":result.get("weatherCanvas")}).get("weatherCanvas",{}),
             "diagnosis": {
                 "kind": str(diagnosis.get("kind") or "")[:40],
