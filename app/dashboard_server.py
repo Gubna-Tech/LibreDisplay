@@ -3096,6 +3096,24 @@ def normalize_frontend_performance(value):
         except (TypeError, ValueError, OverflowError):
             return low
 
+    def normalize_illustration_gpu(value):
+        if not isinstance(value, dict) or not value:
+            return {}
+        comparison = value.get("comparison") if isinstance(value.get("comparison"), dict) else {}
+        return {
+            "renderer": str(value.get("renderer") or "")[:24],
+            "selection": str(value.get("selection") or "")[:24],
+            **{key: bounded_int(value.get(key), 0, limit) for key, limit in (
+                ("canvasPixels", 9*1024*1024), ("texturePixels", 12*1024*1024),
+                ("textures", 120), ("draws", 1000))},
+            "comparison": {
+                "webglFps": bounded_float(comparison.get("webglFps"), 0, 240, 1),
+                "vectorFps": bounded_float(comparison.get("vectorFps"), 0, 240, 1),
+                "webglStalls": bounded_int(comparison.get("webglStalls"), 0, 10000),
+                "vectorStalls": bounded_int(comparison.get("vectorStalls"), 0, 10000),
+            } if comparison else {},
+        }
+
     tier = str(value.get("tier") or "").strip().lower()
     if tier not in {"standard", "constrained", "pi3", "pi4", "pi5", "pi-constrained"}:
         tier = "constrained" if bool(value.get("constrained")) else "standard"
@@ -3283,6 +3301,7 @@ def normalize_frontend_performance(value):
             "scenes": [{
                 "key": str(row.get("key") or "")[:40],
                 "state": str(row.get("state") or "")[:24],
+                "gpu": normalize_illustration_gpu(row.get("gpu")),
                 "actors": bounded_int(row.get("actors"), 0, 1000),
                 "images": bounded_int(row.get("images"), 0, 1000),
                 "sourceNodes": bounded_int(row.get("sourceNodes"), 0, 100000),
@@ -3291,6 +3310,7 @@ def normalize_frontend_performance(value):
             } for row in (festival.get("scenes") if isinstance(festival.get("scenes"), list) else [])[:16] if isinstance(row, dict)],
         } if festival else {},
         "atmosphereRenderer": {
+            "gpu": normalize_illustration_gpu(atmosphere.get("gpu")),
             "state": str(atmosphere.get("state") or "")[:24],
             "builds": bounded_int(atmosphere.get("builds"), 0, 10**9),
             "reuses": bounded_int(atmosphere.get("reuses"), 0, 10**9),
@@ -3455,14 +3475,14 @@ def normalize_display_performance_benchmark(value):
         "finishedAt": str(value.get("finishedAt") or "")[:48],
         "stageKey": str(value.get("stageKey") or "")[:40],
         "stageLabel": str(value.get("stageLabel") or "")[:120],
-        "stageIndex": bounded_int(value.get("stageIndex"), 0, 32),
-        "stageTotal": bounded_int(value.get("stageTotal"), 0, 32),
+        "stageIndex": bounded_int(value.get("stageIndex"), 0, 35),
+        "stageTotal": bounded_int(value.get("stageTotal"), 0, 35),
         "error": str(value.get("error") or "")[:400],
     }
     result = value.get("result") if isinstance(value.get("result"), dict) else None
     if result:
         stages = []
-        for row in (result.get("stages") if isinstance(result.get("stages"), list) else [])[:32]:
+        for row in (result.get("stages") if isinstance(result.get("stages"), list) else [])[:35]:
             if not isinstance(row, dict):
                 continue
             stages.append({
@@ -3470,6 +3490,11 @@ def normalize_display_performance_benchmark(value):
                 "label": str(row.get("label") or "")[:120],
                 "fps": bounded_float(row.get("fps"), 0, 240, 1),
                 "frameCount": bounded_int(row.get("frameCount"), 0, 100000),
+                "illustrationModes": [{
+                    "kind": str(mode.get("kind") or "")[:24],
+                    "key": str(mode.get("key") or "")[:120],
+                    "mode": str(mode.get("mode") or "")[:24],
+                } for mode in (row.get("illustrationModes") if isinstance(row.get("illustrationModes"), list) else [])[:16] if isinstance(mode, dict)],
                 **({**{key: bounded_int(row.get(key), 0, 100000) for key in ("stalls80", "stalls150", "stalls250")}, "stallsPerMinute": bounded_float(row.get("stallsPerMinute"), 0, 100000, 2)} if "stalls80" in row else {}),
                 "elapsedMs": bounded_float(row.get("elapsedMs"), 0, 120000, 1),
                 "p50Ms": bounded_float(row.get("p50Ms"), 0, 120000, 1),
