@@ -589,7 +589,7 @@ const {fmtTime,parseICS,normalizeCalendarUrl,expandCalendarFeed}=LibreDisplayRun
 let calStatuses=[],calendarRequest=0;
 const calendarFeedCache=new Map();
 let calendarAddonEventCache={key:'',events:[]};
-const calendarRuntime={fetches:0,cacheHits:0,parseRuns:0,expandRuns:0,lastParseMs:0,maxParseMs:0,lastExpandMs:0,maxExpandMs:0,lastRenderMs:0,maxRenderMs:0,lastRefreshMs:0,maxRefreshMs:0,lastFeedLabel:'',lastFeedRevision:'',lastEventCount:0};
+const calendarRuntime={renderCalls:0,renderSkips:0,changedColumns:0,reusedColumns:0,fetches:0,cacheHits:0,parseRuns:0,expandRuns:0,lastParseMs:0,maxParseMs:0,lastExpandMs:0,maxExpandMs:0,lastRenderMs:0,maxRenderMs:0,lastRefreshMs:0,maxRefreshMs:0,lastFeedLabel:'',lastFeedRevision:'',lastEventCount:0};
 function calendarRuntimeSnapshot(){return {...calendarRuntime,feedCacheEntries:calendarFeedCache.size,addonCacheReady:!!calendarAddonEventCache.key};}
 function calendarFeedCacheKey(cal,url,calIdx){return JSON.stringify([calIdx,cal?.id||'',url]);}
 function calendarAddonCacheKey(referenceDate=null){const d=referenceDate instanceof Date?referenceDate:new Date(),day=[d.getFullYear(),d.getMonth()+1,d.getDate()].join('-');return day+'|'+JSON.stringify([!!cfg.calendarAddonsEnabled,!!cfg.calendarAddonCivicUS,!!cfg.calendarAddonChristian,!!cfg.calendarAddonJewish,!!cfg.calendarAddonIslamic,!!cfg.calendarAddonAstronomy,!!cfg.calendarAddonCultural,cfg.calendarAddonCategorySettings||{},cfg.calendarAddonItemSettings||{},cfg.calendarAddonPassoverDays===7?7:8]);}
@@ -790,11 +790,14 @@ function eventTimeForDay(ev,day){
   }
   return start;
 }
+const calendarColumnMarkup=new WeakMap();
+let calendarScrollSignature="";
 function renderCalendar(events){
   const renderStarted=performance.now(),ui=uiCfg();
   window.__lastCalendarEvents=Array.isArray(events)?events:[];
   const strip=document.getElementById('top-strip');
-  strip.innerHTML='';
+  if(!strip)return;
+  let changed=0;calendarRuntime.renderCalls++;
   const today=new Date();today.setHours(0,0,0,0);
   const calendarDays=Number(ui.calendarDays)||7;
   for(let i=0;i<calendarDays;i++){
@@ -806,8 +809,7 @@ function renderCalendar(events){
       const ao=LibreDisplayRuntime.getModule('onboarding').calendarPriority(a.calIdx),bo=LibreDisplayRuntime.getModule('onboarding').calendarPriority(b.calIdx);
       return at-bt||ao-bo||a.title.localeCompare(b.title);
     }).slice(0,Math.min(6,Math.max(1,Number(ui.calendarMaxEvents)||4)));
-    const col=document.createElement('div');
-    col.className='day-col';
+    let col=strip.children[i];
     let headHTML;
     if(i===0){
       headHTML=`<div class="day-heading"><span class="day-num">${day.getDate()}</span><span class="day-label">Today</span></div>`;
@@ -832,12 +834,18 @@ function renderCalendar(events){
         </div>`;
       }).join('');
     }
-    col.innerHTML=headHTML+'<div class="day-events">'+evtHTML+'</div>';
-    strip.appendChild(col);
+    const markup=headHTML+'<div class="day-events">'+evtHTML+'</div>';
+    if(col?.classList.contains('day-col')&&calendarColumnMarkup.get(col)===markup){calendarRuntime.reusedColumns++;continue;}
+    const next=document.createElement('div');next.className='day-col';next.innerHTML=markup;calendarColumnMarkup.set(next,markup);
+    if(col)col.replaceWith(next);else strip.appendChild(next);changed++;
   }
+  while(strip.children.length>calendarDays){strip.lastElementChild.remove();changed++;}
+  calendarRuntime.changedColumns+=changed;if(!changed)calendarRuntime.renderSkips++;
   LibreDisplayRuntime.getModule('onboarding').renderCalendarLegend();
-  startCalendarAutoScroll();
+  const scrollSignature=JSON.stringify([ui.calendarScrollMode,ui.calendarScrollSpeed,document.documentElement.classList.contains('ld-reduce-motion')]);
+  if(changed||calendarScrollSignature!==scrollSignature){calendarScrollSignature=scrollSignature;startCalendarAutoScroll();}
   refreshCustomDataBlocks(['calendarview']);
+  LibreDisplayRuntime.getModule('performance')?.recordFrameWork?.('calendar-render',renderStarted);
   const renderMs=performance.now()-renderStarted;calendarRuntime.lastRenderMs=Number(renderMs.toFixed(1));calendarRuntime.maxRenderMs=Math.max(calendarRuntime.maxRenderMs,calendarRuntime.lastRenderMs);
 }
 function stopCalendarAutoScroll(){

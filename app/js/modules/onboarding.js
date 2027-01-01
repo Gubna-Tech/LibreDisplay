@@ -358,11 +358,11 @@ function renderCalendarOrderList(){
 }
 function moveCalendarOrder(id,delta){const list=document.getElementById('calendar-order-list');if(!list)return;const items=[...list.querySelectorAll('[data-calendar-id]')];const i=items.findIndex(x=>x.dataset.calendarId===id),j=i+delta;if(i<0||j<0||j>=items.length)return;if(delta<0)list.insertBefore(items[i],items[j]);else list.insertBefore(items[j],items[i]);markSettingsDirty();}
 function renderCalendarLegend(){
-  const el=document.getElementById('calendar-legend');if(!el)return;const ui=uiCfg();if(!ui.calendarLegend){el.classList.remove('show');el.innerHTML='';return;}
+  const el=document.getElementById('calendar-legend');if(!el)return;const ui=uiCfg();if(!ui.calendarLegend){el.classList.remove('show');if(el.childElementCount)el.replaceChildren();el._ldLegendMarkup='';return;}
   const order=calendarOrderIds();const rows=(cfg.calendars||[]).filter(c=>(c.url||c.configured)&&c.enabled!==false).sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
   const feedHtml=rows.map((c,i)=>`<span class="calendar-legend-item" style="opacity:${(Math.min(100,Math.max(40,Number(c.opacity)||100))/100).toFixed(2)}"><span class="calendar-legend-dot" style="background:${c.color||integrationsApi.DEFAULT_CAL_COLORS[i%integrationsApi.DEFAULT_CAL_COLORS.length]}"></span>${esc(c.label||'Calendar')}</span>`).join('');
   const addonRows=calendarApi.calendarAddonLegendRows?.(cfg)||[],addonHtml=addonRows.map(row=>`<span class="calendar-legend-item calendar-legend-addon"><span class="calendar-legend-dot" style="background:${row.color}"></span>${esc(row.label)}</span>`).join('');
-  el.innerHTML=feedHtml+addonHtml;el.classList.toggle('show',rows.length+addonRows.length>0);
+  const markup=feedHtml+addonHtml;if(el._ldLegendMarkup!==markup||(!el.childElementCount&&markup)){el.innerHTML=markup;el._ldLegendMarkup=markup;}el.classList.toggle('show',rows.length+addonRows.length>0);
 }
 function bindCalendarColorControls(){renderCalendarSourceList(configApi.calendarEditorRows.length?configApi.calendarEditorRows:cfg.calendars||[]);}
 function bindCalendarUxInputs(){}

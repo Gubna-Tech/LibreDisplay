@@ -5,7 +5,7 @@ const managedRuns=new Map();
 const managedIntervalStats=new Map();
 let currentMaintenanceTask='',lastIdleMaintenanceStart=-Infinity;
 let longTaskCount=0,longTaskTotalMs=0,longTaskMaxMs=0,longTaskObserverActive=false,longTaskEntries=[];
-const continuity={longFrameSupported:false,longFrameCount:0,longFrameMaxMs:0,longFrameBlockingMs:0,frames:[],work:[],sampleDeltas:new Float64Array(4096),sampleTimes:new Float64Array(4096),sampleIndex:0,sampleCount:0,visibleMs:0,over80:0,over150:0,over250:0,activities:[],activityStarts:new Map(),stalls:[],benchmarkStalls:[],buckets:new Array(60),pendingAttribution:[]};
+const continuity={longFrameSupported:false,longFrameCount:0,longFrameMaxMs:0,longFrameBlockingMs:0,frames:[],work:[],sampleDeltas:new Float64Array(4096),sampleTimes:new Float64Array(4096),sampleIndex:0,sampleCount:0,visibleMs:0,over80:0,over150:0,over250:0,activities:[],activityStarts:new Map(),stalls:[],benchmarkStalls:[],worstStalls:[],buckets:new Array(60),pendingAttribution:[]};
 function recordFrameWork(name,started){const end=performance.now(),duration=end-started;if(duration<4||!Number.isFinite(duration))return;continuity.work.push({name:String(name).slice(0,48),startTimeMs:+started.toFixed(1),durationMs:+duration.toFixed(1)});if(continuity.work.length>48)continuity.work.shift();}
 function recordRenderActivity(name,phase='start',duration=0){
   const stamp=performance.now(),key=String(name).slice(0,48),kind=String(phase).slice(0,16);
@@ -17,7 +17,7 @@ function recordRenderActivity(name,phase='start',duration=0){
 }
 function retainContinuityStall(dt,stamp,benchmark=false){
   const rows=benchmark?continuity.benchmarkStalls:continuity.stalls;rows.push({atMs:+stamp.toFixed(1),durationMs:+dt.toFixed(1)});
-  if(!benchmark)continuity.pendingAttribution.push(rows.at(-1));
+  if(!benchmark){const row=rows.at(-1);continuity.pendingAttribution.push(row);if(dt>=150){continuity.worstStalls.push(row);continuity.worstStalls.sort((a,b)=>b.durationMs-a.durationMs);if(continuity.worstStalls.length>12)continuity.worstStalls.pop();}}
   if(rows.length>32)rows.shift();
 }
 function classifyContinuityStall(row){
@@ -25,7 +25,7 @@ function classifyContinuityStall(row){
   const frames=continuity.frames.filter(frame=>frame.startTimeMs<=end+25&&frame.startTimeMs+frame.durationMs>=start-25);
   const work=continuity.work.filter(event=>event.startTimeMs<=end+25&&event.startTimeMs+event.durationMs>=start-25).slice(-4);
   const script=frames.some(frame=>frame.blockingMs>0||frame.scripts.length>0);
-  return {...row,activity,work,classification:script?'script-overlap':activity.length||work.length?'activity-overlap':frames.length?'render-unattributed':'unattributed'};
+  return {...row,activity,work,longFrames:frames.slice(-3),classification:script?'script-overlap':activity.length||work.length?'activity-overlap':frames.length?'render-unattributed':'unattributed'};
 }
 function recentStallAttribution(rows){return rows.slice(-16).map(row=>row.classification?row:classifyContinuityStall(row));}
 function settleContinuityAttribution(now){
@@ -47,7 +47,7 @@ function rollingContinuitySnapshot(now){
   }
   return {sampleMs:Math.round(sampleMs),over80,over150,over250,stallsPerMinute:sampleMs?+(over80*60000/sampleMs).toFixed(2):0,attribution,pendingAttribution:Math.max(0,over80-Object.values(attribution).reduce((a,b)=>a+b,0)),activityCounts:[...activityNames].sort((a,b)=>b[1]-a[1]).slice(0,12).map(([name,count])=>({name,count}))};
 }
-const renderWorkQueue=[],renderWorkStats={slots:0,deferred:0,deadlineStarts:0,maxWaitMs:0};
+const renderWorkQueue=[],renderWorkStats={slots:0,deferred:0,deadlineStarts:0,maxWaitMs:0,cancelled:0};
 let renderWorkTimer=0,renderWorkIdle=0,lastRenderWorkStart=-Infinity,renderQuietUntil=0;
 function reserveRenderWindow(name,duration=300){
   if(!frontendCapabilities().pi4Class)return;
@@ -60,11 +60,11 @@ function scheduleRenderWork(){
   renderWorkTimer=setTimeout(()=>{
     renderWorkTimer=0;
     const pump=deadline=>{
-      renderWorkIdle=0;const row=renderWorkQueue[0];if(!row)return;
+      renderWorkIdle=0;for(let i=renderWorkQueue.length-1;i>=0;i--){const candidate=renderWorkQueue[i];if(candidate.valid&&!candidate.valid()){renderWorkQueue.splice(i,1);candidate.resolve(false);renderWorkStats.cancelled++;}}const row=renderWorkQueue[0];if(!row)return;
       const now=performance.now(),forced=now>=row.deadline,quiet=Math.max(lastRenderWorkStart+180,renderQuietUntil);
-      if(!document.hidden&&((row.deferWhileBusy&&now<quiet)||(!forced&&(now<quiet||(deadline&&!deadline.didTimeout&&deadline.timeRemaining()<3))))){renderWorkTimer=setTimeout(()=>{renderWorkTimer=0;scheduleRenderWork();},Math.max(16,Math.min(100,quiet-now||16,row.deadline-now)));return;}
+      if(!document.hidden&&((row.deferWhileBusy&&now<quiet)||(!forced&&(now<quiet||(deadline&&!deadline.didTimeout&&deadline.timeRemaining()<3))))){renderWorkTimer=setTimeout(()=>{renderWorkTimer=0;scheduleRenderWork();},Math.max(16,Math.min(100,quiet-now||16,row.deferWhileBusy?Infinity:row.deadline-now)));return;}
       renderWorkQueue.shift();
-      if(row.valid&&!row.valid()){row.resolve(false);}
+      if(row.valid&&!row.valid()){row.resolve(false);renderWorkStats.cancelled++;}
       else{
         lastRenderWorkStart=now;renderWorkStats.slots++;const waited=Math.max(0,now-row.queued);if(waited>50)renderWorkStats.deferred++;if(forced)renderWorkStats.deadlineStarts++;renderWorkStats.maxWaitMs=Math.max(renderWorkStats.maxWaitMs,Math.round(waited));
         recordRenderActivity(row.name,'slot');row.resolve(true);
@@ -105,7 +105,7 @@ function observeLongAnimationFrames(){
 }
 function frameContinuitySnapshot(){
   const now=performance.now(),sorted=[];let sampleMs=0;for(let i=0;i<continuity.sampleCount;i++)if(now-continuity.sampleTimes[i]<=60000){const dt=continuity.sampleDeltas[i];sorted.push(dt);sampleMs+=dt;}sorted.sort((a,b)=>a-b);const pct=p=>+(sorted[Math.floor((sorted.length-1)*p)]||0).toFixed(1),count=t=>sorted.filter(v=>v>=t).length;
-  return {sampleMs:Math.round(sampleMs),sampleCount:sorted.length,p95Ms:pct(.95),p99Ms:pct(.99),maxMs:+(sorted.at(-1)||0).toFixed(1),over80:count(80),over150:count(150),over250:count(250),lifetimeVisibleMs:Math.round(continuity.visibleMs),lifetimeOver80:continuity.over80,lifetimeOver150:continuity.over150,lifetimeOver250:continuity.over250,longFrameSupported:continuity.longFrameSupported,longFrameCount:continuity.longFrameCount,longFrameMaxMs:+continuity.longFrameMaxMs.toFixed(1),longFrameBlockingMs:Math.round(continuity.longFrameBlockingMs),recentLongFrames:continuity.frames.slice(-12),recentWork:continuity.work.slice(-16),rolling10m:rollingContinuitySnapshot(now),recentStalls:recentStallAttribution(continuity.stalls),benchmarkStalls:recentStallAttribution(continuity.benchmarkStalls),renderScheduler:renderWorkSnapshot()};
+  return {sampleMs:Math.round(sampleMs),sampleCount:sorted.length,p95Ms:pct(.95),p99Ms:pct(.99),maxMs:+(sorted.at(-1)||0).toFixed(1),over80:count(80),over150:count(150),over250:count(250),lifetimeVisibleMs:Math.round(continuity.visibleMs),lifetimeOver80:continuity.over80,lifetimeOver150:continuity.over150,lifetimeOver250:continuity.over250,longFrameSupported:continuity.longFrameSupported,longFrameCount:continuity.longFrameCount,longFrameMaxMs:+continuity.longFrameMaxMs.toFixed(1),longFrameBlockingMs:Math.round(continuity.longFrameBlockingMs),recentLongFrames:continuity.frames.slice(-12),recentWork:continuity.work.slice(-16),rolling10m:rollingContinuitySnapshot(now),recentStalls:recentStallAttribution(continuity.stalls),benchmarkStalls:recentStallAttribution(continuity.benchmarkStalls),worstStalls:recentStallAttribution(continuity.worstStalls),renderScheduler:renderWorkSnapshot()};
 }
 const ANIMATION_MODES=new Set(['auto','smooth','balanced','fidelity']);
 let animationGovernor={running:false,raf:0,lastSample:0,samples:[],sampleTotal:0,fps:0,targetFps:30,droppedPct:0,quality:.72,lastAdjust:0,lastProbe:0,probes:0,frames:0,dropped:0,rescue:false,rescueSince:0,recoverySince:0,dashboardSamples:[],dashboardTotal:0,settingsSamples:[],settingsTotal:0,dashboardFps:0,settingsFps:0,stallCount:0,stallTotalMs:0,stallMaxMs:0,lastStallMs:0,lastStallAt:0,recentStalls:[]};
@@ -323,6 +323,8 @@ function animationWorkloadSnapshot(force=false){
       else out.other++;
     }
     out.weatherNodes=document.querySelectorAll('#weather-effects-overlay *').length;
+    out.birdActorCount=document.querySelectorAll('#weather-effects-overlay :is(.weather-fx-bird,.weather-fx-owl)').length;
+    out.companionActorCount=document.querySelectorAll('#weather-effects-overlay .weather-fx-dog-v2').length;
     out.singleTimelineActors=document.querySelectorAll('.weather-fx-pi-single-motion,.dog-pi-single-motion').length;
     for(const el of document.querySelectorAll('.weather-fx-pi-single-motion :is(.weather-fx-bird-wing-far,.weather-fx-bird-wing-near,.weather-fx-bird-vector-wing-far,.weather-fx-bird-vector-wing-near)'))if(getComputedStyle(el).willChange.includes('transform'))out.promotedBirdWingParts++;
     out.playingVideos=[...document.querySelectorAll('video')].filter(v=>!v.paused&&!v.ended&&v.readyState>=2).length;
@@ -423,7 +425,7 @@ function sampleDisplayFrameRate(durationMs=1800,trace=false){
 function longTaskWindow(startMs,endMs){const rows=longTaskEntries.filter(row=>row.startTime<=endMs&&row.startTime+row.duration>=startMs),total=rows.reduce((sum,row)=>sum+row.duration,0),max=rows.reduce((value,row)=>Math.max(value,row.duration),0);return {count:rows.length,totalMs:Math.round(total),maxMs:Math.round(max)};}
 function layoutAutoFitSnapshot(){try{return LibreDisplayRuntime.getModule('layout')?.builtInLayoutAutoFitSnapshot?.()||{};}catch{return {};}}
 function layoutAutoFitDelta(before,after){return {runs:Math.max(0,(Number(after?.runs)||0)-(Number(before?.runs)||0)),totalMs:Number(Math.max(0,(Number(after?.totalMs)||0)-(Number(before?.totalMs)||0)).toFixed(1)),maxMs:Number(after?.maxMs)||0};}
-function illustrationComparisonSignature(rows){return JSON.stringify((rows||[]).map(row=>[row.kind,row.key,row.signature,!!row.prepared]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))));}
+function illustrationComparisonSignature(rows){return JSON.stringify((rows||[]).map(row=>[row.kind,row.key,row.signature,!!row.prepared,Number(row.hinted)||0]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))));}
 function validIllustrationComparison(before,after,mode){return before.some(row=>row.prepared)&&illustrationComparisonSignature(before)===illustrationComparisonSignature(after)&&[...before,...after].every(row=>row.mode===(row.prepared?mode:'vector'));}
 function diagnoseDisplayBenchmark(stages){
   const byKey=Object.fromEntries(stages.map(row=>[row.key,row])),base=Number(byKey.baseline?.fps)||0,ceiling=Number(byKey.minimal?.fps)||0;
@@ -461,7 +463,7 @@ async function runDisplayPerformanceBenchmark(options={}){
       root.classList.toggle('ld-performance-benchmark-active',!stage.normal);atmosphere?.setIllustrationComparisonStage?.(stage.key);if(stage.className)root.classList.add(stage.className);if(stage.pauseVideo)for(const video of playingVideos){try{video.pause();}catch{}}
       options.onStage?.({index:index+1,total:stages.length,key:stage.key,label:stage.label});
       await waitForBenchmarkFrameDelay(settleMs);
-      const beforeModes=atmosphere?.illustrationModeSnapshot?.()||[],sampleStart=performance.now(),fitBefore=layoutAutoFitSnapshot(),sample=await sampleDisplayFrameRate(stage.normal?Math.max(stageDuration,Number(options.continuityDurationMs)||60000):['vectorArt','hybridArt'].includes(stage.key)?Math.max(stageDuration,6000):stageDuration,!!stage.normal);await waitForBenchmarkFrameDelay(0);const sampleEnd=performance.now(),fitAfter=layoutAutoFitSnapshot(),row={key:stage.key,label:stage.label,...sample,longTasks:longTaskWindow(sampleStart,sampleEnd),layoutAutoFit:layoutAutoFitDelta(fitBefore,fitAfter),illustrationModes:atmosphere?.illustrationModeSnapshot?.()||[]};if(['hybridArt','vectorArt'].includes(stage.key))row.comparisonValid=validIllustrationComparison(beforeModes,row.illustrationModes,stage.key==='hybridArt'?'hybrid':'vector');results.push(row);
+      const workloadBefore=stage.normal?structuralAnimationWorkload(performance.now()):null,beforeModes=atmosphere?.illustrationModeSnapshot?.()||[],sampleStart=performance.now(),fitBefore=layoutAutoFitSnapshot(),sample=await sampleDisplayFrameRate(stage.normal?Math.max(stageDuration,Number(options.continuityDurationMs)||60000):['vectorArt','hybridArt'].includes(stage.key)?Math.max(stageDuration,6000):stageDuration,!!stage.normal);await waitForBenchmarkFrameDelay(0);const sampleEnd=performance.now(),fitAfter=layoutAutoFitSnapshot(),row={key:stage.key,label:stage.label,...sample,longTasks:longTaskWindow(sampleStart,sampleEnd),layoutAutoFit:layoutAutoFitDelta(fitBefore,fitAfter),illustrationModes:atmosphere?.illustrationModeSnapshot?.()||[]};if(stage.normal){row.workloadBefore=workloadBefore;row.workloadAfter=structuralAnimationWorkload(performance.now());}if(['hybridArt','vectorArt'].includes(stage.key))row.comparisonValid=validIllustrationComparison(beforeModes,row.illustrationModes,stage.key==='hybridArt'?'hybrid':'vector');results.push(row);
       options.onStage?.({index:index+1,total:stages.length,key:stage.key,label:stage.label,result:row});
     }
     const hybrid=results.find(row=>row.key==='hybridArt'),vector=results.find(row=>row.key==='vectorArt');if(hybrid&&vector&&(!hybrid.comparisonValid||!vector.comparisonValid||illustrationComparisonSignature(hybrid.illustrationModes)!==illustrationComparisonSignature(vector.illustrationModes)))hybrid.comparisonValid=vector.comparisonValid=false;

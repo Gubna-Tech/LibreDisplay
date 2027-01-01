@@ -36,7 +36,7 @@
     "module": "performance",
     "part": "bundle",
     "path": "/js/modules/performance.js",
-    "lines": 531,
+    "lines": 533,
     "functions": 65
   },
   {
@@ -52,7 +52,7 @@
     "module": "atmosphere",
     "part": "bundle",
     "path": "/js/modules/atmosphere.js",
-    "lines": 1104,
+    "lines": 1138,
     "functions": 8
   },
   {
@@ -60,15 +60,15 @@
     "module": "weather",
     "part": "bundle",
     "path": "/js/modules/weather.js",
-    "lines": 1798,
-    "functions": 378
+    "lines": 1800,
+    "functions": 379
   },
   {
     "order": 9,
     "module": "calendar",
     "part": "bundle",
     "path": "/js/modules/calendar.js",
-    "lines": 880,
+    "lines": 888,
     "functions": 60
   },
   {
@@ -92,7 +92,7 @@
     "module": "layout",
     "part": "bundle",
     "path": "/js/modules/layout.js",
-    "lines": 1669,
+    "lines": 1672,
     "functions": 299
   },
   {

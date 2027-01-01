@@ -4789,3 +4789,5 @@ html.ld-bench-no-holiday #weather-effects-overlay :is(.holiday-overlay,.holiday-
 
 html.ld-bench-no-holiday-illustration .festival :is(.fe-sky,.fe-ground,.fe-trim){visibility:hidden!important;animation-play-state:paused!important}
 html.ld-bench-no-holiday-illustration .festival :is(.fe-sky,.fe-ground,.fe-trim) *{animation-play-state:paused!important}
+
+html.ld-pi4-device #weather-effects-overlay :is(.at-scene,.festival) g.ld-at-motion-hint{will-change:transform!important}

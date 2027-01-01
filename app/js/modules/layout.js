@@ -124,17 +124,20 @@ function buildBuiltInPartLayoutCss(source=cfg){let css='';const tree=source?.lay
     else{const originX=anchorX,originY=st.vAlign==='top'?'top':st.vAlign==='bottom'?'bottom':'center';extra+=`scale:${factor}!important;transform-origin:${originX} ${originY}!important;`;if(parent)visualOverflowParents.add(parent);}}if(st.mode==='free'&&def.movable!==false){if(st.preserveFlow){const dx=st.x-st.originX,dy=st.y-st.originY;if(parent)visualOverflowParents.add(parent);extra+=`position:relative!important;left:var(--ld-part-flow-x,0px)!important;top:var(--ld-part-flow-y,0px)!important;translate:none!important;z-index:${st.z}!important;${st.freeSize?`width:${st.w.toFixed(3)}%!important;height:${st.h.toFixed(3)}%!important;max-width:none!important;min-width:0!important;box-sizing:border-box!important;`:''}`;}else{const root=BUILTIN_LAYOUT_ROOT_SELECTORS[blockKey]||'';if(parent)freeParents.add(parent);extra+=`position:absolute!important;left:${st.x.toFixed(3)}%!important;top:${st.y.toFixed(3)}%!important;width:${st.w.toFixed(3)}%!important;height:${st.h.toFixed(3)}%!important;z-index:${st.z}!important;margin:0!important;max-width:none!important;min-width:0!important;box-sizing:border-box!important;`;}}css+=`${selector}{${extra}}
 `;}for(const parent of new Set([...visualOverflowParents,...freeParents])){const root=BUILTIN_LAYOUT_ROOT_SELECTORS[blockKey]||'',parentSelector=parent===root?parent:`${root} ${parent}`,minHeight=freeParents.has(parent)?BUILTIN_FREE_PARENT_MIN_HEIGHT[blockKey]||'':'';css+=`${parentSelector}{${freeParents.has(parent)?'position:relative!important;':''}overflow:visible!important;contain:layout style!important;${minHeight?`min-height:${minHeight}!important;`:''}}
 `;}}return css;}
-const builtInPartFlowApplied=new Set(),builtInPartFlowStats={flowRuns:0,flowSkips:0,flowRects:0,flowWrites:0,flowMaxMs:0,flowLastMs:0};
-function applyBuiltInPartFlowOffsets(source=cfg){
-  const started=performance.now(),tree=source?.layoutPartStyle&&typeof source.layoutPartStyle==='object'?source.layoutPartStyle:{},active=new Set(),rects=new Map(),writes=[];
+const builtInPartFlowApplied=new Map(),builtInPartFlowStats={flowScopedRuns:0,flowTargets:0,flowRuns:0,flowSkips:0,flowRects:0,flowWrites:0,flowMaxMs:0,flowLastMs:0};
+function applyBuiltInPartFlowOffsets(source=cfg,onlyKeys=null){
+  const started=performance.now(),tree=source?.layoutPartStyle&&typeof source.layoutPartStyle==='object'?source.layoutPartStyle:{},active=new Map(),rects=new Map(),writes=[];
+  const scoped=onlyKeys?new Set(onlyKeys):null;if(scoped)builtInPartFlowStats.flowScopedRuns++;
   for(const [blockKey,rows] of Object.entries(tree)){
-    if(blockKey==='alerts'||!rows||typeof rows!=='object')continue;
+    if(blockKey==='alerts'||!rows||typeof rows!=='object'||(scoped&&!scoped.has(blockKey)))continue;
     const defs=LAYOUT_PART_DEFS[blockKey];if(!defs)continue;
     for(const [key,raw] of Object.entries(rows)){
       const st=normalizePartStyleValue(raw||{});if(st.mode!=='free'||!st.preserveFlow)continue;
       const def=defs.find(d=>d.key===key);if(!def||def.movable===false)continue;
-      for(const el of builtInPartTargets(blockKey,key)){
-        active.add(el);const parent=builtInPartParentElement(blockKey,def,el);if(!parent)continue;
+      const root=builtInPartRoot(blockKey);if(!root||!def.selector)continue;
+      for(const el of root.querySelectorAll(def.selector)){
+        if(el.closest('.alert-loop-copy'))continue;
+        active.set(el,blockKey);const parent=builtInPartParentElement(blockKey,def,el);if(!parent)continue;
         if(!rects.has(parent))rects.set(parent,parent.getBoundingClientRect?.());
         const pr=rects.get(parent);if(!pr||pr.width<=1||pr.height<=1)continue;
         writes.push([el,'--ld-part-flow-x',`${((st.x-st.originX)/100*pr.width).toFixed(3)}px`],[el,'--ld-part-flow-y',`${((st.y-st.originY)/100*pr.height).toFixed(3)}px`]);
@@ -142,14 +145,14 @@ function applyBuiltInPartFlowOffsets(source=cfg){
     }
   }
   if(!active.size&&!builtInPartFlowApplied.size){builtInPartFlowStats.flowSkips++;return;}
-  for(const el of builtInPartFlowApplied)if(!active.has(el))for(const prop of ['--ld-part-flow-x','--ld-part-flow-y'])writes.push([el,prop,'']);
-  builtInPartFlowApplied.clear();for(const el of active)builtInPartFlowApplied.add(el);
+  for(const [el,block] of builtInPartFlowApplied){if(!el.isConnected){builtInPartFlowApplied.delete(el);continue;}if((!scoped||scoped.has(block))&&!active.has(el)){for(const prop of ['--ld-part-flow-x','--ld-part-flow-y'])writes.push([el,prop,'']);builtInPartFlowApplied.delete(el);}}
+  for(const [el,block] of active)builtInPartFlowApplied.set(el,block);builtInPartFlowStats.flowTargets+=active.size;
   for(const [el,prop,value] of writes)if(el.style.getPropertyValue(prop)!==value){if(value)el.style.setProperty(prop,value);else el.style.removeProperty(prop);builtInPartFlowStats.flowWrites++;}
   const elapsed=performance.now()-started;builtInPartFlowStats.flowRuns++;builtInPartFlowStats.flowRects+=rects.size;builtInPartFlowStats.flowLastMs=elapsed;builtInPartFlowStats.flowMaxMs=Math.max(builtInPartFlowStats.flowMaxMs,elapsed);performanceApi.recordFrameWork?.('built-in-flow-offset',started);
 }
-let builtInPartFlowOffsetRaf=0;
+let builtInPartFlowOffsetRaf=0,builtInPartFlowFull=false;const builtInPartFlowPending=new Set();
 function activeBuiltInPartFlowSource(){return layoutEditorActive?{layoutPartStyle:layoutPartStyleDraft}:cfg;}
-function scheduleBuiltInPartFlowOffsets(){if(builtInPartFlowOffsetRaf)return;builtInPartFlowOffsetRaf=requestAnimationFrame(()=>{builtInPartFlowOffsetRaf=0;applyBuiltInPartFlowOffsets(activeBuiltInPartFlowSource());});}
+function scheduleBuiltInPartFlowOffsets(keys=null){if(keys)for(const key of keys)builtInPartFlowPending.add(key);else builtInPartFlowFull=true;if(builtInPartFlowOffsetRaf)return;builtInPartFlowOffsetRaf=requestAnimationFrame(()=>{builtInPartFlowOffsetRaf=0;const scope=builtInPartFlowFull?null:[...builtInPartFlowPending];builtInPartFlowFull=false;builtInPartFlowPending.clear();applyBuiltInPartFlowOffsets(activeBuiltInPartFlowSource(),scope);});}
 const LAYOUT_INSPECTOR_POS_KEY='libredisplay-layout-inspector-pos-v1';
 const REMOTE_LAYOUT_INSPECTOR_POS_KEY='libredisplay-remote-layout-inspector-pos-v1';
 function layoutInspectorPositionKey(){return remoteLayoutProxyActive?REMOTE_LAYOUT_INSPECTOR_POS_KEY:LAYOUT_INSPECTOR_POS_KEY;}
@@ -402,8 +405,8 @@ function scheduleBuiltInLayoutAutoFitDeferred(keys,delay=96){
 }
 function bindBuiltInLayoutAutoFitObserver(){
   const targets=BUILTIN_LAYOUT_AUTOFIT_KEYS.map(key=>builtInLayoutAutoFitElement(key)).filter(Boolean);
-  if(!builtInLayoutAutoFitObserver){builtInLayoutAutoFitObserver=new MutationObserver(records=>{const keys=new Set();for(const record of records){const key=builtInLayoutAutoFitKeyForNode(record.target);if(!key)continue;const el=record.target instanceof Element?record.target:record.target?.parentElement;if(key==='clock'&&el?.closest('#clock-sec'))continue;if(key==='clock'&&!layoutEditorActive&&el?.closest('.clock-time')){builtInLayoutAutoFitStats.skippedClockText++;continue;}keys.add(key);}if(keys.size){scheduleBuiltInPartFlowOffsets();scheduleBuiltInLayoutAutoFitDeferred([...keys],layoutEditorActive?96:(performanceApi.frontendCapabilities().pi4Class?700:220));}});for(const el of targets)builtInLayoutAutoFitObserver.observe(el,{subtree:true,childList:true,characterData:true});}
-  if(!builtInLayoutAutoFitResizeObserver&&typeof ResizeObserver==='function'){builtInLayoutAutoFitResizeObserver=new ResizeObserver(entries=>{const keys=new Set();for(const entry of entries){const key=builtInLayoutAutoFitKeyForNode(entry.target);if(!key)continue;const box=entry.contentRect||entry.target.getBoundingClientRect();if(!box.width||!box.height)continue;const sig=`${Math.round((box.width||0)*2)/2}x${Math.round((box.height||0)*2)/2}`,prior=builtInLayoutObservedBoxes.get(key);if(prior===sig){builtInLayoutAutoFitStats.resizeSkips++;continue;}builtInLayoutObservedBoxes.set(key,sig);keys.add(key);}if(keys.size){scheduleBuiltInPartFlowOffsets();scheduleBuiltInLayoutAutoFitDeferred([...keys],layoutEditorActive?120:(performanceApi.frontendCapabilities().pi4Class?900:360));}});for(const el of targets)builtInLayoutAutoFitResizeObserver.observe(el);}
+  if(!builtInLayoutAutoFitObserver){builtInLayoutAutoFitObserver=new MutationObserver(records=>{const keys=new Set();for(const record of records){const key=builtInLayoutAutoFitKeyForNode(record.target);if(!key)continue;const el=record.target instanceof Element?record.target:record.target?.parentElement;if(key==='clock'&&el?.closest('#clock-sec'))continue;if(key==='clock'&&!layoutEditorActive&&el?.closest('.clock-time')){builtInLayoutAutoFitStats.skippedClockText++;continue;}keys.add(key);}if(keys.size){scheduleBuiltInPartFlowOffsets(keys);scheduleBuiltInLayoutAutoFitDeferred([...keys],layoutEditorActive?96:(performanceApi.frontendCapabilities().pi4Class?700:220));}});for(const el of targets)builtInLayoutAutoFitObserver.observe(el,{subtree:true,childList:true,characterData:true});}
+  if(!builtInLayoutAutoFitResizeObserver&&typeof ResizeObserver==='function'){builtInLayoutAutoFitResizeObserver=new ResizeObserver(entries=>{const keys=new Set();for(const entry of entries){const key=builtInLayoutAutoFitKeyForNode(entry.target);if(!key)continue;const box=entry.contentRect||entry.target.getBoundingClientRect();if(!box.width||!box.height)continue;const sig=`${Math.round((box.width||0)*2)/2}x${Math.round((box.height||0)*2)/2}`,prior=builtInLayoutObservedBoxes.get(key);if(prior===sig){builtInLayoutAutoFitStats.resizeSkips++;continue;}builtInLayoutObservedBoxes.set(key,sig);keys.add(key);}if(keys.size){scheduleBuiltInPartFlowOffsets(keys);scheduleBuiltInLayoutAutoFitDeferred([...keys],layoutEditorActive?120:(performanceApi.frontendCapabilities().pi4Class?900:360));}});for(const el of targets)builtInLayoutAutoFitResizeObserver.observe(el);}
 }
 function updateLayoutModeStatus(source=cfg){
   const el=document.getElementById('layout-mode-status');if(!el)return;
