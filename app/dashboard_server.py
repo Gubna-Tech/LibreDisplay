@@ -3114,6 +3114,29 @@ def normalize_frontend_performance(value):
             } if comparison else {},
         }
 
+    def normalize_artwork(value):
+        if not isinstance(value, dict) or not value:
+            return {}
+        comparison = value.get("comparison") if isinstance(value.get("comparison"), dict) else {}
+        return {
+            **{key: str(value.get(key) or "")[:120] for key in ("renderer", "selection", "reason")},
+            **{key: bounded_int(value.get(key), 0, limit) for key, limit in (("textures", 120), ("texturePixels", 12*1024*1024), ("removedNodes", 100000))},
+            "buildMs": bounded_float(value.get("buildMs"), 0, 10**9, 1),
+            "comparison": {
+                **{key: bounded_float(comparison.get(key), 0, 240, 1) for key in ("vectorFps", "hybridFps")},
+                **{key: bounded_int(comparison.get(key), 0, 10000) for key in ("vectorStalls", "hybridStalls", "vectorSamples", "hybridSamples")},
+            } if comparison else {},
+        }
+
+    def normalize_artwork_work(value):
+        if not isinstance(value, dict) or not value:
+            return {}
+        return {
+            **{key: bounded_int(value.get(key), 0, 10**9) for key in ("builds", "buildSkips", "retainedHides", "resizeInvalidations", "refreshInvalidations", "buildAborts", "comparisons", "cacheHits", "preparedRuns", "removedNodes")},
+            **{key: bounded_float(value.get(key), 0, 10**12, 1) for key in ("preparationMs", "lastPreparationMs")},
+            "lastReason": str(value.get("lastReason") or "")[:120],
+        }
+
     tier = str(value.get("tier") or "").strip().lower()
     if tier not in {"standard", "constrained", "pi3", "pi4", "pi5", "pi-constrained"}:
         tier = "constrained" if bool(value.get("constrained")) else "standard"
@@ -3131,6 +3154,7 @@ def normalize_frontend_performance(value):
     background_runtime = value.get("backgroundRuntime") if isinstance(value.get("backgroundRuntime"), dict) else {}
     layout_auto_fit = value.get("layoutAutoFit") if isinstance(value.get("layoutAutoFit"), dict) else {}
     forecast_rendering = value.get("forecastRendering") if isinstance(value.get("forecastRendering"), dict) else {}
+    clock_runtime = value.get("clockRuntime") if isinstance(value.get("clockRuntime"), dict) else {}
     heap = value.get("heap") if isinstance(value.get("heap"), dict) else {}
     connectivity = value.get("connectivity") if isinstance(value.get("connectivity"), dict) else {}
     maintenance_tasks = value.get("maintenanceTasks") if isinstance(value.get("maintenanceTasks"), list) else []
@@ -3298,10 +3322,12 @@ def normalize_frontend_performance(value):
             "reuses": bounded_int(festival.get("reuses"), 0, 10**9),
             "lastError": str(festival.get("lastError") or "")[:120],
             "hazard": bool(festival.get("hazard")),
+            "artworkWork": normalize_artwork_work(festival.get("artworkWork")),
             "scenes": [{
                 "key": str(row.get("key") or "")[:40],
                 "state": str(row.get("state") or "")[:24],
                 "gpu": normalize_illustration_gpu(row.get("gpu")),
+                "artwork": normalize_artwork(row.get("artwork")),
                 "actors": bounded_int(row.get("actors"), 0, 1000),
                 "images": bounded_int(row.get("images"), 0, 1000),
                 "sourceNodes": bounded_int(row.get("sourceNodes"), 0, 100000),
@@ -3311,6 +3337,8 @@ def normalize_frontend_performance(value):
         } if festival else {},
         "atmosphereRenderer": {
             "gpu": normalize_illustration_gpu(atmosphere.get("gpu")),
+            "artwork": normalize_artwork(atmosphere.get("artwork")),
+            "artworkWork": normalize_artwork_work(atmosphere.get("artworkWork")),
             "state": str(atmosphere.get("state") or "")[:24],
             "builds": bounded_int(atmosphere.get("builds"), 0, 10**9),
             "reuses": bounded_int(atmosphere.get("reuses"), 0, 10**9),
@@ -3354,7 +3382,15 @@ def normalize_frontend_performance(value):
                 for row in long_task_recent[-16:] if isinstance(row, dict)
             ],
         },
+        "clockRuntime": {
+            **{key: bounded_int(clock_runtime.get(key), 0, 10**15) for key in ("ticks", "minuteWrites", "hmCompositorWrites", "fallbackSecondWrites", "compositorSyncs", "lastTickAt", "lastCompositorSyncAt", "compositorAnimations")},
+            **{key: bounded_float(clock_runtime.get(key), 0, 10**9, 1) for key in ("lastTickMs", "maxTickMs")},
+            **{key: str(clock_runtime.get(key) or "")[:24] for key in ("mode", "hmMode", "timeFormat")},
+            **{key: bool(clock_runtime.get(key)) for key in ("hmCompositorActive", "secondsVisible", "periodVisible")},
+        } if clock_runtime else {},
         "layoutAutoFit": {
+            **{key: bounded_int(layout_auto_fit.get(key), 0, 10**9) for key in ("flowRuns", "flowSkips", "flowRects", "flowWrites")},
+            **{key: bounded_float(layout_auto_fit.get(key), 0, 10**9, 1) for key in ("flowMaxMs", "flowLastMs")},
             "runs": bounded_int(layout_auto_fit.get("runs"), 0, 10**9),
             "totalMs": bounded_float(layout_auto_fit.get("totalMs"), 0, 10**12, 1),
             "maxMs": bounded_float(layout_auto_fit.get("maxMs"), 0, 10**9, 1),
@@ -3494,7 +3530,10 @@ def normalize_display_performance_benchmark(value):
                     "kind": str(mode.get("kind") or "")[:24],
                     "key": str(mode.get("key") or "")[:120],
                     "mode": str(mode.get("mode") or "")[:24],
+                    "prepared": bool(mode.get("prepared")),
+                    "signature": str(mode.get("signature") or "")[:80],
                 } for mode in (row.get("illustrationModes") if isinstance(row.get("illustrationModes"), list) else [])[:16] if isinstance(mode, dict)],
+                **({"comparisonValid": bool(row.get("comparisonValid"))} if "comparisonValid" in row else {}),
                 **({**{key: bounded_int(row.get(key), 0, 100000) for key in ("stalls80", "stalls150", "stalls250")}, "stallsPerMinute": bounded_float(row.get("stallsPerMinute"), 0, 100000, 2)} if "stalls80" in row else {}),
                 "elapsedMs": bounded_float(row.get("elapsedMs"), 0, 120000, 1),
                 "p50Ms": bounded_float(row.get("p50Ms"), 0, 120000, 1),
@@ -3544,12 +3583,8 @@ def normalize_display_performance_benchmark(value):
                 "vendor": str(graphics.get("vendor") or "")[:120],
                 "probeError": str(graphics.get("probeError") or "")[:240],
             },
-            "layoutAutoFit": {
-                "runs": bounded_int((result.get("layoutAutoFit") or {}).get("runs"), 0, 10**9),
-                "totalMs": bounded_float((result.get("layoutAutoFit") or {}).get("totalMs"), 0, 10**12, 1),
-                "maxMs": bounded_float((result.get("layoutAutoFit") or {}).get("maxMs"), 0, 10**9, 1),
-                "lastMs": bounded_float((result.get("layoutAutoFit") or {}).get("lastMs"), 0, 10**9, 1),
-            },
+            "layoutAutoFit": normalize_frontend_performance({"layoutAutoFit":result.get("layoutAutoFit")}).get("layoutAutoFit",{}),
+            "clockRuntime": normalize_frontend_performance({"clockRuntime":result.get("clockRuntime")}).get("clockRuntime",{}),
             "forecastRendering": {
                 key: {
                     "calls": bounded_int(((result.get("forecastRendering") or {}).get(key) or {}).get("calls"), 0, 10**9),

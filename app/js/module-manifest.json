@@ -36,8 +36,8 @@
     "module": "performance",
     "part": "bundle",
     "path": "/js/modules/performance.js",
-    "lines": 528,
-    "functions": 63
+    "lines": 531,
+    "functions": 65
   },
   {
     "order": 6,
@@ -52,7 +52,7 @@
     "module": "atmosphere",
     "part": "bundle",
     "path": "/js/modules/atmosphere.js",
-    "lines": 1117,
+    "lines": 1104,
     "functions": 8
   },
   {
@@ -92,7 +92,7 @@
     "module": "layout",
     "part": "bundle",
     "path": "/js/modules/layout.js",
-    "lines": 1647,
+    "lines": 1669,
     "functions": 299
   },
   {

@@ -4787,10 +4787,5 @@ html.ld-pi4-device .bg-layer:is(.ld-bg-prewarming,.ld-bg-prewarmed,.ld-bg-transi
 html.ld-bench-no-holiday #weather-effects-overlay .holiday-overlay,html.ld-bench-no-hazard #weather-effects-overlay :is(.weather-fx-hazard,.at-frame.at-warning){visibility:hidden!important}
 html.ld-bench-no-holiday #weather-effects-overlay :is(.holiday-overlay,.holiday-overlay *),html.ld-bench-no-holiday #weather-effects-overlay :is(.holiday-overlay,.holiday-overlay *)::before,html.ld-bench-no-holiday #weather-effects-overlay :is(.holiday-overlay,.holiday-overlay *)::after,html.ld-bench-no-hazard #weather-effects-overlay :is(.weather-fx-hazard,.at-frame.at-warning,.weather-fx-hazard *,.at-frame.at-warning *),html.ld-bench-no-hazard #weather-effects-overlay :is(.weather-fx-hazard,.at-frame.at-warning,.weather-fx-hazard *,.at-frame.at-warning *)::before,html.ld-bench-no-hazard #weather-effects-overlay :is(.weather-fx-hazard,.at-frame.at-warning,.weather-fx-hazard *,.at-frame.at-warning *)::after{animation-play-state:paused!important}
 
-.ld-illustration-gpu{position:absolute;inset:0;display:none;width:100%;height:100%;pointer-events:none}
-.ld-gpu-ready>.ld-illustration-gpu{display:block}
-.ld-gpu-ready>.ld-gpu-vector{display:none!important}
-.ld-gpu-motion-reference{position:absolute;inset:0;visibility:hidden!important;pointer-events:none;overflow:hidden}
-.ld-gpu-motion-reference .at-motion-actor{will-change:auto!important}
-html.ld-bench-no-holiday-illustration .festival :is(.ld-illustration-gpu,.ld-gpu-vector,.fe-sky,.fe-ground,.fe-trim){visibility:hidden!important;animation-play-state:paused!important}
+html.ld-bench-no-holiday-illustration .festival :is(.fe-sky,.fe-ground,.fe-trim){visibility:hidden!important;animation-play-state:paused!important}
 html.ld-bench-no-holiday-illustration .festival :is(.fe-sky,.fe-ground,.fe-trim) *{animation-play-state:paused!important}

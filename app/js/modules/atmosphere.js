@@ -434,6 +434,20 @@ function createAtmosphere(){
     if(w>4600||h>4600)throw new Error('Illustration sprite exceeds geometry budget');
     return {x,y,w,h};
   }
+  function staticSprite(run,defs,serializer=new XMLSerializer()){
+    const body=run.map(node=>{
+      const clone=node.cloneNode(true);for(const d of clone.querySelectorAll('defs'))d.remove();
+      return serializer.serializeToString(clone);
+    }).join('');
+    const key=defs+'\n'+body,existing=spriteCache.get(key);
+    if(existing){spriteCache.delete(key);spriteCache.set(key,existing);atlasStats.spriteReuses=(atlasStats.spriteReuses||0)+1;return existing;}
+    const b=artworkBounds(run);
+    const markup='<svg xmlns="'+vectorNS+'" width="'+b.w+'" height="'+b.h+'" viewBox="'+[b.x,b.y,b.w,b.h].join(' ')+'" stroke-linecap="round" stroke-linejoin="round"><defs>'+defs+'</defs>'+body+'</svg>';
+    const sprite={kind:'image',...b,url:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(markup)};
+    const bytes=2*(key.length+sprite.url.length);
+    if(bytes<=6*1024*1024){spriteCache.set(key,sprite);spriteCacheBytes+=bytes;while(spriteCache.size>192||spriteCacheBytes>6*1024*1024){const first=spriteCache.keys().next().value,old=spriteCache.get(first);spriteCacheBytes-=2*(first.length+old.url.length);spriteCache.delete(first);}}
+    return sprite;
+    }
   function motionPlan(svg,defs){
     let actors=0,images=0,nodes=svg.querySelectorAll('*').length;
     const serializer=new XMLSerializer(),motion=new WeakMap();
@@ -441,20 +455,7 @@ function createAtmosphere(){
       if(!motion.has(node))motion.set(node,!!actorClass(node)||Array.from(node.children||[]).some(hasMotion));
       return motion.get(node);
     }
-    function staticRun(run){
-      const body=run.map(node=>{
-        const clone=node.cloneNode(true);for(const d of clone.querySelectorAll('defs'))d.remove();
-        return serializer.serializeToString(clone);
-      }).join('');
-      const key=defs+'\n'+body,existing=spriteCache.get(key);
-      if(existing){spriteCache.delete(key);spriteCache.set(key,existing);images++;atlasStats.spriteReuses=(atlasStats.spriteReuses||0)+1;return existing;}
-      const b=artworkBounds(run);
-      const markup='<svg xmlns="'+vectorNS+'" width="'+b.w+'" height="'+b.h+'" viewBox="'+[b.x,b.y,b.w,b.h].join(' ')+'" stroke-linecap="round" stroke-linejoin="round"><defs>'+defs+'</defs>'+body+'</svg>';
-      const sprite={kind:'image',...b,url:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(markup)};
-      const bytes=2*(key.length+sprite.url.length);
-      if(bytes<=6*1024*1024){spriteCache.set(key,sprite);spriteCacheBytes+=bytes;while(spriteCache.size>192||spriteCacheBytes>6*1024*1024){const first=spriteCache.keys().next().value,old=spriteCache.get(first);spriteCacheBytes-=2*(first.length+old.url.length);spriteCache.delete(first);}}
-      images++;return sprite;
-    }
+    function staticRun(run){images++;return staticSprite(run,defs,serializer);}
     function branch(parent){
       const children=[],run=[];
       const flush=()=>{if(run.length){children.push(staticRun(run));run.length=0;}};
@@ -544,7 +545,7 @@ function createAtmosphere(){
       });
     }catch(error){bitmap.close();throw error;}
   }
-  function textureWorkTurn(name,valid){return LibreDisplayRuntime.getModule?.('performance')?.renderWorkTurn?.(name,{maxWaitMs:2000,valid})||Promise.resolve(valid());}
+  function textureWorkTurn(name,valid){return LibreDisplayRuntime.getModule?.('performance')?.renderWorkTurn?.(name,{maxWaitMs:3000,valid,deferWhileBusy:true})||Promise.resolve(valid());}
   function textureActivity(name,phase){LibreDisplayRuntime.getModule?.('performance')?.recordRenderActivity?.(name,phase);}
   function rasterTextureLayout(image,crop,size){
     const x=parseFloat(image.style.left)||0,y=parseFloat(image.style.top)||0,w=parseFloat(image.style.width),h=parseFloat(image.style.height);
@@ -609,7 +610,7 @@ function createAtmosphere(){
           if(!size)continue;
           const cacheKey=row.sprite.url+'|'+size.w+'x'+size.h;let texture=cache.get(cacheKey);
           if(!texture){
-            if(pixels+size.pixels>12*1024*1024||existingPixels+pixels+size.pixels>18*1024*1024)continue;
+            if(pixels+size.pixels>12*1024*1024)continue;
             try{await rasterIdle();if(!valid())return;texture=await queuedRasterTexture(row.sprite,size,valid,allowLocal);if(!texture)continue;if(!valid()){URL.revokeObjectURL(texture.url);return;}urls.push(texture.url);cache.set(cacheKey,texture);pixels+=size.pixels;}catch(_e){atlasStats.rasterFailures=(atlasStats.rasterFailures||0)+1;continue;}
           }
           try{
@@ -696,268 +697,254 @@ function createAtmosphere(){
       observer?.disconnect();raster?.dispose();for(const [original,layer] of swaps)if(layer.isConnected)layer.replaceWith(original);frame.dataset.atlasState='fallback';stats.fallbacks++;stats.lastError=String(error?.message||error).slice(0,120);return false;
     }
   }
-  const gpuScenes=new Map(),gpuChoices=new Map(),gpuMotionCache=new Map();
-  let gpuTargetPixels=0;
-  let gpuFrame=0,gpuReference=false,gpuForced=false,gpuBenchmarkLock=false,gpuBuildQueue=Promise.resolve();
-  const identity=[1,0,0,1,0,0];
-  function gpuMultiply(a,b){
-    return [a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3],a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]];
-  }
-  function gpuTrackProgress(time,timing){
-    const duration=Number(timing.duration)||0;
-    if(!duration)return 0;
-    const elapsed=Math.max(0,time-(Number(timing.delay)||0)),cycle=elapsed/duration,index=Math.floor(cycle);
-    let p=cycle-index;
-    if(timing.direction==='reverse'||timing.direction==='alternate'&&index%2===1||timing.direction==='alternate-reverse'&&index%2===0)p=1-p;
-    return p;
-  }
-  function gpuTrackValue(track,time){
-    if(!track.timing)return track.samples[0];
-    const p=gpuTrackProgress(time,track.timing),samples=track.samples,n=samples.length-1;
-    const offset=track.steps?Math.min(n,Math.floor(p*track.steps+1e-8)*n/track.steps):p*n,i=Math.floor(offset),f=offset-i,a=samples[i],b=samples[Math.min(n,i+1)];
-    if(!f)return a;
-    return a.map((v,j)=>v+(b[j]-v)*f);
-  }
-  function gpuComputedMotion(node){
-    const cs=getComputedStyle(node),root=node.ownerSVGElement,local=node.getCTM(),base=root?.getCTM();
-    if(!local||!base)throw new Error('Artwork motion geometry unavailable');
-    const m=base.inverse().multiply(local);
-    return [m.a,m.b,m.c,m.d,m.e,m.f,Number(cs.opacity)];
-  }
-  async function gpuMotionTrack(item,source,ref,valid){
-    const animation=ref.getAnimations?.()[0],style=getComputedStyle(source),hidden=style.display==='none';
-    if(hidden)return {samples:[[...identity,0]],hidden:true,scale:1};
-    if(!animation)return {samples:[gpuComputedMotion(ref)],scale:matrixScale(gpuComputedMotion(ref))};
-    const timing=animation.effect.getTiming(),steps=item.cls==='fe-hand'?60:0,n=steps?120:100,samples=[];
-    const cs=getComputedStyle(ref),cacheKey=JSON.stringify([item.cls,ref.ownerSVGElement.getAttribute('viewBox'),timing.easing,animation.effect.getKeyframes(),cs.transformOrigin,...['--at-wind','--origin','--at-course','--at-flow','--at-speed','--start','--kick','--drop','--rise','--bank'].map(key=>cs.getPropertyValue(key))]);
-    const cached=gpuMotionCache.get(cacheKey);
-    if(cached){gpuMotionCache.delete(cacheKey);gpuMotionCache.set(cacheKey,cached);return {...cached,timing,source,epoch:0,offset:0};}
-    if(!(Number(timing.duration)>0))throw new Error('Unsupported artwork animation timing');
-    animation.pause();animation.effect.updateTiming({duration:1000,delay:0,endDelay:0,direction:'normal',iterations:1,iterationStart:0,fill:'both'});
-    let scale=1;
-    for(let i=0;i<=n;i++){
-      if(i%20===0){await rasterIdle();if(!valid())throw new Error('Illustration changed');}
-      animation.currentTime=i*1000/n;const sample=gpuComputedMotion(ref);
-      if(!sample.every(Number.isFinite))throw new Error('Invalid artwork motion');
-      samples.push(sample);scale=Math.max(scale,matrixScale(sample));
-    }
-    const template={samples,steps,scale};gpuMotionCache.set(cacheKey,template);while(gpuMotionCache.size>128)gpuMotionCache.delete(gpuMotionCache.keys().next().value);
-    return {...template,timing,source,epoch:0,offset:0};
-  }
-  function gpuLayerGeometry(svg,scene,layer,dpr){
-    const sr=scene.getBoundingClientRect(),r=svg.getBoundingClientRect(),css=getComputedStyle(svg),w=parseFloat(css.width),h=parseFloat(css.height),cw=scene.clientWidth,ch=scene.clientHeight,[vx,vy,vw,vh]=layer.viewBox;
-    if(![sr.width,sr.height,r.width,r.height,w,h,cw,ch,vw,vh].every(v=>Number.isFinite(v)&&v>0))throw new Error('Illustration size unavailable');
-    const sx=cw/sr.width,sy=ch/sr.height,k=Math.min(w/vw,h/vh),rx=r.width/w*sx*dpr,ry=r.height/h*sy*dpr;
-    return {matrix:[k*rx,0,0,k*ry,(r.left-sr.left)*sx*dpr+((w-vw*k)/2-vx*k)*rx,(r.top-sr.top)*sy*dpr+((h-vh*k)/2-vy*k)*ry],opacity:Number(css.opacity)};
-  }
-  function gpuProgram(gl){
-    function shader(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){gl.deleteShader(s);throw new Error('Artwork shader unavailable');}return s;}
-    const vs=shader(gl.VERTEX_SHADER,'attribute vec2 p;attribute vec2 uv;uniform vec2 size;varying vec2 v;void main(){v=uv;gl_Position=vec4(p.x/size.x*2.0-1.0,1.0-p.y/size.y*2.0,0.0,1.0);}'),fs=shader(gl.FRAGMENT_SHADER,'precision mediump float;uniform sampler2D image;uniform float alpha;varying vec2 v;void main(){gl_FragColor=texture2D(image,v)*alpha;}'),program=gl.createProgram();
-    gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);gl.deleteShader(vs);gl.deleteShader(fs);
-    if(!gl.getProgramParameter(program,gl.LINK_STATUS)){gl.deleteProgram(program);throw new Error('Artwork shader link failed');}
-    return program;
-  }
-  function gpuRenderer(canvas,width,height){
-    const gl=canvas.getContext('webgl',{alpha:true,premultipliedAlpha:true,antialias:false,depth:false,stencil:false,preserveDrawingBuffer:false,failIfMajorPerformanceCaveat:true});
-    if(!gl)throw new Error('Hardware WebGL unavailable');
-    const limit=gl.getParameter(gl.MAX_TEXTURE_SIZE);
-    if(width>limit||height>limit||width*height>9*1024*1024)throw new Error('Artwork canvas exceeds native resolution budget');
-    let program=null,buffer=null,disposed=false,draws=0;
-    const textures=new Set(),targets=[],verts=new Float32Array(24);
-    const dispose=()=>{if(disposed)return;disposed=true;for(const t of targets){gl.deleteFramebuffer(t.fbo);gpuTargetPixels-=width*height;}for(const t of textures)gl.deleteTexture(t);if(buffer)gl.deleteBuffer(buffer);if(program)gl.deleteProgram(program);canvas.width=1;canvas.height=1;};
+  const artworkScenes=new Map(),artworkChoices=new Map(),artworkPending=new Map();
+  const artworkStats={builds:0,buildSkips:0,retainedHides:0,resizeInvalidations:0,refreshInvalidations:0,buildAborts:0,comparisons:0,cacheHits:0,preparedRuns:0,removedNodes:0,preparationMs:0,lastPreparationMs:0,lastReason:''};
+  let artworkBenchmarkLock=false,artworkStage='',artworkQueue=Promise.resolve(),artworkComparing=null,artworkResumeTimer=0;
+  const artworkChoiceStorage='ld-native-artwork-policy-1';
+  function readArtworkChoices(){
     try{
-      program=gpuProgram(gl);buffer=gl.createBuffer();gl.useProgram(program);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,verts.byteLength,gl.DYNAMIC_DRAW);
-      const p=gl.getAttribLocation(program,'p'),uv=gl.getAttribLocation(program,'uv'),alpha=gl.getUniformLocation(program,'alpha');
-      gl.enableVertexAttribArray(p);gl.vertexAttribPointer(p,2,gl.FLOAT,false,16,0);gl.enableVertexAttribArray(uv);gl.vertexAttribPointer(uv,2,gl.FLOAT,false,16,8);
-      gl.uniform2f(gl.getUniformLocation(program,'size'),width,height);gl.uniform1i(gl.getUniformLocation(program,'image'),0);gl.activeTexture(gl.TEXTURE0);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(0,0,0,0);gl.viewport(0,0,width,height);
-      const texture=(source,w,h)=>{
-        const t=gl.createTexture();if(!t)throw new Error('Artwork texture allocation failed');textures.add(t);gl.bindTexture(gl.TEXTURE_2D,t);
-        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-        if(source)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
-        if(gl.getError()!==gl.NO_ERROR)throw new Error('Artwork texture upload failed');return t;
-      };
-      function target(depth){
-        if(depth>=3||width*height*(depth+1)>12*1024*1024)throw new Error('Artwork transparency budget exceeded');
-        if(!targets[depth]){
-          if(gpuTargetPixels+width*height>12*1024*1024)throw new Error('Combined artwork transparency budget exceeded');
-          const tex=texture(null,width,height),fbo=gl.createFramebuffer();if(!fbo)throw new Error('Artwork blend target unavailable');
-          targets[depth]={tex,fbo};gpuTargetPixels+=width*height;gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw new Error('Artwork blend target incomplete');
-        }
-        return targets[depth];
-      }
-      function quad(t,m,x,y,w,h,opacity,flip=false){
-        if(opacity<=0)return;
-        const x0=m[0]*x+m[2]*y+m[4],y0=m[1]*x+m[3]*y+m[5],ax=m[0]*w,ay=m[1]*w,bx=m[2]*h,by=m[3]*h;
-        if(Math.max(x0,x0+ax,x0+bx,x0+ax+bx)<0||Math.min(x0,x0+ax,x0+bx,x0+ax+bx)>width||Math.max(y0,y0+ay,y0+by,y0+ay+by)<0||Math.min(y0,y0+ay,y0+by,y0+ay+by)>height)return;
-        const top=flip?1:0,bottom=1-top;
-        verts.set([x0,y0,0,top,x0+ax,y0+ay,1,top,x0+bx,y0+by,0,bottom,x0+bx,y0+by,0,bottom,x0+ax,y0+ay,1,top,x0+ax+bx,y0+ay+by,1,bottom]);
-        gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1f(alpha,Math.max(0,Math.min(1,opacity)));gl.bufferSubData(gl.ARRAY_BUFFER,0,verts);gl.drawArrays(gl.TRIANGLES,0,6);draws++;
-      }
-      function blendGroup(opacity,depth,render){
-        if(opacity<=0)return;
-        if(opacity>=.9999){render(depth);return;}
-        const t=target(depth);gl.bindFramebuffer(gl.FRAMEBUFFER,t.fbo);gl.clear(gl.COLOR_BUFFER_BIT);render(depth+1);
-        gl.bindFramebuffer(gl.FRAMEBUFFER,depth?targets[depth-1].fbo:null);quad(t.tex,identity,0,0,width,height,opacity,true);
-      }
-      function branch(items,m,opacity,depth,now){
-        for(const row of items){
-          if(row.kind==='image'){quad(row.texture,m,row.x,row.y,row.w,row.h,opacity);continue;}
-          if(row.track?.hidden)continue;
-          let next=gpuMultiply(m,row.matrix),a=opacity*(row.opacity===''?1:Number(row.opacity));
-          if(row.track){const track=row.track,v=gpuTrackValue(track,track.offset+now-track.epoch);next=gpuMultiply(next,v);a*=v[6];}
-          if(a<=0)continue;
-          if(row.children.length===1)branch(row.children,next,a,depth,now);
-          else blendGroup(a,depth,d=>branch(row.children,next,1,d,now));
-        }
-      }
-      return {gl,limit,texture,dispose,render(layers,now){if(disposed||gl.isContextLost())throw new Error('Artwork graphics context lost');draws=0;gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.clear(gl.COLOR_BUFFER_BIT);for(const l of layers){if(l.children.length===1)branch(l.children,l.matrix,l.opacity,0,now);else blendGroup(l.opacity,0,d=>branch(l.children,l.matrix,1,d,now));}return draws;}};
-    }catch(error){dispose();throw error;}
+      const stored=JSON.parse(globalThis.sessionStorage?.getItem(artworkChoiceStorage)||'[]');
+      if(Array.isArray(stored))for(const row of stored.slice(-48))if(Array.isArray(row)&&typeof row[0]==='string'&&row[0].length<400&&['hybrid','vector'].includes(row[1]?.mode))artworkChoices.set(row[0],{mode:row[1].mode,comparison:row[1].comparison||{}});
+    }catch{}
   }
-  function gpuEligible(frame,host){
-    return frame.isConnected&&host.contains(frame)&&!document.hidden&&!host.classList.contains('weather-fx-static')&&!host.classList.contains('weather-fx-pi-static')&&!document.documentElement.classList.contains('ld-pi3-static')&&!document.body.classList.contains('layout-editing')&&!(document.body.classList.contains('ld-weather-respect-reduced-motion')&&globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)&&LibreDisplayRuntime.getModule('bootstrap')?.managedPhysicalDisplay?.()===true;
+  function rememberArtworkChoice(key,mode,comparison={}){
+    artworkChoices.delete(key);artworkChoices.set(key,{mode,comparison});while(artworkChoices.size>48)artworkChoices.delete(artworkChoices.keys().next().value);
+    try{globalThis.sessionStorage?.setItem(artworkChoiceStorage,JSON.stringify([...artworkChoices]));}catch{}
   }
-  function gpuSetMode(c,vector,now=performance.now()){
-    if(c.vector===vector)return;
-    if(!vector){
-      for(const t of c.tracks)if(t.timing){const time=t.source.getAnimations?.()[0]?.currentTime;if(Number.isFinite(time))t.offset=time; t.epoch=now;}
-      c.scene.classList.add('ld-gpu-ready');c.draws=c.renderer.render(c.layers,now);
-    }else{
-      c.scene.classList.remove('ld-gpu-ready');
-      for(const t of c.tracks)if(t.timing){const a=t.source.getAnimations?.()[0];if(a)a.currentTime=t.offset+(c.pausedAt||now)-t.epoch;}
+  readArtworkChoices();
+  function artworkEligible(frame,host){
+    return frame?.isConnected&&host.contains(frame)&&!document.hidden&&!!LibreDisplayRuntime.getModule('performance')?.frontendCapabilities?.()?.pi4Class&&LibreDisplayRuntime.getModule('bootstrap')?.managedPhysicalDisplay?.()===true&&!host.classList.contains('weather-fx-static')&&!host.classList.contains('weather-fx-pi-static')&&!document.body.classList.contains('layout-editing')&&!(document.body.classList.contains('ld-weather-respect-reduced-motion')&&globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  }
+  function artworkSize(scene){
+    const w=Number(scene.clientWidth),h=Number(scene.clientHeight),dpr=Math.max(1,Number(globalThis.devicePixelRatio)||1);
+    return w>0&&h>0?{w,h,dpr}:null;
+  }
+  function artworkResizeDecision(previous,next,locked){
+    if(!next||next.w<=0||next.h<=0)return 'hidden';
+    if(previous.w===next.w&&previous.h===next.h&&previous.dpr===next.dpr)return 'same';
+    return locked?'deferred':'resize';
+  }
+  function artworkKey(frame,scene,festival,size){
+    const mode=festival?(frame.closest('.holiday-overlay')?.dataset.holiday||'')+':'+(frame.closest('.holiday-overlay')?.dataset.worldMode||''):'';
+    return (festival?'holiday:':'atmosphere:')+mode+String(scene.className)+':'+size.w+'x'+size.h+'@'+size.dpr;
+  }
+  function artworkReferences(body){
+    const refs=new Set();for(const m of String(body).matchAll(/(?:url\(\s*['"]?#|(?:href|xlink:href)\s*=\s*["']#)([A-Za-z_][\w:.-]*)/g))refs.add(m[1]);return refs;
+  }
+  function artworkReferencedDefs(body,defs){
+    const refs=artworkReferences(body),visited=new Set();
+    for(const id of refs){if(visited.has(id))continue;visited.add(id);const markup=defs.get(id);if(markup)for(const dep of artworkReferences(markup))refs.add(dep);}
+    return [...defs].filter(([id])=>visited.has(id)).map(([,markup])=>markup).join('');
+  }
+  function artworkCandidates(svg,minimum=12){
+    const info=new WeakMap(),rows=[];
+    function inspect(node){
+      if(info.has(node))return info.get(node);
+      let motion=!!actorClass(node),count=1;
+      for(const child of node.children){const r=inspect(child);count+=r.count;motion||=r.motion;}
+      const r={count,motion};info.set(node,r);return r;
     }
-    c.vector=vector;c.frame.dataset.atlasState=vector?'vector-reference':'webgl';
-  }
-  function gpuPause(c,root){
-    return document.hidden||root.contains('ld-bench-pause-css-motion')||root.contains('ld-bench-no-overlay')||root.contains('ld-bench-minimal')||(c.festival?(root.contains('ld-bench-no-holiday')||root.contains('ld-bench-no-holiday-illustration')):(root.contains('ld-bench-no-illustration')||c.frame.classList.contains('at-warning')&&root.contains('ld-bench-no-hazard')));
-  }
-  function gpuTick(now){
-    gpuFrame=0;const root=document.documentElement.classList;
-    for(const c of gpuScenes.values()){
-      if(!c.frame.isConnected||!c.host.contains(c.frame)){c.dispose();continue;}
-      if(!document.hidden&&now-(c.lastEligibility||0)>=1000){c.lastEligibility=now;if(!gpuEligible(c.frame,c.host)){c.dispose();continue;}}
-      if(c.vector||!c.animated||gpuPause(c,root)){if(!c.pausedAt)c.pausedAt=now;continue;}
-      if(c.pausedAt){for(const t of c.tracks)t.epoch+=now-c.pausedAt;c.pausedAt=0;}
-      if(now-c.last<1000/30-2)continue;c.last=now;
-      try{c.draws=c.renderer.render(c.layers,now);}catch(error){c.fail(error);}
+    function visit(parent,scale=1,animated=false){
+      let run=[],count=0;
+      const flush=()=>{if(count>=minimum)rows.push({parent,nodes:run,count,scale,animated});run=[];count=0;};
+      for(const child of parent.children){
+        if(child.localName==='defs')continue;
+        const row=inspect(child);
+        if(!row.motion){run.push(child);count+=row.count;continue;}
+        flush();
+        if(child.localName!=='g'||Array.from(child.attributes).some(a=>!['class','style','transform','opacity'].includes(a.name)))continue;
+        const cls=actorClass(child),m=transformOf(child),magnification=cls?({'at-rings':1.45,'at-thermal':1.55,'at-bend':1.45,'at-dust':1.12,'at-radiance':1.08,'fe-steam':1.7,'fe-burst':1.2,'fe-lift':1.15,'fe-flame':1.12,'fe-flag':1.12,'fe-wing':1.05}[cls]||1.6):1;
+        visit(child,scale*matrixScale([m.a,m.b,m.c,m.d,m.e,m.f])*magnification,animated||!!cls);
+      }
+      flush();
     }
-    if(gpuScenes.size)gpuFrame=requestAnimationFrame(gpuTick);
+    visit(svg);return rows;
   }
-  function setIllustrationReferenceMode(enabled){
-    gpuReference=!!enabled;
-    for(const c of gpuScenes.values())try{const vector=gpuReference||(!gpuForced&&gpuChoices.get(c.key)==='vector');if(c.vector!==vector){gpuSetMode(c,vector);c.pausedAt=0;}}catch(error){c.fail(error);}
+  function artworkLayerScale(svg,size){
+    const vb=svg.viewBox.baseVal,cs=getComputedStyle(svg),w=parseFloat(cs.width),h=parseFloat(cs.height);
+    if(!(vb.width>0&&vb.height>0&&w>0&&h>0))return 0;
+    return Math.min(w/vb.width,h/vb.height)*size.dpr;
   }
-  function setIllustrationGpuBenchmark(enabled){gpuBenchmarkLock=!!enabled;gpuForced=false;setIllustrationReferenceMode(false);}
-  function setIllustrationComparisonStage(key){gpuForced=key==='webglArt';setIllustrationReferenceMode(key==='vectorArt');}
-  function illustrationModeSnapshot(){return Array.from(gpuScenes.values(),c=>({kind:c.festival?'holiday':'atmosphere',key:c.key,mode:c.vector?'vector':'webgl'}));}
-  function gpuMetrics(c){return c?{renderer:c.vector?'vector':'webgl',canvasPixels:c.width*c.height,texturePixels:c.pixels,textures:c.textureCount,draws:c.draws,selection:gpuChoices.get(c.key)||'pending',comparison:c.comparison||{}}:{};}
-  let gpuComparing=false;
-  async function selectGpuRenderer(c){
-    if(gpuChoices.has(c.key)||gpuScenes.get(c.frame)!==c)return;
-    if(gpuComparing||gpuReference||gpuBenchmarkLock||document.documentElement.classList.contains('ld-performance-benchmark-active')){setTimeout(()=>void selectGpuRenderer(c),5000);return;}
-    gpuComparing=true;
-    const valid=()=>gpuScenes.get(c.frame)===c&&!document.hidden&&!document.body.classList.contains('settings-open')&&!gpuBenchmarkLock&&!gpuReference&&!document.documentElement.classList.contains('ld-performance-benchmark-active')&&gpuEligible(c.frame,c.host);
-    const sample=()=>new Promise(resolve=>{let start=0,last=0,count=0,stalls=0;function tick(now){if(!valid()){resolve(null);return;}if(!start){start=last=now;}else{count++;if(now-last>=80)stalls++;last=now;}if(now-start>=3500)resolve({fps:count*1000/(now-start),stalls});else requestAnimationFrame(tick);}requestAnimationFrame(tick);});
+  function artworkCropRect(sprite,size,crop){
+    return {x:sprite.x+sprite.w*crop.x/size.w,y:sprite.y+sprite.h*crop.y/size.h,w:sprite.w*crop.w/size.w,h:sprite.h*crop.h/size.h};
+  }
+  function artworkMakeImage(row,sprite,size,texture){
+    const rect=artworkCropRect(sprite,size,texture.crop),image=document.createElementNS(vectorNS,'image');
+    for(const [key,value] of Object.entries({x:rect.x,y:rect.y,width:rect.w,height:rect.h,preserveAspectRatio:'none',visibility:'hidden','aria-hidden':'true'}))image.setAttribute(key,String(value));
+    return new Promise((resolve,reject)=>{
+      let timer=0,done=false;
+      const finish=(ok)=>{if(done)return;done=true;clearTimeout(timer);image.removeEventListener('load',loaded);image.removeEventListener('error',failed);if(ok)resolve(image);else{image.remove();reject(new Error('Artwork bitmap unavailable'));}};
+      const loaded=()=>finish(true),failed=()=>finish(false);
+      image.addEventListener('load',loaded);image.addEventListener('error',failed);timer=setTimeout(failed,7000);
+      try{image.setAttribute('href',texture.url);row.parent.insertBefore(image,row.nodes[0]);}catch{failed();}
+    });
+  }
+  function artworkApplyRows(rows,hybrid){
+    for(const row of rows){
+      if(!row.image.parentNode||row.image.parentNode!==row.parent)continue;
+      if(hybrid){for(const node of row.nodes)if(node.parentNode===row.parent)node.remove();row.image.removeAttribute('visibility');}
+      else{row.image.setAttribute('visibility','hidden');const anchor=row.image.nextSibling;for(const node of row.nodes)if(node.parentNode!==row.parent)row.parent.insertBefore(node,anchor);}
+    }
+  }
+  function artworkSetMode(c,mode){
+    if(c.mode===mode)return;
+    const started=performance.now();artworkApplyRows(c.rows,mode==='hybrid');c.mode=mode;
+    c.frame.dataset.atlasState=mode==='hybrid'?'native-svg':'vector-reference';
+    LibreDisplayRuntime.getModule('performance')?.recordFrameWork?.('artwork-mode-commit',started);
+  }
+  function artworkModeFor(c){
+    if(artworkStage==='hybridArt')return 'hybrid';
+    if(artworkStage==='vectorArt')return 'vector';
+    return artworkChoices.get(c.key)?.mode||'vector';
+  }
+  function artworkScheduleResume(){
+    clearTimeout(artworkResumeTimer);artworkResumeTimer=setTimeout(()=>{
+      if(artworkBenchmarkLock)return;
+      for(const c of [...artworkScenes.values()]){
+        if(!c.frame.isConnected||!c.host.contains(c.frame)){c.dispose('detached');continue;}
+        const next=artworkSize(c.scene);
+        if(artworkResizeDecision(c.size,next,false)==='resize'){c.dispose('resize');queueArtwork(c.frame,c.host,c.festival);}
+      }
+      for(const [frame,row] of [...artworkPending]){artworkPending.delete(frame);if(frame.isConnected)queueArtwork(frame,row.host,row.festival);}
+      const host=document.getElementById('weather-effects-overlay');if(host){const frame=host.querySelector('.at-frame');if(frame)queueArtwork(frame,host,false);scheduleFestivalCompositors(host);}
+    },300);
+  }
+  function setIllustrationBenchmark(enabled){
+    artworkBenchmarkLock=!!enabled;artworkStage='';
+    for(const c of artworkScenes.values())artworkSetMode(c,artworkModeFor(c));
+    if(!enabled)artworkScheduleResume();
+  }
+  function setIllustrationComparisonStage(key){
+    artworkStage=key;for(const c of artworkScenes.values())artworkSetMode(c,artworkModeFor(c));
+  }
+  function illustrationModeSnapshot(){
+    const host=document.getElementById('weather-effects-overlay');if(!host)return [];
+    const frames=[...host.querySelectorAll('.at-frame,.holiday-art .festival')];for(const frame of frames)if(!frame._ldArtworkRevision)frame._ldArtworkRevision=String(++artworkRevision);
+    return frames.map(frame=>{const c=artworkScenes.get(frame),festival=frame.classList.contains('festival'),scene=festival?frame:frame.querySelector('.at-scene'),size=c?.size||null;return {kind:festival?'holiday':'atmosphere',key:c?.key||(scene&&size?artworkKey(frame,scene,festival,size):String(scene?.className||'')),mode:c?.mode||'vector',prepared:!!c,signature:c?.signature||frame._ldArtworkRevision||''};});
+  }
+  function artworkMetrics(frame){
+    if(!frame)return {};
+    const c=artworkScenes.get(frame),policy=frame._ldArtworkPolicy;
+    if(c)return {renderer:c.mode,selection:artworkChoices.get(c.key)?.mode||'pending',textures:c.rows.length,texturePixels:c.pixels,removedNodes:c.removed,buildMs:c.buildMs,comparison:artworkChoices.get(c.key)?.comparison||{}};
+    return policy?{renderer:'vector',selection:policy.mode||'vector',reason:policy.reason||'',comparison:policy.comparison||{}}:{};
+  }
+  function chooseArtworkRenderer(before,hybrid,after){
+    if(!before||!hybrid||!after)return 'vector';
+    const referenceFps=Math.max(before.fps,after.fps),referenceStalls=Math.min(before.stalls,after.stalls);
+    if(hybrid.stalls>referenceStalls)return 'vector';
+    return hybrid.fps>=referenceFps*1.06||hybrid.stalls+2<=referenceStalls&&hybrid.fps>=referenceFps*.97?'hybrid':'vector';
+  }
+  function artworkSample(valid,duration=5000){
+    return new Promise(resolve=>{let start=0,last=0,count=0,stalls=0,max=0;
+      function tick(now){if(!valid()){resolve(null);return;}if(!start){start=last=now;}else{const dt=now-last;count++;if(dt>=80)stalls++;max=Math.max(max,dt);last=now;}if(now-start>=duration)resolve({fps:count*1000/(now-start),stalls,max});else requestAnimationFrame(tick);}requestAnimationFrame(tick);
+    });
+  }
+  async function compareArtwork(c){
+    if(artworkScenes.get(c.frame)!==c||artworkChoices.has(c.key))return;
+    if(artworkComparing||artworkBenchmarkLock||document.hidden){setTimeout(()=>void compareArtwork(c),5000);return;}
+    artworkComparing=c;
+    const others=()=>illustrationModeSnapshot().filter(row=>row.signature!==c.signature).map(row=>row.signature+':'+row.mode).join('|'),initial=others();
+    let lastCheck=-Infinity,stable=true;
+    const valid=()=>{if(artworkScenes.get(c.frame)!==c||artworkBenchmarkLock||document.hidden)return false;const now=performance.now();if(now-lastCheck>250){lastCheck=now;stable=others()===initial&&artworkEligible(c.frame,c.host)&&!document.body.classList.contains('settings-open');}return stable;};
+    const measure=async mode=>{if(!valid())return null;artworkSetMode(c,mode);await new Promise(r=>setTimeout(r,500));return valid()?artworkSample(valid):null;};
     try{
-      if(!valid())return;
-      gpuSetMode(c,false);await new Promise(r=>setTimeout(r,500));if(!valid())return;const gpu=await sample();if(!gpu||!valid())return;
-      gpuSetMode(c,true);await new Promise(r=>setTimeout(r,500));if(!valid())return;
-      const vector=await sample();if(!vector||!valid())return;
-      c.pausedAt=0;gpuSetMode(c,false);await new Promise(r=>setTimeout(r,500));if(!valid())return;const repeat=await sample();if(!repeat||!valid())return;
-      const referenceFps=Math.max(gpu.fps,repeat.fps),referenceStalls=Math.min(gpu.stalls,repeat.stalls);
-      const preferVector=vector.fps>referenceFps*1.12&&vector.stalls<=referenceStalls||vector.stalls+2<referenceStalls&&vector.fps>=referenceFps*.95;
-      c.comparison={webglFps:+((gpu.fps+repeat.fps)/2).toFixed(1),vectorFps:+vector.fps.toFixed(1),webglStalls:gpu.stalls+repeat.stalls,vectorStalls:vector.stalls};gpuChoices.set(c.key,preferVector?'vector':'webgl');while(gpuChoices.size>64)gpuChoices.delete(gpuChoices.keys().next().value);
-    }catch(error){c.fail(error);}
-    finally{gpuComparing=false;if(gpuScenes.get(c.frame)===c)try{c.pausedAt=0;gpuSetMode(c,gpuReference||(!gpuForced&&gpuChoices.get(c.key)==='vector'));if(!gpuChoices.has(c.key))setTimeout(()=>void selectGpuRenderer(c),5000);}catch(error){c.fail(error);}}
-  }
-  async function gpuIllustration(frame,host,festival=false){
-    if(frame.dataset.atlasState||!gpuEligible(frame,host))return false;
-    const scene=festival?frame:frame.querySelector('.at-scene');if(!scene)return false;
-    const originals=illustrationLayers(scene,festival),stats=festival?festivalStats:atlasStats,prefix=festival?'festival':'atmosphere',start=performance.now();
-    const canvas=document.createElement('canvas'),refs=document.createElement('span');let renderer=null,observer=null,disposed=false,c=null;
-    const valid=()=>!disposed&&!gpuBenchmarkLock&&gpuEligible(frame,host)&&frame.dataset.atlasState==='loading-webgl';
-    frame.dataset.atlasState='loading-webgl';
-    function dispose(restore=true){
-      if(disposed)return;disposed=true;observer?.disconnect();gpuScenes.delete(frame);refs.remove();
-      if(restore&&c&&!c.vector)try{gpuSetMode(c,true);}catch{}
-      scene.classList.remove('ld-gpu-ready');for(const svg of originals)svg.classList.remove('ld-gpu-vector');canvas.remove();renderer?.dispose();
-      for(const key of ['atlasActors','atlasImages','atlasSourceNodes','atlasRasterImages','atlasRasterPixels'])delete frame.dataset[key];
-      delete frame.dataset.atlasState;if(frame._ldAtlasDispose===dispose)delete frame._ldAtlasDispose;
+      const before=await measure('vector');if(!before)return;
+      const hybrid=await measure('hybrid');if(!hybrid)return;
+      const after=await measure('vector');if(!after)return;
+      const mode=chooseArtworkRenderer(before,hybrid,after),comparison={vectorFps:+((before.fps+after.fps)/2).toFixed(1),hybridFps:+hybrid.fps.toFixed(1),vectorStalls:before.stalls+after.stalls,hybridStalls:hybrid.stalls,vectorSamples:2,hybridSamples:1};
+      rememberArtworkChoice(c.key,mode,comparison);artworkStats.comparisons++;artworkStats.lastReason='comparison-'+mode;
+    }catch(error){c.dispose('comparison-failure');artworkStats.lastReason=String(error?.message||error).slice(0,100);}
+    finally{
+      artworkComparing=null;
+      if(artworkScenes.get(c.frame)===c){artworkSetMode(c,artworkModeFor(c));if(!artworkChoices.has(c.key))setTimeout(()=>void compareArtwork(c),5000);}
     }
-    function fail(error){dispose();frame.dataset.atlasState='fallback';stats.fallbacks++;stats.lastError=String(error?.message||error).slice(0,120);}
+  }
+  let artworkRevision=0;
+  async function prepareArtwork(frame,host,festival=false){
+    if(frame.dataset.atlasState||!artworkEligible(frame,host)||artworkBenchmarkLock)return false;
+    const scene=festival?frame:frame.querySelector('.at-scene'),size=scene&&artworkSize(scene);if(!size)return false;
+    const key=artworkKey(frame,scene,festival,size),selected=artworkChoices.get(key),stats=festival?festivalStats:atlasStats,prefix=festival?'festival':'atmosphere',start=performance.now();
+    if(!frame._ldArtworkRevision)frame._ldArtworkRevision=String(++artworkRevision);
+    if(selected?.mode==='vector'){frame.dataset.atlasState='vector-preferred';frame._ldArtworkPolicy={...selected,reason:'measured-vector'};artworkStats.buildSkips++;return false;}
+    if(textureWorkerUnavailable||typeof Worker!=='function'||typeof OffscreenCanvas!=='function'||typeof createImageBitmap!=='function'){frame.dataset.atlasState='vector';frame._ldArtworkPolicy={mode:'vector',reason:'worker-unavailable'};artworkStats.buildSkips++;return false;}
+    const rows=[],urls=new Set(),canvasBudget=12*1024*1024,existingPixels=[...artworkScenes.values()].reduce((n,c)=>n+c.pixels,0);
+    let disposed=false,observer=null,pixels=0,removed=0,c=null;
+    frame.dataset.atlasState='loading-artwork';
+    const valid=()=>!disposed&&!artworkBenchmarkLock&&artworkEligible(frame,host)&&frame.dataset.atlasState==='loading-artwork';
+    function dispose(reason='refresh'){
+      if(disposed)return;disposed=true;observer?.disconnect();artworkScenes.delete(frame);
+      artworkApplyRows(rows,false);for(const row of rows)row.image.remove();for(const url of urls)URL.revokeObjectURL(url);
+      for(const name of ['atlasActors','atlasImages','atlasSourceNodes','atlasRasterImages','atlasRasterPixels','atlasState'])delete frame.dataset[name];
+      if(frame._ldAtlasDispose===dispose)delete frame._ldAtlasDispose;
+      if(reason==='resize')artworkStats.resizeInvalidations++;else if(reason==='refresh')artworkStats.refreshInvalidations++;
+      artworkStats.lastReason=reason;
+    }
     frame._ldAtlasDispose=dispose;
     try{
-      if(!await textureWorkTurn(prefix+'-gpu-plan',valid)||!valid()){dispose();return false;}
-      textureActivity(prefix+'-gpu-plan','commit');const plan=atlasPlan(scene,festival),dpr=Math.max(1,Number(globalThis.devicePixelRatio)||1),cw=scene.clientWidth,ch=scene.clientHeight,width=Math.ceil(cw*dpr),height=Math.ceil(ch*dpr);
-      if(!width||!height||originals.length!==plan.layers.length)throw new Error('Illustration size unavailable');
-      if(gpuScenes.size>=3||Array.from(gpuScenes.values()).reduce((n,c)=>n+c.width*c.height,0)+width*height>12*1024*1024)throw new Error('Combined artwork canvas budget exceeded');
-      const existingPixels=Array.from(gpuScenes.values()).reduce((n,c)=>n+c.pixels,0);
-      canvas.className='ld-illustration-gpu';canvas.width=width;canvas.height=height;canvas.setAttribute('aria-hidden','true');renderer=gpuRenderer(canvas,width,height);
-      refs.className='ld-gpu-motion-reference';scene.appendChild(refs);
-      let pixels=0,textureCount=0,actorIndex=0;const cache=new Map(),tracks=[],sourceActors=originals.flatMap(svg=>Array.from(svg.querySelectorAll('g')).filter(actorClass));
-      async function prepare(items,scale,referenceSvg){
-        const out=[];
-        for(const item of items){
-          if(!valid())throw new Error('Illustration changed');
-          if(item.kind==='image'){
-            const size=rasterSpriteSize(item,scale);if(!size||size.w>renderer.limit||size.h>renderer.limit)throw new Error('Native artwork texture exceeds budget');
-            const key=item.url+'|'+size.w+'x'+size.h;let tex=cache.get(key);
-            if(!tex){
-              if(pixels+size.pixels>12*1024*1024||existingPixels+pixels+size.pixels>18*1024*1024)throw new Error('Artwork texture memory budget exceeded');
-              if(!await textureWorkTurn(prefix+'-gpu-texture',valid)||!valid())throw new Error('Illustration changed');
-              const img=document.createElement('img');img.decoding='async';img.src=rasterSourceAtSize(item,size.w,size.h);await img.decode();await rasterIdle();if(!valid())throw new Error('Illustration changed');
-              textureActivity(prefix+'-gpu-texture','commit');tex=renderer.texture(img,size.w,size.h);cache.set(key,tex);pixels+=size.pixels;textureCount++;
-            }
-            out.push({...item,texture:tex});continue;
-          }
-          let track=null;
-          if(item.cls){
-            const source=sourceActors[actorIndex++];if(!source||actorClass(source)!==item.cls)throw new Error('Artwork actor mismatch');
-            const ref=document.createElementNS(vectorNS,'g');ref.setAttribute('class',item.cls);ref.style.cssText=item.style;referenceSvg.appendChild(ref);
-            track=await gpuMotionTrack(item,source,ref,valid);ref.remove();tracks.push(track);
-          }
-          out.push({...item,track,children:await prepare(item.children,scale*matrixScale(item.matrix)*(track?.scale||1),referenceSvg)});
+      if(!await textureWorkTurn(prefix+'-artwork-plan',valid)||!valid()){dispose('deferred');if(artworkBenchmarkLock&&frame.isConnected)artworkPending.set(frame,{host,festival});return false;}
+      const planStart=performance.now(),layers=illustrationLayers(scene,festival),serializer=new XMLSerializer(),defs=new Map(),candidates=[];
+      for(const d of scene.querySelectorAll('defs'))for(const node of d.children)if(node.id)defs.set(node.id,serializer.serializeToString(node));
+      const sourceNodes=layers.reduce((n,l)=>n+l.querySelectorAll('*').length,0),actors=layers.reduce((n,l)=>n+Array.from(l.querySelectorAll('g')).filter(actorClass).length,0);
+      for(const layer of layers){const scale=artworkLayerScale(layer,size);if(scale>0)for(const row of artworkCandidates(layer))candidates.push({...row,scale:row.scale*scale});}
+      candidates.sort((a,b)=>b.count-a.count);
+      LibreDisplayRuntime.getModule('performance')?.recordFrameWork?.(prefix+'-artwork-plan',planStart);
+      const cache=new Map();
+      for(const row of candidates.slice(0,12)){
+        if(!await textureWorkTurn(prefix+'-artwork-bounds',valid)||!valid())throw new Error('Artwork changed');
+        const geometryStart=performance.now();let sprite,native;try{const body=row.nodes.map(node=>serializer.serializeToString(node)).join('');sprite=staticSprite(row.nodes,artworkReferencedDefs(body,defs),serializer);native=rasterSpriteSize(sprite,row.scale);}catch{continue;}finally{LibreDisplayRuntime.getModule('performance')?.recordFrameWork?.(prefix+'-artwork-bounds',geometryStart);}
+        if(!native||existingPixels+pixels+native.pixels>canvasBudget)continue;
+        const cacheKey=sprite.url+'|'+native.w+'x'+native.h;let texture=cache.get(cacheKey);
+        if(!texture){
+          const hit=nativeTextureCache.has(cacheKey);try{texture=await queuedRasterTexture(sprite,native,valid,false);}catch(error){if(!valid())throw error;continue;}
+          if(!texture)continue;if(!valid()){URL.revokeObjectURL(texture.url);throw new Error('Artwork changed');}
+          if(hit)artworkStats.cacheHits++;urls.add(texture.url);cache.set(cacheKey,texture);pixels+=native.pixels;
         }
-        return out;
+        if(!await textureWorkTurn(prefix+'-artwork-image',valid)||!valid())throw new Error('Artwork changed');
+        try{
+          const image=await artworkMakeImage(row,sprite,native,texture);
+          if(!valid()){image.remove();throw new Error('Artwork changed');}
+          rows.push({...row,image});removed+=row.count-1;
+        }catch(error){if(!valid())throw error;artworkStats.lastReason='bitmap-unavailable';}
       }
-      const layers=[];
-      for(let i=0;i<plan.layers.length;i++){
-        const layer=plan.layers[i],geometry=gpuLayerGeometry(originals[i],scene,layer,dpr),referenceSvg=document.createElementNS(vectorNS,'svg');
-        referenceSvg.setAttribute('viewBox',layer.viewBox.join(' '));Object.assign(referenceSvg.style,{width:layer.viewBox[2]+'px',height:layer.viewBox[3]+'px'});refs.appendChild(referenceSvg);
-        layers.push({...geometry,children:await prepare(layer.children,matrixScale(geometry.matrix),referenceSvg)});referenceSvg.remove();
-      }
-      if(actorIndex!==sourceActors.length||!valid()||scene.clientWidth!==cw||scene.clientHeight!==ch)throw new Error('Illustration changed during preparation');
-      refs.remove();const key=prefix+':'+(festival?(frame.closest('.holiday-overlay')?.dataset.holiday||'')+':':'')+scene.className+':'+width+'x'+height;
-      c={frame,host,scene,festival,renderer,layers,tracks,key,width,height,pixels,textureCount,animated:tracks.some(t=>!!t.timing),draws:0,last:0,vector:true,pausedAt:0,dispose,fail};
-      if(!await textureWorkTurn(prefix+'-gpu-commit',valid)||disposed||!gpuEligible(frame,host))throw new Error('Illustration changed');
-      textureActivity(prefix+'-gpu-commit','commit');gpuScenes.set(frame,c);for(const svg of originals)svg.classList.add('ld-gpu-vector');scene.insertBefore(canvas,originals[0]);
-      gpuSetMode(c,gpuReference||(!gpuForced&&gpuChoices.get(key)==='vector'));
-      if(c.vector)frame.dataset.atlasState='vector-reference';
-      canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();if(!disposed)fail(new Error('Artwork graphics context lost'));},{once:true});
-      observer=new ResizeObserver(()=>{if(!disposed&&(scene.clientWidth!==cw||scene.clientHeight!==ch||Math.max(1,Number(globalThis.devicePixelRatio)||1)!==dpr)){dispose();queueGpuIllustration(frame,host,festival);}});observer.observe(scene);
-      Object.assign(frame.dataset,{atlasActors:String(plan.actors),atlasImages:String(plan.images),atlasSourceNodes:String(plan.nodes),atlasRasterImages:String(textureCount),atlasRasterPixels:String(pixels)});
-      stats.builds++;stats.actors=plan.actors;stats.images=plan.images;stats.sourceNodes=plan.nodes;stats.lastBuildMs=+(performance.now()-start).toFixed(1);stats.lastError='';
-      if(!gpuFrame)gpuFrame=requestAnimationFrame(gpuTick);
-      setTimeout(()=>{if(gpuScenes.get(frame)===c&&!gpuChoices.has(key))void selectGpuRenderer(c);},2000);
+      if(!valid()||artworkResizeDecision(size,artworkSize(scene),false)!=='same')throw new Error('Artwork changed');
+      if(!rows.length){dispose('no-complex-bitmap');frame.dataset.atlasState='vector-preferred';frame._ldArtworkPolicy={mode:'vector',reason:'no-eligible-bitmap'};artworkStats.buildSkips++;return false;}
+      c={frame,host,scene,festival,key,size,rows,pixels,removed,mode:'vector',signature:frame._ldArtworkRevision,dispose,buildMs:+(performance.now()-start).toFixed(1)};
+      artworkScenes.set(frame,c);frame.dataset.atlasState='vector-reference';
+      Object.assign(frame.dataset,{atlasActors:String(actors),atlasImages:String(rows.length),atlasSourceNodes:String(sourceNodes),atlasRasterImages:String(rows.length),atlasRasterPixels:String(pixels)});
+      observer=new ResizeObserver(entries=>{
+        if(disposed)return;
+        const box=entries[0]?.contentRect,next=box&&(!box.width||!box.height)?null:artworkSize(scene),decision=artworkResizeDecision(size,next,artworkBenchmarkLock);
+        if(decision==='hidden'){artworkStats.retainedHides++;return;}
+        if(decision==='resize'){dispose('resize');queueArtwork(frame,host,festival);}
+      });observer.observe(scene);
+      artworkStats.builds++;artworkStats.preparedRuns+=rows.length;artworkStats.removedNodes+=removed;artworkStats.preparationMs+=c.buildMs;artworkStats.lastPreparationMs=c.buildMs;artworkStats.lastReason='prepared';
+      stats.builds++;stats.actors=actors;stats.images=rows.length;stats.sourceNodes=sourceNodes;stats.vectorNodes=sourceNodes-removed;stats.lastBuildMs=c.buildMs;stats.lastError='';
+      if(selected)artworkSetMode(c,selected.mode);else setTimeout(()=>void compareArtwork(c),1500);
       return true;
-    }catch(error){if(!disposed){if(!valid())dispose();else fail(error);}return false;}
+    }catch(error){
+      if(!disposed){if(!valid()){dispose('interrupted');artworkStats.buildAborts++;if(artworkBenchmarkLock&&frame.isConnected)artworkPending.set(frame,{host,festival});}else{dispose('fallback');frame.dataset.atlasState='vector-preferred';frame._ldArtworkPolicy={mode:'vector',reason:'preparation-failure'};stats.fallbacks++;stats.lastError=String(error?.message||error).slice(0,120);}}
+      return false;
+    }
   }
-  function queueGpuIllustration(frame,host,festival){
-    if(!gpuEligible(frame,host)||frame.dataset.atlasState||frame._ldGpuQueued||document.documentElement.classList.contains('ld-performance-benchmark-active')||gpuBenchmarkLock)return;
-    frame._ldGpuQueued=true;const job=gpuBuildQueue.then(async()=>{
-      frame._ldGpuQueued=false;if(!gpuEligible(frame,host)||frame.dataset.atlasState||gpuBenchmarkLock)return;
-      const ok=await gpuIllustration(frame,host,festival);
-      if(!ok&&!festival&&gpuEligible(frame,host)&&frame.dataset.atlasState==='fallback'){delete frame.dataset.atlasState;await compositeIllustration(frame,host,false);}
-    });gpuBuildQueue=job.catch(()=>{});
+  function queueArtwork(frame,host,festival){
+    if(!frame||frame.dataset.atlasState||frame._ldArtworkQueued||!artworkEligible(frame,host))return;
+    if(artworkBenchmarkLock){artworkPending.set(frame,{host,festival});return;}
+    frame._ldArtworkQueued=true;
+    const job=artworkQueue.then(async()=>{
+      frame._ldArtworkQueued=false;if(!artworkEligible(frame,host)||frame.dataset.atlasState)return;
+      if(artworkBenchmarkLock){artworkPending.set(frame,{host,festival});return;}
+      await prepareArtwork(frame,host,festival);
+    });artworkQueue=job.catch(()=>{frame._ldArtworkQueued=false;});
   }
+
   function illustrationTelemetry(){
     const frame=document.querySelector('#weather-effects-overlay .at-frame');
-    return {...atlasStats,gpu:gpuMetrics(gpuScenes.get(frame)),state:frame?.dataset?.atlasState||'vector',cacheEntries:atlasCache.size,spriteCacheEntries:spriteCache.size,spriteCacheBytes,spriteReuses:atlasStats.spriteReuses||0,nativeTextureEntries:nativeTextureCache.size,nativeTextureBytes,activeActors:Number(frame?.dataset?.atlasActors||0),activeImages:Number(frame?.dataset?.atlasImages||0),activeRasterImages:Number(frame?.dataset?.atlasRasterImages||0),activeRasterPixels:Number(frame?.dataset?.atlasRasterPixels||0),activeTrimmedPixels:Number(frame?.dataset?.atlasTrimmedPixels||0)};
+    return {...atlasStats,artwork:artworkMetrics(frame),artworkWork:{...artworkStats},state:frame?.dataset?.atlasState||'vector',cacheEntries:atlasCache.size,spriteCacheEntries:spriteCache.size,spriteCacheBytes,spriteReuses:atlasStats.spriteReuses||0,nativeTextureEntries:nativeTextureCache.size,nativeTextureBytes,activeActors:Number(frame?.dataset?.atlasActors||0),activeImages:Number(frame?.dataset?.atlasImages||0),activeRasterImages:Number(frame?.dataset?.atlasRasterImages||0),activeRasterPixels:Number(frame?.dataset?.atlasRasterPixels||0),activeTrimmedPixels:Number(frame?.dataset?.atlasTrimmedPixels||0)};
   }
   function scheduleFestivalCompositors(host){
     if(document.hidden||!LibreDisplayRuntime.getModule('performance')?.frontendCapabilities?.()?.pi4Class)return;
     for(const frame of host.querySelectorAll('.holiday-art .festival'))if(!frame.dataset.atlasState&&!frame._ldAtlasQueued){
-      frame._ldAtlasQueued=true;requestAnimationFrame(()=>{frame._ldAtlasQueued=false;if(frame.isConnected)void queueGpuIllustration(frame,host,true);});
+      frame._ldAtlasQueued=true;requestAnimationFrame(()=>{frame._ldAtlasQueued=false;if(frame.isConnected)void queueArtwork(frame,host,true);});
     }
   }
   function disposeFestivalCompositors(host,retained=new Set()){
@@ -965,15 +952,15 @@ function createAtmosphere(){
   }
   function festivalTelemetry(){
     const host=document.getElementById('weather-effects-overlay');
-    return {...festivalStats,scenes:Array.from(host?.querySelectorAll('.holiday-overlay')||[]).map(overlay=>{
+    return {...festivalStats,artworkWork:{...artworkStats},scenes:Array.from(host?.querySelectorAll('.holiday-overlay')||[]).map(overlay=>{
       const frame=overlay.querySelector('.festival'),d=frame?.dataset||{};
-      return {key:overlay.dataset.holiday||'',gpu:gpuMetrics(gpuScenes.get(frame)),state:d.atlasState||(frame?'vector':'original'),actors:Number(d.atlasActors||0),images:Number(d.atlasImages||0),sourceNodes:Number(d.atlasSourceNodes||0),rasterImages:Number(d.atlasRasterImages||0),rasterPixels:Number(d.atlasRasterPixels||0)};
+      return {key:overlay.dataset.holiday||'',artwork:artworkMetrics(frame),state:d.atlasState||(frame?'vector':'original'),actors:Number(d.atlasActors||0),images:Number(d.atlasImages||0),sourceNodes:Number(d.atlasSourceNodes||0),rasterImages:Number(d.atlasRasterImages||0),rasterPixels:Number(d.atlasRasterPixels||0)};
     }),hazard:!!host?.querySelector('.weather-fx-hazard,.at-frame.at-warning')};
   }
   function scheduleCompositedIllustration(frame,host){
     const caps=LibreDisplayRuntime.getModule('performance')?.frontendCapabilities?.();
     if(!caps?.pi4Class)return;
-    requestAnimationFrame(()=>{if(frame.isConnected)queueGpuIllustration(frame,host,false);});
+    requestAnimationFrame(()=>{if(frame.isConnected)queueArtwork(frame,host,false);});
   }
   function appendIllustration(frag,host,condition,source,data,wind,world,lite,day,allowed,retained=null){
     host.classList.remove('at-branched','at-dry-heat');
@@ -991,7 +978,7 @@ function createAtmosphere(){
     else{
       old?._ldAtlasDispose?.();
       const frame=document.createElement('span');frame.className='at-frame'+(hazard?' at-warning':'');frame._ldArtwork=artwork;
-      frame.innerHTML=artwork;frag.appendChild(frame);scheduleCompositedIllustration(frame,host);
+      frame._ldArtworkRevision=String(++artworkRevision);frame.innerHTML=artwork;frag.appendChild(frame);scheduleCompositedIllustration(frame,host);
     }
     host.classList.toggle('at-branched',artwork.includes('at-arc'));
     host.classList.toggle('at-dry-heat',hazard==='heat');
@@ -1112,6 +1099,6 @@ function createCrystalLayer(particles,w,h){
   }catch(_e){for(const a of actors)try{a.animation.cancel();}catch(_e){}return null;}
   return {layer,actors};
 }
-  return {flightPaths,flightRoute,art,setIllustrationReferenceMode,setIllustrationGpuBenchmark,setIllustrationComparisonStage,illustrationModeSnapshot,sunlight,twilight,weatherWindKmh,weatherSurface,appendIllustration,illustrationTelemetry,compositeIllustration,scheduleFestivalCompositors,disposeFestivalCompositors,festivalTelemetry,crystalMotionFrames,createCrystalLayer,fogBankTexture,fogHorizonTexture,fogHorizonPixels,retainMatchingWildlife};
+  return {flightPaths,flightRoute,art,setIllustrationBenchmark,setIllustrationComparisonStage,illustrationModeSnapshot,sunlight,twilight,weatherWindKmh,weatherSurface,appendIllustration,illustrationTelemetry,compositeIllustration,scheduleFestivalCompositors,disposeFestivalCompositors,festivalTelemetry,crystalMotionFrames,createCrystalLayer,fogBankTexture,fogHorizonTexture,fogHorizonPixels,retainMatchingWildlife};
 }
 LibreDisplayRuntime.exposeModule('atmosphere',createAtmosphere(),{},{globals:false});

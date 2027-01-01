@@ -56,13 +56,13 @@ function reserveRenderWindow(name,duration=300){
 function renderWorkSnapshot(){return {...renderWorkStats,queued:renderWorkQueue.length,quietRemainingMs:Math.max(0,Math.round(renderQuietUntil-performance.now()))};}
 function scheduleRenderWork(){
   if(renderWorkTimer||renderWorkIdle||!renderWorkQueue.length)return;
-  const now=performance.now(),head=renderWorkQueue[0],earliest=Math.min(head.deadline,Math.max(lastRenderWorkStart+180,renderQuietUntil));
+  const now=performance.now(),head=renderWorkQueue[0],earliest=head.deferWhileBusy?Math.max(lastRenderWorkStart+180,renderQuietUntil):Math.min(head.deadline,Math.max(lastRenderWorkStart+180,renderQuietUntil));
   renderWorkTimer=setTimeout(()=>{
     renderWorkTimer=0;
     const pump=deadline=>{
       renderWorkIdle=0;const row=renderWorkQueue[0];if(!row)return;
       const now=performance.now(),forced=now>=row.deadline,quiet=Math.max(lastRenderWorkStart+180,renderQuietUntil);
-      if(!document.hidden&&!forced&&(now<quiet||(deadline&&!deadline.didTimeout&&deadline.timeRemaining()<3))){renderWorkTimer=setTimeout(()=>{renderWorkTimer=0;scheduleRenderWork();},Math.max(16,Math.min(100,quiet-now||16,row.deadline-now)));return;}
+      if(!document.hidden&&((row.deferWhileBusy&&now<quiet)||(!forced&&(now<quiet||(deadline&&!deadline.didTimeout&&deadline.timeRemaining()<3))))){renderWorkTimer=setTimeout(()=>{renderWorkTimer=0;scheduleRenderWork();},Math.max(16,Math.min(100,quiet-now||16,row.deadline-now)));return;}
       renderWorkQueue.shift();
       if(row.valid&&!row.valid()){row.resolve(false);}
       else{
@@ -74,12 +74,12 @@ function scheduleRenderWork(){
     if(typeof requestIdleCallback==='function'&&!document.hidden)renderWorkIdle=requestIdleCallback(pump,{timeout:Math.max(1,Math.min(100,head.deadline-performance.now()))});else pump(null);
   },Math.max(0,earliest-now));
 }
-function renderWorkTurn(name,{maxWaitMs=1800,valid=null}={}){
+function renderWorkTurn(name,{maxWaitMs=1800,valid=null,deferWhileBusy=false}={}){
   if(!frontendCapabilities().pi4Class||document.hidden)return Promise.resolve(!valid||valid());
   const queued=performance.now(),deadline=queued+Math.max(100,Math.min(4000,Number(maxWaitMs)||1800));
   return new Promise(resolve=>{
-    const previous=renderWorkQueue[0];renderWorkQueue.push({name:String(name).slice(0,48),queued,deadline,valid,resolve});
-    if(renderWorkQueue.length>1)renderWorkQueue.sort((a,b)=>a.deadline-b.deadline);if(previous&&renderWorkQueue[0]!==previous&&renderWorkTimer){clearTimeout(renderWorkTimer);renderWorkTimer=0;}
+    const previous=renderWorkQueue[0];renderWorkQueue.push({name:String(name).slice(0,48),queued,deadline,valid,resolve,deferWhileBusy});
+    if(renderWorkQueue.length>1)renderWorkQueue.sort((a,b)=>Number(a.deferWhileBusy)-Number(b.deferWhileBusy)||a.deadline-b.deadline);if(previous&&renderWorkQueue[0]!==previous&&renderWorkTimer){clearTimeout(renderWorkTimer);renderWorkTimer=0;}
     scheduleRenderWork();
   });
 }
@@ -356,7 +356,7 @@ function domWorkloadSnapshot(){
 }
 function integrationObserverTelemetrySnapshot(){try{return LibreDisplayRuntime.getModule('layout')?.integrationObserverSnapshot?.()||{};}catch{return {};}}
 function weatherCanvasTelemetrySnapshot(){try{return LibreDisplayRuntime.getModule('weatherCanvas')?.piCanvasHealth?.()||{};}catch{return {};}}
-function clockRuntimeTelemetrySnapshot(){try{return LibreDisplayRuntime.getModule('weather')?.clockRuntimeSnapshot?.()||{};}catch{return {};}}
+function clockRuntimeTelemetrySnapshot(){try{return LibreDisplayRuntime.getModule('weather')?.clockRuntimeSnapshot?.(false)||{};}catch{return {};}}
 let displayBenchmarkRunning=false;
 const DISPLAY_BENCHMARK_STAGES=[
   {key:'baseline',label:'Full dashboard'},
@@ -381,7 +381,7 @@ const DISPLAY_BENCHMARK_STAGES=[
   {key:'noDog',label:'Companions hidden',className:'ld-bench-no-dog'},
   {key:'noIllustration',label:'Illustrated atmosphere hidden',className:'ld-bench-no-illustration'},
   {key:'noHolidayIllustration',label:'Holiday artwork hidden (decorations retained)',className:'ld-bench-no-holiday-illustration'},
-  {key:'webglArt',label:'Batched WebGL illustration comparison'},
+  {key:'hybridArt',label:'Cached native artwork comparison'},
   {key:'vectorArt',label:'Original SVG illustration comparison'},
   {key:'noHoliday',label:'Holiday overlays hidden',className:'ld-bench-no-holiday'},
   {key:'noHazard',label:'Severe-weather illustrations hidden',className:'ld-bench-no-hazard'},
@@ -423,15 +423,17 @@ function sampleDisplayFrameRate(durationMs=1800,trace=false){
 function longTaskWindow(startMs,endMs){const rows=longTaskEntries.filter(row=>row.startTime<=endMs&&row.startTime+row.duration>=startMs),total=rows.reduce((sum,row)=>sum+row.duration,0),max=rows.reduce((value,row)=>Math.max(value,row.duration),0);return {count:rows.length,totalMs:Math.round(total),maxMs:Math.round(max)};}
 function layoutAutoFitSnapshot(){try{return LibreDisplayRuntime.getModule('layout')?.builtInLayoutAutoFitSnapshot?.()||{};}catch{return {};}}
 function layoutAutoFitDelta(before,after){return {runs:Math.max(0,(Number(after?.runs)||0)-(Number(before?.runs)||0)),totalMs:Number(Math.max(0,(Number(after?.totalMs)||0)-(Number(before?.totalMs)||0)).toFixed(1)),maxMs:Number(after?.maxMs)||0};}
+function illustrationComparisonSignature(rows){return JSON.stringify((rows||[]).map(row=>[row.kind,row.key,row.signature,!!row.prepared]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))));}
+function validIllustrationComparison(before,after,mode){return before.some(row=>row.prepared)&&illustrationComparisonSignature(before)===illustrationComparisonSignature(after)&&[...before,...after].every(row=>row.mode===(row.prepared?mode:'vector'));}
 function diagnoseDisplayBenchmark(stages){
   const byKey=Object.fromEntries(stages.map(row=>[row.key,row])),base=Number(byKey.baseline?.fps)||0,ceiling=Number(byKey.minimal?.fps)||0;
-  const candidates=stages.filter(row=>!['baseline','baselineEnd','continuity','minimal'].includes(row.key)&&(!['webglArt','vectorArt'].includes(row.key)||row.illustrationModes?.some(mode=>mode.mode===(row.key==='webglArt'?'webgl':'vector')))).map(row=>({...row,gain:(Number(row.fps)||0)-base})).sort((a,b)=>b.gain-a.gain),best=candidates[0]||{gain:0,label:'No single layer'};
+  const candidates=stages.filter(row=>!['baseline','baselineEnd','continuity','minimal'].includes(row.key)&&(!['hybridArt','vectorArt'].includes(row.key)||row.comparisonValid===true)).map(row=>({...row,gain:(Number(row.fps)||0)-base})).sort((a,b)=>b.gain-a.gain),best=candidates[0]||{gain:0,label:'No single layer'};
   const longTaskStage=[...stages].sort((a,b)=>(Number(b.longTasks?.totalMs)||0)-(Number(a.longTasks?.totalMs)||0))[0];
   const repeated=Number(byKey.baselineEnd?.fps)||0;if(repeated&&base&&Math.abs(repeated-base)>Math.max(2,base*.35))return {kind:'variable',summary:`The full dashboard changed from ${base.toFixed(1)} to ${repeated.toFixed(1)} FPS during the test. The ${ceiling.toFixed(1)} FPS minimal ceiling and per-layer results remain useful, but exact isolated gains may be affected by changing load or temperature.`,largestSingleGain:best.gain||0,largestSingleStage:best.key||'',longTaskStage:longTaskStage?.key||''};
   const baseP90=Number(byKey.baseline?.p90Ms)||0,baseP99=Number(byKey.baseline?.p99Ms)||0,baseMax=Number(byKey.baseline?.maxMs)||0,baseOver50=Number(byKey.baseline?.over50msPct)||0,baseDropped=Number(byKey.baseline?.droppedPct)||0,sustained=byKey.continuity||{},continuityDefect=baseP99>=50||baseMax>=80||baseOver50>=.75||Number(sustained.maxMs)>=80;if(base>=27&&baseP90<=38&&baseDropped<=5&&!continuityDefect)return {kind:'healthy',summary:`The full dashboard sustained ${base.toFixed(1)} FPS with stable pacing (p90 ${baseP90.toFixed(1)} ms, p99 ${baseP99.toFixed(1)} ms) and a ${ceiling.toFixed(1)} FPS minimal compositor ceiling.`,largestSingleGain:best.gain||0,largestSingleStage:best.key||'',longTaskStage:longTaskStage?.key||''};if(base>=27&&(baseP90>38||baseDropped>5||continuityDefect)){return {kind:'pacing',summary:`Average throughput reached ${base.toFixed(1)} FPS, but frame continuity is uneven (p90 ${baseP90.toFixed(1)} ms, p99 ${baseP99.toFixed(1)} ms, max ${baseMax.toFixed(1)} ms, ${baseDropped.toFixed(1)}% dropped). The sustained full-dashboard sample had a worst gap of ${Number(sustained.maxMs||baseMax).toFixed(1)} ms${Number.isFinite(sustained.stallsPerMinute)?` and ${sustained.stallsPerMinute.toFixed(1)} gaps ≥80 ms/min (target ≤3)`:''}. The strongest isolated gain is ${best.label}: +${best.gain.toFixed(1)} FPS, while the minimal compositor ceiling reaches ${ceiling.toFixed(1)} FPS.`,largestSingleGain:best.gain||0,largestSingleStage:best.key||'',longTaskStage:longTaskStage?.key||''};}
   if(ceiling<18||ceiling-base<4)return {kind:'platform',summary:`The minimal compositor ceiling is only ${ceiling.toFixed(1)} FPS versus ${base.toFixed(1)} FPS with the dashboard visible. The bottleneck remains below individual LibreDisplay layers.`,largestSingleGain:best.gain||0,largestSingleStage:best.key||'',longTaskStage:longTaskStage?.key||''};
   if(best.gain>=3){
-    const names={pauseCss:'all CSS animation/transition motion',pauseGlyphMotion:'all weather-glyph motion',pauseForecastMotion:'forecast icon motion/effects',pauseAutoFit:'custom-layout auto-fit work',noWeatherGlyphs:'weather glyph paint/compositing',noCalendar:'calendar rendering',noCurrent:'current-weather rendering',noClock:'clock rendering',noDetails:'weather-details rendering',noDaily:'daily forecast rendering',noHourly:'hourly forecast rendering',noForecast:'combined daily/hourly forecast rendering',noWindmaps:'LibreWindmaps rendering',noCustomBlocks:'custom/integration blocks',noAlerts:'weather alert rendering',noAlertsCustom:'alerts and added/custom blocks',noCanvas:'the weather/flora renderers',noWildlife:'CSS wildlife motion',noDog:'companion animation',noIllustration:'illustrated atmosphere',noHolidayIllustration:'holiday illustrated artwork',webglArt:'batched WebGL illustration rendering',vectorArt:'original SVG illustration rendering',noHoliday:'holiday overlay rendering',noHazard:'severe-weather illustrations',noFog:'fog banks and veil',noOverlay:'the Weather/NatureScape overlay',noBackground:'background image/video rendering',noTextShadow:'dashboard text shadows',noSurfaceEffects:'glass/filter/shadow surfaces',noDashboardUi:'dashboard widgets/layout'};
+    const names={pauseCss:'all CSS animation/transition motion',pauseGlyphMotion:'all weather-glyph motion',pauseForecastMotion:'forecast icon motion/effects',pauseAutoFit:'custom-layout auto-fit work',noWeatherGlyphs:'weather glyph paint/compositing',noCalendar:'calendar rendering',noCurrent:'current-weather rendering',noClock:'clock rendering',noDetails:'weather-details rendering',noDaily:'daily forecast rendering',noHourly:'hourly forecast rendering',noForecast:'combined daily/hourly forecast rendering',noWindmaps:'LibreWindmaps rendering',noCustomBlocks:'custom/integration blocks',noAlerts:'weather alert rendering',noAlertsCustom:'alerts and added/custom blocks',noCanvas:'the weather/flora renderers',noWildlife:'CSS wildlife motion',noDog:'companion animation',noIllustration:'illustrated atmosphere',noHolidayIllustration:'holiday illustrated artwork',hybridArt:'cached native artwork rendering',vectorArt:'original SVG illustration rendering',noHoliday:'holiday overlay rendering',noHazard:'severe-weather illustrations',noFog:'fog banks and veil',noOverlay:'the Weather/NatureScape overlay',noBackground:'background image/video rendering',noTextShadow:'dashboard text shadows',noSurfaceEffects:'glass/filter/shadow surfaces',noDashboardUi:'dashboard widgets/layout'};
     const stall=Number(longTaskStage?.longTasks?.maxMs)||0,stallText=stall>=1000?` Long-task instrumentation also saw up to ${(stall/1000).toFixed(1)} s in ${longTaskStage.label}.`:'';
     return {kind:'layer',summary:`The strongest isolated gain came from ${names[best.key]||best.label}: +${best.gain.toFixed(1)} FPS (${base.toFixed(1)} → ${Number(best.fps).toFixed(1)}). The minimal ceiling reaches ${ceiling.toFixed(1)} FPS.${stallText}`,largestSingleGain:best.gain,largestSingleStage:best.key,longTaskStage:longTaskStage?.key||''};
   }
@@ -452,21 +454,22 @@ async function runDisplayPerformanceBenchmark(options={}){
   };
   const restoreVideos=()=>{for(const video of playingVideos){try{if(video.paused)video.play().catch(()=>{});}catch{}}};
   try{
-    atmosphere?.setIllustrationGpuBenchmark?.(true);
+    atmosphere?.setIllustrationBenchmark?.(true);
     root.classList.add('ld-performance-benchmark-active');DISPLAY_BENCHMARK_CLASSES.forEach(name=>root.classList.remove(name));layout?.setBuiltInLayoutAutoFitSuspended?.(false,{reschedule:false});await waitForBenchmarkFrameDelay(settleMs);await sampleDisplayFrameRate(warmupMs);await waitForBenchmarkFrameDelay(0);baselineWorkload=animationWorkloadSnapshot(true);baselineFestival=LibreDisplayRuntime.getModule('atmosphere')?.festivalTelemetry?.()||{};
     for(let index=0;index<stages.length;index++){
       const stage=stages[index];resumeTracks();pauseHiddenTracks(stage);DISPLAY_BENCHMARK_CLASSES.forEach(name=>root.classList.remove(name));restoreVideos();layout?.setBuiltInLayoutAutoFitSuspended?.(!!stage.pauseAutoFit,{reschedule:false});
       root.classList.toggle('ld-performance-benchmark-active',!stage.normal);atmosphere?.setIllustrationComparisonStage?.(stage.key);if(stage.className)root.classList.add(stage.className);if(stage.pauseVideo)for(const video of playingVideos){try{video.pause();}catch{}}
       options.onStage?.({index:index+1,total:stages.length,key:stage.key,label:stage.label});
       await waitForBenchmarkFrameDelay(settleMs);
-      const sampleStart=performance.now(),fitBefore=layoutAutoFitSnapshot(),sample=await sampleDisplayFrameRate(stage.normal?Math.max(stageDuration,Number(options.continuityDurationMs)||60000):['vectorArt','webglArt'].includes(stage.key)?Math.max(stageDuration,6000):stageDuration,!!stage.normal);await waitForBenchmarkFrameDelay(0);const sampleEnd=performance.now(),fitAfter=layoutAutoFitSnapshot(),row={key:stage.key,label:stage.label,...sample,longTasks:longTaskWindow(sampleStart,sampleEnd),layoutAutoFit:layoutAutoFitDelta(fitBefore,fitAfter),illustrationModes:atmosphere?.illustrationModeSnapshot?.()||[]};results.push(row);
+      const beforeModes=atmosphere?.illustrationModeSnapshot?.()||[],sampleStart=performance.now(),fitBefore=layoutAutoFitSnapshot(),sample=await sampleDisplayFrameRate(stage.normal?Math.max(stageDuration,Number(options.continuityDurationMs)||60000):['vectorArt','hybridArt'].includes(stage.key)?Math.max(stageDuration,6000):stageDuration,!!stage.normal);await waitForBenchmarkFrameDelay(0);const sampleEnd=performance.now(),fitAfter=layoutAutoFitSnapshot(),row={key:stage.key,label:stage.label,...sample,longTasks:longTaskWindow(sampleStart,sampleEnd),layoutAutoFit:layoutAutoFitDelta(fitBefore,fitAfter),illustrationModes:atmosphere?.illustrationModeSnapshot?.()||[]};if(['hybridArt','vectorArt'].includes(stage.key))row.comparisonValid=validIllustrationComparison(beforeModes,row.illustrationModes,stage.key==='hybridArt'?'hybrid':'vector');results.push(row);
       options.onStage?.({index:index+1,total:stages.length,key:stage.key,label:stage.label,result:row});
     }
+    const hybrid=results.find(row=>row.key==='hybridArt'),vector=results.find(row=>row.key==='vectorArt');if(hybrid&&vector&&(!hybrid.comparisonValid||!vector.comparisonValid||illustrationComparisonSignature(hybrid.illustrationModes)!==illustrationComparisonSignature(vector.illustrationModes)))hybrid.comparisonValid=vector.comparisonValid=false;
     const baseline=Number(results[0]?.fps)||0;for(const row of results)row.deltaFps=(Number(row.fps)||0)-baseline;
     return {startedAt,finishedAt:new Date().toISOString(),stageDurationMs:stageDuration,warmupMs,baselineFps:baseline,ceilingFps:Number(results.find(r=>r.key==='minimal')?.fps)||0,stages:results,diagnosis:diagnoseDisplayBenchmark(results),performance:animationPerformanceSnapshot(),workload:baselineWorkload||animationWorkloadSnapshot(true),atmosphereRenderer:LibreDisplayRuntime.getModule('atmosphere')?.illustrationTelemetry?.()||{},festivalRenderer:baselineFestival||{},animationCosts:animationCostSnapshot(),domWorkload:domWorkloadSnapshot(),graphics:browserGraphicsSnapshot(),layoutAutoFit:layoutAutoFitSnapshot(),integrationObservers:integrationObserverTelemetrySnapshot(),forecastRendering:forecastRenderTelemetrySnapshot(),
-    alertMotion:LibreDisplayRuntime.getModule('weather')?.alertLoopState?.()||{},weatherCanvas:weatherCanvasTelemetrySnapshot()};
+    alertMotion:LibreDisplayRuntime.getModule('weather')?.alertLoopState?.()||{},weatherCanvas:weatherCanvasTelemetrySnapshot(),clockRuntime:clockRuntimeTelemetrySnapshot()};
   }finally{
-    layout?.setBuiltInLayoutAutoFitSuspended?.(false,{reschedule:false});DISPLAY_BENCHMARK_CLASSES.forEach(name=>root.classList.remove(name));for(const name of initialClasses)root.classList.add(name);if(!wasActive)root.classList.remove('ld-performance-benchmark-active');atmosphere?.setIllustrationGpuBenchmark?.(false);resumeTracks();restoreVideos();displayBenchmarkRunning=false;animationWorkloadCache.sampledAt=0;resetAnimationGovernor();
+    layout?.setBuiltInLayoutAutoFitSuspended?.(false,{reschedule:false});DISPLAY_BENCHMARK_CLASSES.forEach(name=>root.classList.remove(name));for(const name of initialClasses)root.classList.add(name);if(!wasActive)root.classList.remove('ld-performance-benchmark-active');atmosphere?.setIllustrationBenchmark?.(false);resumeTracks();restoreVideos();displayBenchmarkRunning=false;animationWorkloadCache.sampledAt=0;resetAnimationGovernor();
   }
 }
 function forecastRenderTelemetrySnapshot(){try{return LibreDisplayRuntime.getModule('weather')?.forecastRenderSnapshot?.()||{};}catch{return {};}}
