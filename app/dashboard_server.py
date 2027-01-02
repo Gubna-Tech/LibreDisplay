@@ -15,7 +15,6 @@ import os
 import re
 import secrets
 import ssl
-import stat
 import shutil
 import socket
 import subprocess
@@ -1157,7 +1156,7 @@ def queue_device_command(endpoint_id, action, payload=None):
     command = {
         "action": str(action or "")[:40],
         "requestedAt": now,
-        "expiresAt": now + (300 if action == "performance-benchmark" else DEVICE_COMMAND_TTL_SECONDS),
+        "expiresAt": now + (540 if action == "performance-benchmark" else DEVICE_COMMAND_TTL_SECONDS),
     }
     if isinstance(payload, dict):
         for key in ("requestId", "requestedAt", "targetSavedAt"):
@@ -2118,10 +2117,6 @@ def remote_session_principal(token):
     if changed:
         persist_remote_sessions()
     return principal
-
-
-def remote_session_valid(token):
-    return remote_session_principal(token) is not None
 
 
 def clear_remote_sessions():
@@ -3137,7 +3132,7 @@ def normalize_frontend_performance(value):
         if not isinstance(value, dict) or not value:
             return {}
         return {
-            **{key: bounded_int(value.get(key), 0, 10**9) for key in ("builds", "buildSkips", "retainedHides", "resizeInvalidations", "refreshInvalidations", "buildAborts", "comparisons", "cacheHits", "preparedRuns", "removedNodes", "policyHits", "emptyPlanSkips", "hintComparisons", "hintSelections")},
+            **{key: bounded_int(value.get(key), 0, 10**9) for key in ("builds", "buildSkips", "untestedVectorSkips", "retainedHides", "resizeInvalidations", "refreshInvalidations", "buildAborts", "comparisons", "cacheHits", "preparedRuns", "removedNodes", "policyHits", "emptyPlanSkips", "hintComparisons", "hintSelections")},
             **{key: bounded_float(value.get(key), 0, 10**12, 1) for key in ("preparationMs", "lastPreparationMs")},
             "lastReason": str(value.get("lastReason") or "")[:120],
         }
@@ -3152,6 +3147,7 @@ def normalize_frontend_performance(value):
     atmosphere = value.get("atmosphereRenderer") if isinstance(value.get("atmosphereRenderer"), dict) else {}
     festival = value.get("festivalRenderer") if isinstance(value.get("festivalRenderer"), dict) else {}
     weather_canvas = value.get("weatherCanvas") if isinstance(value.get("weatherCanvas"), dict) else {}
+    worker_field = weather_canvas.get("workerField") if isinstance(weather_canvas.get("workerField"), dict) else {}
     sparse_crystals = weather_canvas.get("sparseCrystals") if isinstance(weather_canvas.get("sparseCrystals"), dict) else {}
     long_tasks = value.get("longTasks") if isinstance(value.get("longTasks"), dict) else {}
     long_task_recent = long_tasks.get("recent") if isinstance(long_tasks.get("recent"), list) else []
@@ -3170,11 +3166,17 @@ def normalize_frontend_performance(value):
         return re.sub(r"[^a-zA-Z0-9_$.: -]+", "", str(raw or ""))[:limit]
     rolling = continuity.get("rolling10m") if isinstance(continuity.get("rolling10m"), dict) else {}
     scheduler = continuity.get("renderScheduler") if isinstance(continuity.get("renderScheduler"), dict) else {}
+    independent_clock = continuity.get("independentClock") if isinstance(continuity.get("independentClock"), dict) else {}
+    def normalize_worker_clock(raw):
+        if not isinstance(raw, dict) or not raw:
+            return {}
+        return {"covered": bool(raw.get("covered")), "samples": bounded_int(raw.get("samples"), 0, 600), "maxGapMs": bounded_float(raw.get("maxGapMs"), 0, 10**9, 1), "delayedSamples": bounded_int(raw.get("delayedSamples"), 0, 600)}
     def normalized_stall_rows(raw):
         return [
             {
                 "atMs": bounded_float(row.get("atMs"), 0, 10**12, 1),
                 "durationMs": bounded_float(row.get("durationMs"), 0, 10**9, 1),
+                "workerClock": normalize_worker_clock(row.get("workerClock")),
                 "classification": row.get("classification") if row.get("classification") in (
                     "script-overlap", "activity-overlap", "render-unattributed", "unattributed") else "unattributed",
                 "work": [{"name": telemetry_name(event.get("name"),48), "startTimeMs": bounded_float(event.get("startTimeMs"),0,10**12,1), "durationMs": bounded_float(event.get("durationMs"),0,10**9,1)} for event in (row.get("work") if isinstance(row.get("work"),list) else [])[-4:] if isinstance(event,dict)],
@@ -3254,8 +3256,9 @@ def normalize_frontend_performance(value):
             "recentStalls": normalized_stall_rows(continuity.get("recentStalls")),
             "benchmarkStalls": normalized_stall_rows(continuity.get("benchmarkStalls")),
             "worstStalls": normalized_stall_rows(continuity.get("worstStalls")),
+            "independentClock": {"active": bool(independent_clock.get("active")), **{key: bounded_int(independent_clock.get(key), 0, 10**9) for key in ("queries", "completed", "covered", "delayed", "errors")}} if independent_clock else {},
             "renderScheduler": {
-                **{key: bounded_int(scheduler.get(key), 0, 10**9) for key in ("slots", "deferred", "deadlineStarts", "maxWaitMs", "queued", "quietRemainingMs", "cancelled")},
+                **{key: bounded_int(scheduler.get(key), 0, 10**9) for key in ("slots", "deferred", "deadlineStarts", "maxWaitMs", "queued", "quietRemainingMs", "cancelled", "cadenceDeferrals")},
             } if scheduler else {},
             "recentLongFrames": [
                 {
@@ -3308,6 +3311,13 @@ def normalize_frontend_performance(value):
         } if workload else {},
         "weatherCanvas": {
             "running": bool(weather_canvas.get("running")),
+            "renderer": weather_canvas.get("renderer") if weather_canvas.get("renderer") in ("worker-offscreen", "main-canvas", "none") else "",
+            "workerField": {
+                "active": bool(worker_field.get("active")),
+                **{key: bounded_int(worker_field.get(key), 0, 10**12) for key in ("starts", "fallbacks", "frames", "gaps80", "visibleMs")},
+                "maxGapMs": bounded_float(worker_field.get("maxGapMs"), 0, 10**9, 1),
+                "lastError": telemetry_name(worker_field.get("lastError"), 100),
+            } if worker_field else {},
             "frames": bounded_int(weather_canvas.get("frames"), 0, 10**12),
             "particles": bounded_int(weather_canvas.get("particles"), 0, 100000),
             "renderScale": bounded_float(weather_canvas.get("renderScale"), 0, 4, 2),
@@ -3423,7 +3433,8 @@ def normalize_frontend_performance(value):
             } for key in ("daily", "hourly", "details") if isinstance(forecast_rendering.get(key), dict)
         } if forecast_rendering else {},
         "calendarRuntime": {
-            **{key: bounded_int(calendar_runtime.get(key), 0, 10**9) for key in ("renderCalls", "renderSkips", "changedColumns", "reusedColumns")},
+            **{key: bounded_int(calendar_runtime.get(key), 0, 10**9) for key in ("renderCalls", "renderSkips", "changedColumns", "reusedColumns", "workerJobs", "workerCompleted", "workerFallbacks", "workerErrors")},
+            **{key: bounded_float(calendar_runtime.get(key), 0, 10**9, 1) for key in ("workerLastRoundTripMs", "workerMaxRoundTripMs")},
             "fetches": bounded_int(calendar_runtime.get("fetches"), 0, 10**9),
             "cacheHits": bounded_int(calendar_runtime.get("cacheHits"), 0, 10**9),
             "parseRuns": bounded_int(calendar_runtime.get("parseRuns"), 0, 10**9),
@@ -3550,7 +3561,7 @@ def normalize_display_performance_benchmark(value):
                 **({key: normalize_frontend_performance({"animationWorkload":row.get(key)}).get("animationWorkload",{}) for key in ("workloadBefore", "workloadAfter") if isinstance(row.get(key), dict)}),
                 **({"comparisonValid": bool(row.get("comparisonValid"))} if "comparisonValid" in row else {}),
                 **({**{key: bounded_int(row.get(key), 0, 100000) for key in ("stalls80", "stalls150", "stalls250")}, "stallsPerMinute": bounded_float(row.get("stallsPerMinute"), 0, 100000, 2)} if "stalls80" in row else {}),
-                "elapsedMs": bounded_float(row.get("elapsedMs"), 0, 120000, 1),
+                "elapsedMs": bounded_float(row.get("elapsedMs"), 0, 600000, 1),
                 "p50Ms": bounded_float(row.get("p50Ms"), 0, 120000, 1),
                 "p90Ms": bounded_float(row.get("p90Ms"), 0, 120000, 1),
                 "p95Ms": bounded_float(row.get("p95Ms"), 0, 120000, 1),

@@ -1549,7 +1549,7 @@ const DASHBOARD_EVENT_HANDLERS=Object.freeze({
   h070:function(event){handleAlertTestModeChange()},
   h071:function(event){previewAlertSize(this.value)},
   h072:function(event){handleAlertMotionChange()},
-  h073:function(event){syncAlertRuntimeStateFromForm()},
+  h073:function(event){LibreDisplayRuntime.getModule('weather').syncAlertRuntimeStateFromForm()},
   h074:function(event){previewAlertTestFullScreen()},
   h075:function(event){previewAppearance()},
   h076:function(event){updateBackgroundSourceUI()},

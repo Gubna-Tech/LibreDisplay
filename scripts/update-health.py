@@ -31,7 +31,7 @@ def probe(release: Path, timeout: float = 30.0) -> dict:
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                 close_fds=True)
         deadline = time.monotonic() + max(1.0, min(float(timeout), 60.0))
-        urls = ("/healthz", "/dashboard.html", "/js/app.js", "/css/dashboard.css")
+        urls = ("/healthz", "/dashboard.html", "/js/app.js", "/js/display-worker.js", "/js/modules/calendar.js", "/css/dashboard.css")
         try:
             while time.monotonic() < deadline:
                 if proc.poll() is not None:

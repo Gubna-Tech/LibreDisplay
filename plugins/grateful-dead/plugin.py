@@ -4,6 +4,7 @@ import html
 import json
 import re
 import time
+import threading
 from urllib.parse import quote, urlencode
 from _shared import request_json, plain_text
 
@@ -2536,16 +2537,16 @@ def _setlistfm_enrichment(ctx,key,show,favorites):
     hits=[song for song in flat if any(t in song.lower() for t in favorites)][:10]
     return {'sets':sets[:8],'favoriteSongHits':hits,'url':plain_text(row.get('url'),300),'attribution':'setlist.fm','sourceKind':'api-key'}
 
-def _setlist_enrichment(ctx,key,show,favorites):
-    return _setlistfm_enrichment(ctx,key,show,favorites)
-
 _SETLIST_CACHE={}
+_SETLIST_CACHE_LOCK=threading.Lock()
+_SETLIST_CACHE_MAX=256
 _SETLIST_CACHE_TTL=6*60*60
 _SETLIST_NEGATIVE_TTL=30*60
 
 def _setlist_cache_key(settings,show):
     source=str(settings.get('setlistSource') or 'auto').lower()
-    keyed='1' if str(settings.get('setlistApiKey') or '').strip() else '0'
+    key=str(settings.get('setlistApiKey') or '').strip()
+    keyed=hashlib.sha256(key.encode('utf-8')).hexdigest() if key else ''
     return (str(show.get('date') or ''),str(show.get('identifier') or ''),source,keyed)
 
 def _setlist_with_favorites(row,favorites):
@@ -2556,13 +2557,15 @@ def _setlist_with_favorites(row,favorites):
     return copy
 
 def _setlist_cache_get(settings,show,favorites):
-    item=_SETLIST_CACHE.get(_setlist_cache_key(settings,show))
-    if not item:return False,None
-    saved_at,row=item
-    ttl=_SETLIST_CACHE_TTL if row else _SETLIST_NEGATIVE_TTL
-    if time.time()-saved_at>ttl:
-        _SETLIST_CACHE.pop(_setlist_cache_key(settings,show),None)
-        return False,None
+    key=_setlist_cache_key(settings,show)
+    with _SETLIST_CACHE_LOCK:
+        item=_SETLIST_CACHE.get(key)
+        if not item:return False,None
+        saved_at,row=item
+        ttl=_SETLIST_CACHE_TTL if row else _SETLIST_NEGATIVE_TTL
+        if time.monotonic()-saved_at>ttl:
+            _SETLIST_CACHE.pop(key,None)
+            return False,None
     return True,_setlist_with_favorites(row,favorites) if row else None
 
 def _setlist_cache_put(settings,show,row):
@@ -2570,7 +2573,15 @@ def _setlist_cache_put(settings,show,row):
     if row:
         clean=json.loads(json.dumps(row))
         clean.pop('favoriteSongHits',None)
-    _SETLIST_CACHE[_setlist_cache_key(settings,show)]=(time.time(),clean)
+    key=_setlist_cache_key(settings,show)
+    now=time.monotonic()
+    with _SETLIST_CACHE_LOCK:
+        for item,(saved_at,cached) in list(_SETLIST_CACHE.items()):
+            if now-saved_at>(_SETLIST_CACHE_TTL if cached else _SETLIST_NEGATIVE_TTL):
+                _SETLIST_CACHE.pop(item,None)
+        if key not in _SETLIST_CACHE and len(_SETLIST_CACHE)>=_SETLIST_CACHE_MAX:
+            _SETLIST_CACHE.pop(min(_SETLIST_CACHE,key=lambda item:_SETLIST_CACHE[item][0]),None)
+        _SETLIST_CACHE[key]=(now,clean)
 
 def _setlist_for_show(ctx,settings,show,favorites):
     source=str(settings.get('setlistSource') or 'auto').lower();key=str(settings.get('setlistApiKey') or '').strip();errors=[]

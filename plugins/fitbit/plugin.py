@@ -1,4 +1,3 @@
-import datetime
 from _shared import bearer, request_json
 MANIFEST={"apiVersion":1,"id":"fitbit","name":"Fitbit Daily Activity","description":"Show daily Fitbit activity totals such as steps, distance, calories, floors, and active minutes.","version":"1.0","icon":"♥","refreshMin":15,"kind":"status","settings":[{"key":"accessToken","label":"Access token","type":"password"},{"key":"refreshToken","label":"Refresh token","type":"password"},{"key":"clientId","label":"Fitbit client ID","type":"text"},{"key":"clientSecret","label":"Fitbit client secret","type":"password"},{"key":"date","label":"Date (YYYY-MM-DD or today)","type":"text","default":"today"}]}
 MANIFEST.update({'access': 'account', 'dataFlow': 'provider-cloud', 'dataLeavesDevice': True, 'privacyNote': 'LibreDisplay sends authenticated fitness-data requests to Fitbit over HTTPS and receives activity summaries.', 'freedomAlternative': 'No equivalent bundled local/self-hosted fitness provider yet.'})

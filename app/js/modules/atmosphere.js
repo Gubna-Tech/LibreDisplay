@@ -698,8 +698,8 @@ function createAtmosphere(){
     }
   }
   const artworkScenes=new Map(),artworkChoices=new Map(),artworkPending=new Map();
-  const artworkStats={builds:0,buildSkips:0,policyHits:0,emptyPlanSkips:0,hintComparisons:0,hintSelections:0,retainedHides:0,resizeInvalidations:0,refreshInvalidations:0,buildAborts:0,comparisons:0,cacheHits:0,preparedRuns:0,removedNodes:0,preparationMs:0,lastPreparationMs:0,lastReason:''};
-  let artworkBenchmarkLock=false,artworkStage='',artworkQueue=Promise.resolve(),artworkComparing=null,artworkResumeTimer=0;
+  const artworkStats={builds:0,buildSkips:0,untestedVectorSkips:0,policyHits:0,emptyPlanSkips:0,hintComparisons:0,hintSelections:0,retainedHides:0,resizeInvalidations:0,refreshInvalidations:0,buildAborts:0,comparisons:0,cacheHits:0,preparedRuns:0,removedNodes:0,preparationMs:0,lastPreparationMs:0,lastReason:''};
+  let artworkBenchmarkLock=false,artworkStage='',artworkQueue=Promise.resolve(),artworkResumeTimer=0;
   const artworkChoiceStorage='ld-native-artwork-policy-1.16.99';
   let artworkChoicesLoaded=false;
   function readArtworkChoices(){
@@ -811,7 +811,7 @@ function createAtmosphere(){
     },300);
   }
   function setIllustrationBenchmark(enabled){
-    artworkBenchmarkLock=!!enabled;artworkStage='';if(enabled&&artworkComparing?.kind==='motion')setMotionHint(artworkComparing,false);
+    artworkBenchmarkLock=!!enabled;artworkStage='';
     for(const c of artworkScenes.values())artworkSetMode(c,artworkModeFor(c));
     if(!enabled)artworkScheduleResume();
   }
@@ -830,17 +830,7 @@ function createAtmosphere(){
     if(c)return {renderer:c.mode,selection:artworkChoices.get(c.key)?.mode||'pending',textures:c.rows.length,texturePixels:c.pixels,removedNodes:c.removed,buildMs:c.buildMs,comparison:artworkChoices.get(c.key)?.comparison||{},motionHint};
     return policy?{renderer:'vector',selection:policy.mode||'vector',reason:policy.reason||'',comparison:policy.comparison||{},motionHint}:{};
   }
-  function chooseArtworkRenderer(before,hybrid,after){
-    if(!before||!hybrid||!after)return 'vector';
-    const referenceFps=Math.max(before.fps,after.fps),referenceStalls=Math.min(before.stalls,after.stalls);
-    if(hybrid.stalls>referenceStalls)return 'vector';
-    return hybrid.fps>=referenceFps*1.06||hybrid.stalls+2<=referenceStalls&&hybrid.fps>=referenceFps*.97?'hybrid':'vector';
-  }
-  function artworkSample(valid,duration=5000){
-    return new Promise(resolve=>{let start=0,last=0,count=0,stalls=0,max=0;
-      function tick(now){if(!valid()){resolve(null);return;}if(!start){start=last=now;}else{const dt=now-last;count++;if(dt>=80)stalls++;max=Math.max(max,dt);last=now;}if(now-start>=duration)resolve({fps:count*1000/(now-start),stalls,max});else requestAnimationFrame(tick);}requestAnimationFrame(tick);
-    });
-  }
+  function artworkPolicyMode(selected){return selected?.mode==='hybrid'&&selected.reason==='measured-hybrid'?'hybrid':'vector';}
   const motionHintSelector='g.at-traverse,g.at-scud,g.at-drift,g.at-heave,g.at-ripple,g.fe-train,g.fe-fly,g.fe-canal,g.fe-sail,g.fe-current';
   const anyMotionSelector=[...motionClasses].map(name=>'.'+name).join(',');
   function setMotionHint(c,active){
@@ -848,49 +838,12 @@ function createAtmosphere(){
   }
   function scheduleVectorMotionHint(frame,scene,host,key,festival){
     if(artworkBenchmarkLock||!artworkEligible(frame,host)||frame._ldMotionHint)return;
+    const selected=artworkChoices.get('motion:'+key);if(selected?.mode!=='hint')return;
     const actors=[...scene.querySelectorAll(motionHintSelector)].filter(node=>!node.querySelector(anyMotionSelector)&&!node.parentElement?.closest(anyMotionSelector)).slice(0,festival?6:8);
     if(!actors.length)return;
     const hintKey='motion:'+key,c={kind:'motion',frame,scene,host,actors,active:false,selection:'',key:hintKey};
     frame._ldMotionHint=c;
-    const selected=artworkChoices.get(hintKey);
-    if(selected){artworkStats.policyHits++;c.selection=selected.mode;c.comparison=selected.comparison;setMotionHint(c,selected.mode==='hint');return;}
-    setTimeout(()=>void compareMotionHint(c),1800);
-  }
-  async function compareMotionHint(c){
-    if(!artworkEligible(c.frame,c.host)||c.frame._ldMotionHint!==c)return;
-    if(artworkBenchmarkLock||artworkComparing||document.body.classList.contains('settings-open')){setTimeout(()=>void compareMotionHint(c),5000);return;}
-    artworkComparing=c;
-    const others=()=>illustrationModeSnapshot().filter(row=>row.signature!==c.frame._ldArtworkRevision).map(row=>[row.signature,row.mode,row.hinted].join(':')).join('|'),initial=others();
-    let lastCheck=-Infinity,stable=true,complete=false;
-    const valid=()=>{if(artworkBenchmarkLock||!c.frame.isConnected||document.hidden)return false;const now=performance.now();if(now-lastCheck>250){lastCheck=now;stable=others()===initial&&artworkEligible(c.frame,c.host)&&!document.body.classList.contains('settings-open');}return stable;};
-    const measure=async active=>{if(!valid())return null;const turn=LibreDisplayRuntime.getModule('performance')?.renderWorkTurn;if(turn&&!await turn('vector-motion-policy',{valid,maxWaitMs:1600,deferWhileBusy:true}))return null;if(!valid())return null;setMotionHint(c,active);await new Promise(r=>setTimeout(r,500));return valid()?artworkSample(valid):null;};
-    try{
-      const before=await measure(false);if(!before)return;const hinted=await measure(true);if(!hinted)return;const after=await measure(false);if(!after)return;
-      c.selection=chooseArtworkRenderer(before,hinted,after)==='hybrid'?'hint':'plain';
-      c.comparison={plainFps:+((before.fps+after.fps)/2).toFixed(1),hintFps:+hinted.fps.toFixed(1),plainStalls:before.stalls+after.stalls,hintStalls:hinted.stalls};
-      rememberArtworkChoice(c.key,c.selection,c.comparison);artworkStats.hintComparisons++;if(c.selection==='hint')artworkStats.hintSelections++;complete=true;
-    }catch{c.selection='plain';}
-    finally{artworkComparing=null;setMotionHint(c,complete&&c.selection==='hint');if(!complete&&c.frame.isConnected)setTimeout(()=>void compareMotionHint(c),5000);}
-  }
-  async function compareArtwork(c){
-    if(artworkScenes.get(c.frame)!==c||artworkChoices.has(c.key))return;
-    if(artworkComparing||artworkBenchmarkLock||document.hidden){setTimeout(()=>void compareArtwork(c),5000);return;}
-    artworkComparing=c;
-    const others=()=>illustrationModeSnapshot().filter(row=>row.signature!==c.signature).map(row=>row.signature+':'+row.mode).join('|'),initial=others();
-    let lastCheck=-Infinity,stable=true;
-    const valid=()=>{if(artworkScenes.get(c.frame)!==c||artworkBenchmarkLock||document.hidden)return false;const now=performance.now();if(now-lastCheck>250){lastCheck=now;stable=others()===initial&&artworkEligible(c.frame,c.host)&&!document.body.classList.contains('settings-open');}return stable;};
-    const measure=async mode=>{if(!valid())return null;artworkSetMode(c,mode);await new Promise(r=>setTimeout(r,500));return valid()?artworkSample(valid):null;};
-    try{
-      const before=await measure('vector');if(!before)return;
-      const hybrid=await measure('hybrid');if(!hybrid)return;
-      const after=await measure('vector');if(!after)return;
-      const mode=chooseArtworkRenderer(before,hybrid,after),comparison={vectorFps:+((before.fps+after.fps)/2).toFixed(1),hybridFps:+hybrid.fps.toFixed(1),vectorStalls:before.stalls+after.stalls,hybridStalls:hybrid.stalls,vectorSamples:2,hybridSamples:1};
-      rememberArtworkChoice(c.key,mode,comparison,'measured-'+mode);artworkStats.comparisons++;artworkStats.lastReason='comparison-'+mode;
-    }catch(error){c.dispose('comparison-failure');artworkStats.lastReason=String(error?.message||error).slice(0,100);}
-    finally{
-      artworkComparing=null;
-      if(artworkScenes.get(c.frame)===c){const selected=artworkChoices.get(c.key);artworkSetMode(c,artworkModeFor(c));if(selected?.mode==='vector'&&!artworkBenchmarkLock){c.dispose('measured-vector');c.frame.dataset.atlasState='vector-preferred';c.frame._ldArtworkPolicy=selected;scheduleVectorMotionHint(c.frame,c.scene,c.host,c.key,c.festival);}else if(!selected)setTimeout(()=>void compareArtwork(c),5000);}
-    }
+    artworkStats.policyHits++;c.selection='hint';c.comparison=selected.comparison;setMotionHint(c,true);
   }
   let artworkRevision=0;
   async function prepareArtwork(frame,host,festival=false){
@@ -899,6 +852,7 @@ function createAtmosphere(){
     readArtworkChoices();const key=artworkKey(frame,scene,festival,size),selected=artworkChoices.get(key),stats=festival?festivalStats:atlasStats,prefix=festival?'festival':'atmosphere',start=performance.now();
     if(!frame._ldArtworkRevision)frame._ldArtworkRevision=String(++artworkRevision);
     if(selected?.mode==='vector'){frame.dataset.atlasState='vector-preferred';frame._ldArtworkPolicy={...selected,reason:selected.reason||'measured-vector'};artworkStats.buildSkips++;artworkStats.policyHits++;scheduleVectorMotionHint(frame,scene,host,key,festival);return false;}
+    if(artworkPolicyMode(selected)!=='hybrid'){frame.dataset.atlasState='vector-preferred';frame._ldArtworkPolicy={mode:'vector',reason:'untested-vector'};artworkStats.buildSkips++;artworkStats.untestedVectorSkips++;scheduleVectorMotionHint(frame,scene,host,key,festival);return false;}
     if(textureWorkerUnavailable||typeof Worker!=='function'||typeof OffscreenCanvas!=='function'||typeof createImageBitmap!=='function'){frame.dataset.atlasState='vector';frame._ldArtworkPolicy={mode:'vector',reason:'worker-unavailable'};artworkStats.buildSkips++;scheduleVectorMotionHint(frame,scene,host,key,festival);return false;}
     const rows=[],urls=new Set(),canvasBudget=12*1024*1024,existingPixels=[...artworkScenes.values()].reduce((n,c)=>n+c.pixels,0);
     let disposed=false,observer=null,pixels=0,removed=0,c=null;
@@ -953,7 +907,7 @@ function createAtmosphere(){
       });observer.observe(scene);
       artworkStats.builds++;artworkStats.preparedRuns+=rows.length;artworkStats.removedNodes+=removed;artworkStats.preparationMs+=c.buildMs;artworkStats.lastPreparationMs=c.buildMs;artworkStats.lastReason='prepared';
       stats.builds++;stats.actors=actors;stats.images=rows.length;stats.sourceNodes=sourceNodes;stats.vectorNodes=sourceNodes-removed;stats.lastBuildMs=c.buildMs;stats.lastError='';
-      if(selected)artworkSetMode(c,selected.mode);else setTimeout(()=>void compareArtwork(c),1500);
+      artworkSetMode(c,'hybrid');
       return true;
     }catch(error){
       if(!disposed){if(!valid()){dispose('interrupted');artworkStats.buildAborts++;if(artworkBenchmarkLock&&frame.isConnected)artworkPending.set(frame,{host,festival});}else{dispose('fallback');frame.dataset.atlasState='vector-preferred';frame._ldArtworkPolicy={mode:'vector',reason:'preparation-failure'};stats.fallbacks++;stats.lastError=String(error?.message||error).slice(0,120);}}

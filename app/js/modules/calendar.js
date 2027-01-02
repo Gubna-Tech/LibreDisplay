@@ -579,7 +579,7 @@ function expandCalendarFeed(parsed,rangeStart,rangeEnd,calIdx){
 }
 LibreDisplayRuntime.exposeModule("calendar", {parseRRule,localDayKey,occurrenceKey,eventRevisionStamp,dedupeEventRevisions,monthDayMatches,parseByDayList,nthWeekdayOfMonth,applyBySetPos,monthCandidateDays,rruleWarnings,generateRuleStarts,eventSpan,addEventSpan,overlapsRange,instanceFromEvent,collectExceptionDates,recurrenceIdDate,expandCalendarFeed}, {}, {globals:false});
 }
-{
+if(typeof WorkerGlobalScope==='undefined'||!(globalThis instanceof WorkerGlobalScope)){
 const configApi=LibreDisplayRuntime.getModule('config');
 const {serverPath}=LibreDisplayRuntime.getModule('bootstrap');
 const {uiCfg,fetchRemoteText,resilientFetch,esc}=LibreDisplayRuntime.getModule('shared');
@@ -589,7 +589,34 @@ const {fmtTime,parseICS,normalizeCalendarUrl,expandCalendarFeed}=LibreDisplayRun
 let calStatuses=[],calendarRequest=0;
 const calendarFeedCache=new Map();
 let calendarAddonEventCache={key:'',events:[]};
-const calendarRuntime={renderCalls:0,renderSkips:0,changedColumns:0,reusedColumns:0,fetches:0,cacheHits:0,parseRuns:0,expandRuns:0,lastParseMs:0,maxParseMs:0,lastExpandMs:0,maxExpandMs:0,lastRenderMs:0,maxRenderMs:0,lastRefreshMs:0,maxRefreshMs:0,lastFeedLabel:'',lastFeedRevision:'',lastEventCount:0};
+const calendarRuntime={workerJobs:0,workerCompleted:0,workerFallbacks:0,workerErrors:0,workerLastRoundTripMs:0,workerMaxRoundTripMs:0,renderCalls:0,renderSkips:0,changedColumns:0,reusedColumns:0,fetches:0,cacheHits:0,parseRuns:0,expandRuns:0,lastParseMs:0,maxParseMs:0,lastExpandMs:0,maxExpandMs:0,lastRenderMs:0,maxRenderMs:0,lastRefreshMs:0,maxRefreshMs:0,lastFeedLabel:'',lastFeedRevision:'',lastEventCount:0};
+let calendarWorker=null,calendarWorkerDisabled=false,calendarWorkerSerial=0;
+const calendarWorkerPending=new Map();
+function stopCalendarWorker(){
+  calendarWorkerDisabled=true;calendarRuntime.workerErrors++;try{calendarWorker?.terminate();}catch{}calendarWorker=null;
+  for(const pending of calendarWorkerPending.values()){clearTimeout(pending.timer);pending.resolve(null);}calendarWorkerPending.clear();
+}
+function getCalendarWorker(){
+  if(calendarWorkerDisabled||typeof Worker!=='function')return null;if(calendarWorker)return calendarWorker;
+  try{
+    calendarWorker=new Worker('/js/display-worker.js?v=1.17.0',{name:'libredisplay-calendar'});
+    calendarWorker.onmessage=event=>{const payload=event.data||{},pending=calendarWorkerPending.get(payload.id);if(payload.type!=='calendar'||!pending)return;calendarWorkerPending.delete(payload.id);clearTimeout(pending.timer);const elapsed=performance.now()-pending.started;calendarRuntime.workerLastRoundTripMs=+elapsed.toFixed(1);calendarRuntime.workerMaxRoundTripMs=Math.max(calendarRuntime.workerMaxRoundTripMs,calendarRuntime.workerLastRoundTripMs);if(payload.error||!Array.isArray(payload.expanded?.events)||!payload.expanded?.stats){calendarRuntime.workerErrors++;pending.resolve(null);}else{calendarRuntime.workerCompleted++;pending.resolve(payload);}};
+    calendarWorker.onerror=stopCalendarWorker;calendarWorker.onmessageerror=stopCalendarWorker;return calendarWorker;
+  }catch{stopCalendarWorker();return null;}
+}
+function expandCalendarOffThread(text,rangeStart,cut,calIdx){
+  const worker=getCalendarWorker();if(!worker||calendarWorkerPending.size>=32)return Promise.resolve(null);
+  const id=++calendarWorkerSerial;calendarRuntime.workerJobs++;
+  return new Promise(resolve=>{const timer=setTimeout(stopCalendarWorker,20000);calendarWorkerPending.set(id,{resolve,timer,started:performance.now()});try{worker.postMessage({type:'calendar',id,text,start:rangeStart.getTime(),end:cut.getTime(),calIdx});}catch{stopCalendarWorker();}});
+}
+async function expandCalendarForDisplay(text,rangeStart,cut,calIdx,valid){
+  const result=await expandCalendarOffThread(text,rangeStart,cut,calIdx);if(result)return result;if(!valid())return null;
+  calendarRuntime.workerFallbacks++;const turn=LibreDisplayRuntime.getModule('performance')?.renderWorkTurn;
+  if(turn&&!await turn('calendar-fallback',{maxWaitMs:1200,valid}))return null;if(!valid())return null;
+  const started=performance.now(),parsed=parseICS(text),parseMs=performance.now()-started,expandStarted=performance.now(),expanded=expandCalendarFeed(parsed,rangeStart,cut,calIdx);
+  LibreDisplayRuntime.getModule('performance')?.recordFrameWork?.('calendar-fallback',started);
+  return {expanded,parseMs,expandMs:performance.now()-expandStarted};
+}
 function calendarRuntimeSnapshot(){return {...calendarRuntime,feedCacheEntries:calendarFeedCache.size,addonCacheReady:!!calendarAddonEventCache.key};}
 function calendarFeedCacheKey(cal,url,calIdx){return JSON.stringify([calIdx,cal?.id||'',url]);}
 function calendarAddonCacheKey(referenceDate=null){const d=referenceDate instanceof Date?referenceDate:new Date(),day=[d.getFullYear(),d.getMonth()+1,d.getDate()].join('-');return day+'|'+JSON.stringify([!!cfg.calendarAddonsEnabled,!!cfg.calendarAddonCivicUS,!!cfg.calendarAddonChristian,!!cfg.calendarAddonJewish,!!cfg.calendarAddonIslamic,!!cfg.calendarAddonAstronomy,!!cfg.calendarAddonCultural,cfg.calendarAddonCategorySettings||{},cfg.calendarAddonItemSettings||{},cfg.calendarAddonPassoverDays===7?7:8]);}
@@ -651,8 +678,9 @@ async function fetchCal(cal,calIdx,{preferFormUrl=false}={}){
       if(/<html|<!doctype/i.test(text))throw new Error('The link returned a web page instead of an ICS calendar');
       throw new Error('The link did not return ICS calendar data');
     }
-    const parseStarted=performance.now(),parsed=parseICS(text),parseMs=performance.now()-parseStarted;calendarRuntime.parseRuns++;calendarRuntime.lastParseMs=Number(parseMs.toFixed(1));calendarRuntime.maxParseMs=Math.max(calendarRuntime.maxParseMs,calendarRuntime.lastParseMs);
-    const expandStarted=performance.now(),expanded=expandCalendarFeed(parsed,rangeStart,cut,calIdx),expandMs=performance.now()-expandStarted;calendarRuntime.expandRuns++;calendarRuntime.lastExpandMs=Number(expandMs.toFixed(1));calendarRuntime.maxExpandMs=Math.max(calendarRuntime.maxExpandMs,calendarRuntime.lastExpandMs);
+    const valid=()=>preferFormUrl||statuses===calStatuses,result=await expandCalendarForDisplay(text,rangeStart,cut,calIdx,valid);if(!result||!valid())return [];
+    const {expanded,parseMs,expandMs}=result;calendarRuntime.parseRuns++;calendarRuntime.lastParseMs=Number(parseMs.toFixed(1));calendarRuntime.maxParseMs=Math.max(calendarRuntime.maxParseMs,calendarRuntime.lastParseMs);
+    calendarRuntime.expandRuns++;calendarRuntime.lastExpandMs=Number(expandMs.toFixed(1));calendarRuntime.maxExpandMs=Math.max(calendarRuntime.maxExpandMs,calendarRuntime.lastExpandMs);
     const st=expanded.stats;
     const upcomingCount=expanded.events.filter(e=>(e.end||e.start)>=now).length;
     statuses[calIdx]={
@@ -770,6 +798,7 @@ async function loadCalendars(){
   const results=await Promise.all(active.map(({c,i})=>fetchCal(c,i)));
   if(request!==calendarRequest)return;
   const all=results.flat().concat(addons).sort((a,b)=>a.start-b.start||a.title.localeCompare(b.title));
+  const turn=LibreDisplayRuntime.getModule('performance')?.renderWorkTurn;if(turn&&!await turn('calendar-commit',{maxWaitMs:1200,valid:()=>request===calendarRequest}))return;if(request!==calendarRequest)return;
   renderCalendar(all);
   updateSettingsOverview();
   const refreshMs=performance.now()-refreshStarted;calendarRuntime.lastRefreshMs=Number(refreshMs.toFixed(1));calendarRuntime.maxRefreshMs=Math.max(calendarRuntime.maxRefreshMs,calendarRuntime.lastRefreshMs);calendarRuntime.lastEventCount=all.length;

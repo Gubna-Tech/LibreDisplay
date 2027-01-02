@@ -446,7 +446,7 @@ async function runSystemDisplayPerformanceBenchmark(){
       if(box){box.style.display='block';box.textContent='Queueing the benchmark on the physical kiosk display… Keep the physical dashboard visible; close Settings or Arrange there. This browser will only monitor progress.';}
       const response=await resilientFetch(serverPath('/api/devices'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'performance-benchmark',endpoint:bootstrapApi.ACTIVE_ENDPOINT,requestId}),cache:'no-store'},{timeoutMs:6000,attempts:2});
       const payload=await response.json().catch(()=>({}));if(!response.ok||!payload.ok)throw new Error(payload.error||`HTTP ${response.status}`);
-      const deadline=Date.now()+240000;let seen=false;
+      const deadline=Date.now()+480000;let seen=false;
       while(Date.now()<deadline){
         await sleepMs(seen?2500:1000);
         let state=null;try{const reply=await resilientFetch(serverPath('/api/kiosk-performance'),{cache:'no-store'},{timeoutMs:4000,retry:false}),data=reply.ok?await reply.json():{};state=data.source==='managed-physical-display'&&data.endpoint===bootstrapApi.ACTIVE_ENDPOINT&&data.version===bootstrapApi.DASHBOARD_BUILD?data.displayPerformanceBenchmark||null:null;}catch(_e){}
@@ -455,7 +455,7 @@ async function runSystemDisplayPerformanceBenchmark(){
         if(state.state==='complete'&&state.result){lastDisplayPerformanceBenchmark=state.result;return state.result;}
         if(state.state==='error')throw new Error(state.error||'The physical kiosk benchmark failed.');
       }
-      throw new Error(seen?'The physical display did not finish the benchmark within 240 seconds. It may still be cycling Chromium graphics profiles; check System Health and retry once recovery settles.':'The physical kiosk did not acknowledge the durable benchmark request within 240 seconds. Check the live kiosk heartbeat and browser recovery state.');
+      throw new Error(seen?'The physical display did not finish the benchmark within 480 seconds. It may still be cycling Chromium graphics profiles; check System Health and retry once recovery settles.':'The physical kiosk did not acknowledge the durable benchmark request within 480 seconds. Check the live kiosk heartbeat and browser recovery state.');
     }catch(error){if(box){box.style.display='block';box.textContent=`Performance test could not complete: ${error?.message||error}`;}throw error;
     }finally{if(button){button.disabled=false;button.textContent='Run on physical display';}setTimeout(()=>{Promise.allSettled([loadSystemHealth(),LibreDisplayRuntime.getModule('settings').refreshDataNow?.()]).catch(()=>{});},1500);}
   })();

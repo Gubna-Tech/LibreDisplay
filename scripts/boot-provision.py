@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 from __future__ import annotations
-import argparse,os,re,shutil,stat,tempfile
+import argparse,os,shutil,tempfile
 from pathlib import Path
 
 def atomic_install(source:Path,target:Path,mode:int):

@@ -88,66 +88,6 @@ def safe_nonnegative_int(value):
         return 0
 
 
-def safe_float(value, low=0.0, high=10**9, digits=1):
-    try:
-        number = float(value or 0)
-        if not math.isfinite(number):
-            return low
-        return round(max(low, min(high, number)), digits)
-    except (TypeError, ValueError, OverflowError):
-        return low
-
-
-def sanitize_frontend_performance(value):
-    src = value if isinstance(value, dict) else {}
-    connectivity = src.get("connectivity") if isinstance(src.get("connectivity"), dict) else {}
-    animation = src.get("animation") if isinstance(src.get("animation"), dict) else {}
-    graphics = src.get("graphics") if isinstance(src.get("graphics"), dict) else {}
-    long_tasks = src.get("longTasks") if isinstance(src.get("longTasks"), dict) else {}
-    heap = src.get("heap") if isinstance(src.get("heap"), dict) else {}
-    return {
-        "tier": str(src.get("tier") or "")[:40],
-        "pageUptimeMs": safe_nonnegative_int(src.get("pageUptimeMs")),
-        "activeIntervals": safe_nonnegative_int(src.get("activeIntervals")),
-        "activeExclusiveRuns": safe_nonnegative_int(src.get("activeExclusiveRuns")),
-        "longTaskObserverActive": bool(src.get("longTaskObserverActive")),
-        "animation": {
-            "mode": str(animation.get("mode") or "")[:24],
-            "fps": safe_float(animation.get("fps"), 0, 240, 1),
-            "targetFps": safe_float(animation.get("targetFps"), 0, 240, 1),
-            "droppedPct": safe_float(animation.get("droppedPct"), 0, 100, 1),
-            "renderer": str(animation.get("renderer") or "")[:80],
-            "running": bool(animation.get("running")),
-        } if animation else {},
-        "graphics": {
-            "webgl": bool(graphics.get("webgl")),
-            "webgl2": bool(graphics.get("webgl2")),
-            "software": bool(graphics.get("software")),
-            "renderer": str(graphics.get("renderer") or "")[:180],
-            "vendor": str(graphics.get("vendor") or "")[:120],
-        } if graphics else {},
-        "longTasks": {
-            "count": safe_nonnegative_int(long_tasks.get("count")),
-            "totalMs": safe_nonnegative_int(long_tasks.get("totalMs")),
-            "maxMs": safe_nonnegative_int(long_tasks.get("maxMs")),
-        },
-        "heap": {"usedBytes": safe_nonnegative_int(heap.get("usedBytes"))} if heap else {},
-        "connectivity": {
-            "requests": safe_nonnegative_int(connectivity.get("requests")),
-            "successes": safe_nonnegative_int(connectivity.get("successes")),
-            "failures": safe_nonnegative_int(connectivity.get("failures")),
-            "timeouts": safe_nonnegative_int(connectivity.get("timeouts")),
-            "retries": safe_nonnegative_int(connectivity.get("retries")),
-            "inFlight": safe_nonnegative_int(connectivity.get("inFlight")),
-            "lastLatencyMs": safe_nonnegative_int(connectivity.get("lastLatencyMs")),
-            "averageLatencyMs": safe_nonnegative_int(connectivity.get("averageLatencyMs")),
-            "lastSuccessAt": safe_nonnegative_int(connectivity.get("lastSuccessAt")),
-            "lastFailureAt": safe_nonnegative_int(connectivity.get("lastFailureAt")),
-            "online": bool(connectivity.get("online", True)),
-        },
-    } if src else {}
-
-
 def local_fallback_health(data_root):
     try:
         disk = shutil.disk_usage(data_root)
